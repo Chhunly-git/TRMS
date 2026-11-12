@@ -117,6 +117,86 @@
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('table')" title="បញ្ចូលតារាង"><i class="fas fa-table mr-1 text-primary"></i>តារាង</button>
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('removeFormat')" title="លុបទម្រង់"><i class="fas fa-eraser"></i></button>
         </div>
+        <div class="lc-spacing-group" title="កំណត់គម្លាតបន្ទាត់ កថាខណ្ឌ និងគម្លាតអក្សរ (Condensed / Expanded)">
+          <label class="lc-spacing-lbl" title="គម្លាតបន្ទាត់ (line-height)">
+            <i class="fas fa-arrows-alt-v text-primary"></i>
+            <input
+              v-model="currentLineSpacing"
+              type="number"
+              step="0.05"
+              min="1"
+              max="5"
+              list="lc-line-presets"
+              placeholder="1.95"
+              class="form-control form-control-sm lc-spacing-input"
+              aria-label="គម្លាតបន្ទាត់"
+              title="គម្លាតបន្ទាត់ (វាយលេខដោយសេរី ឧ. 1.75 ឬ 2.2)"
+              @mousedown.stop="captureSpacingSelection"
+              @input="onLineSpacingInput(false)"
+              @change="onLineSpacingInput(false)"
+              @keydown.enter.prevent="onLineSpacingInput(true)"
+            />
+          </label>
+          <datalist id="lc-line-presets">
+            <option value="1.5" />
+            <option value="1.65" />
+            <option value="1.75" />
+            <option value="1.95" />
+            <option value="2.15" />
+            <option value="2.35" />
+            <option value="2.6" />
+          </datalist>
+          <select
+            v-model="currentParaSpacing"
+            class="form-control form-control-sm lc-spacing-select"
+            aria-label="គម្លាតកថាខណ្ឌ"
+            title="គម្លាតកថាខណ្ឌ (Paragraph Spacing)"
+            @mousedown.stop="captureSpacingSelection"
+            @change="applySpacing('marginBottom', currentParaSpacing)"
+          >
+            <option value="">កថាខណ្ឌ: លំនាំដើម</option>
+            <option value="0px">កថាខណ្ឌ: 0px</option>
+            <option value="4px">កថាខណ្ឌ: 4px</option>
+            <option value="8px">កថាខណ្ឌ: 8px</option>
+            <option value="12px">កថាខណ្ឌ: 12px</option>
+            <option value="16px">កថាខណ្ឌ: 16px</option>
+          </select>
+          <label class="lc-spacing-lbl" title="គម្លាតអក្សរ (px): លេខដក (-) = Condensed, លេខបូក (+) = Expanded">
+            <span class="lc-spacing-tag">px</span>
+            <input
+              v-model="currentCharSpacing"
+              type="number"
+              step="0.1"
+              min="-5"
+              max="20"
+              list="lc-char-presets"
+              placeholder="0"
+              class="form-control form-control-sm lc-spacing-input lc-spacing-input-sm"
+              aria-label="គម្លាតអក្សរ (Condensed / Expanded)"
+              title="គម្លាតអក្សរ (px): ដក (-) = បង្រួម (Condensed), បូក (+) = ពង្រីក (Expanded)"
+              @mousedown.stop="captureSpacingSelection"
+              @input="onCharSpacingInput(false)"
+              @change="onCharSpacingInput(false)"
+              @keydown.enter.prevent="onCharSpacingInput(true)"
+            />
+          </label>
+          <datalist id="lc-char-presets">
+            <option value="-0.6" />
+            <option value="-0.3" />
+            <option value="0" />
+            <option value="0.3" />
+            <option value="0.6" />
+            <option value="1" />
+            <option value="1.5" />
+            <option value="2" />
+          </datalist>
+          <button
+            type="button"
+            class="btn btn-light border btn-tool lc-spacing-all-btn"
+            @click="applySpacingAll"
+            title="អនុវត្តគម្លាតដែលបានជ្រើសទៅខ្លឹមសារទាំងអស់"
+          >ទាំងអស់</button>
+        </div>
         <span class="lc-format-hint d-none d-lg-inline-flex align-items-center ml-auto">
           <i class="fas fa-info-circle mr-1 text-primary"></i>កែទម្រង់បានក្នុង «ខ្លឹមសារ» «ឃ្លាបញ្ចប់» និងប្រើ «មូល» ក្នុង «កម្មវត្ថុ» · ផ្ដាច់ទំព័រស្វ័យប្រវត្តិ
         </span>
@@ -135,6 +215,7 @@
           @input="onEditorInput"
           @paste="onEditorPaste"
           @keydown="onEditorKeydown"
+          @keyup="syncSpacingFromCursor"
           @focusin="onEditorFocusIn"
           @focusout="onEditorFocusOut"
           @click="onEditorClick"
@@ -323,6 +404,7 @@ import {
   getShortKhmerDateString,
   generateDraggableOpinionBoxHtml,
   embedOpinionBoxIntoDom,
+  getOpinionSlotKeyByLevel,
   setupDraggableOpinionBoxes,
   escapeHtml,
   sanitizeUrl,
@@ -368,6 +450,10 @@ const sheetHeight = ref(PAGE_H);
 const guides = ref([]);
 const pageCount = ref(1);
 const wordCount = ref(0);
+const currentLineSpacing = ref('');
+const currentParaSpacing = ref('');
+const currentCharSpacing = ref('');
+let savedSpacingRange = null;
 
 const khmerMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
 
@@ -402,7 +488,7 @@ const getDepartmentAbbr = (name = '') => {
 };
 
 
-const getDrafterSignatureHtml = () => {
+const buildDrafterParts = () => {
   const dept = escapeHtml(props.departmentName || 'នាយកដ្ឋាន...');
   const office = props.officeName ? escapeHtml(props.officeName) : '';
   const officer = escapeHtml(props.officerName || '.....................................');
@@ -421,26 +507,43 @@ const getDrafterSignatureHtml = () => {
          </span>
        </div>`;
 
+  const innerHtml = `
+    ${getOfficialKhmerDateHtml()}
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 2px;">
+      ${dept}
+    </div>
+    ${office ? `<div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000;">${office}</div>` : ''}
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 4px;">
+      ${pos}
+    </div>
+    ${signatureImgHtml}
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000;">
+      ${officer}
+    </div>`;
+
+  return { innerHtml };
+};
+
+const getDrafterSignatureHtml = () => {
+  const { innerHtml } = buildDrafterParts();
   return `
     <table class="drafter-signature-table" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 30px; margin-bottom: 25px; page-break-inside: avoid; break-inside: avoid; line-height: 2.1; table-layout: fixed; box-sizing: border-box;">
       <tr>
         <td class="opinion-left-col" style="width: 46%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;"></td>
         <td style="width: 54%; border: none; vertical-align: top; text-align: center; font-size: 12pt; line-height: 2.1; padding-left: 10px; box-sizing: border-box; overflow-wrap: break-word; word-break: break-word;">
-          ${getOfficialKhmerDateHtml()}
-          <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 2px;">
-            ${dept}
-          </div>
-          ${office ? `<div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000;">${office}</div>` : ''}
-          <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 4px;">
-            ${pos}
-          </div>
-          ${signatureImgHtml}
-          <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000;">
-            ${officer}
-          </div>
+          ${innerHtml}
         </td>
       </tr>
     </table>
+  `;
+};
+
+const getSubmissionDrafterHtml = () => {
+  const { innerHtml } = buildDrafterParts();
+  return `
+    <div class="lc-sn-drafter" data-region="signature" style="margin: 10px 0 0 auto; width: 78%; text-align: center; font-size: 12pt; line-height: 1.9;">
+      ${innerHtml}
+    </div>
   `;
 };
 
@@ -524,7 +627,8 @@ const applySuperiorReview = () => {
   });
 
   const hadExistingBox = Boolean(paperEditor.value.querySelector(`.draggable-opinion-box[data-owner-id="${userStore.id}"]`));
-  embedOpinionBoxIntoDom(paperEditor.value, boxHtml, 'AUTO');
+  const slotKey = getOpinionSlotKeyByLevel(userStore.position?.level, userStore.level);
+  embedOpinionBoxIntoDom(paperEditor.value, boxHtml, 'AUTO', { slotKey });
 
   refreshDraggableBoxes();
   emitUpdate();
@@ -693,8 +797,10 @@ const templateContext = () => ({
   abbr: escapeHtml(props.departmentAbbr || getDepartmentAbbr(props.departmentName || '')),
   logoUrl: sanitizeUrl(props.logoUrl || '/logo.png'),
   drafterHtml: getDrafterSignatureHtml(),
+  submissionDrafterHtml: getSubmissionDrafterHtml(),
 });
 
+let isPristineTemplate = true;
 const insertTemplate = async (type, { confirm = true } = {}) => {
   if (!paperEditor.value) return;
   if (confirm && paperEditor.value.innerText.trim()) {
@@ -709,7 +815,9 @@ const insertTemplate = async (type, { confirm = true } = {}) => {
     if (!result.isConfirmed) return;
   }
   paperEditor.value.innerHTML = buildTemplate(type, templateContext());
+  isPristineTemplate = !confirm;
   hydrate();
+  refreshDraggableBoxes();
   emitUpdate();
   refreshLayout();
 };
@@ -787,6 +895,7 @@ const onEditorFocusIn = (e) => {
 };
 
 const onEditorInput = (e) => {
+  isPristineTemplate = false;
   const numEl = docNumOf(e?.target);
   if (numEl) {
     const raw = (numEl.textContent || '').replace(/[\r\n]+/g, ' ').trim();
@@ -888,6 +997,7 @@ const onEditorFocusOut = (e) => {
 };
 
 const onEditorClick = (e) => {
+  syncSpacingFromCursor();
   if (props.readonly || fieldOf(e.target) || docNumOf(e.target)) return;
   if (e.target.closest('.draggable-opinion-box')) return;
   if (e.target.closest('[data-region="header"], [data-region="signature"]')) {
@@ -958,6 +1068,177 @@ const toggleMoul = (scope) => {
     while (fn.firstChild) s.appendChild(fn.firstChild);
     fn.replaceWith(s);
   });
+};
+
+const spacingBlockOf = (node) => {
+  if (!node || !paperEditor.value) return null;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  if (!el || !paperEditor.value.contains(el)) return null;
+  const region = fieldOf(el);
+  if (!region) return null;
+  if (isRich(region)) return el.closest('p, li, td, th') || region;
+  const f = region.getAttribute('data-field');
+  if (f === 'subject' || f === 'refs') return el.closest('.lc-ref') || region;
+  return null;
+};
+
+const captureSpacingSelection = () => {
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount && paperEditor.value?.contains(sel.anchorNode)) {
+    savedSpacingRange = sel.getRangeAt(0).cloneRange();
+  }
+};
+
+const syncSpacingFromCursor = () => {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const blk = spacingBlockOf(sel.anchorNode);
+  if (!blk) return;
+  const anchorEl = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+  const charSpan = anchorEl?.closest?.('span[style*="letter-spacing"]');
+  currentLineSpacing.value = blk.style.lineHeight || '';
+  currentParaSpacing.value = blk.style.marginBottom || '';
+  const rawChar = (charSpan && blk.contains(charSpan) ? charSpan.style.letterSpacing : '') || blk.style.letterSpacing || '';
+  currentCharSpacing.value = rawChar ? rawChar.replace(/px$/i, '') : '';
+};
+
+const getAllDocumentSpacingBlocks = () => {
+  if (!paperEditor.value) return [];
+  return Array.from(paperEditor.value.querySelectorAll('[data-region="body"] p, [data-region="body"] li, [data-field="closing"] p'));
+};
+
+const getSpacingTargets = () => {
+  const range = savedSpacingRange || (() => {
+    const sel = window.getSelection();
+    return sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  })();
+  if (!range || !paperEditor.value?.contains(range.commonAncestorContainer)) {
+    return getAllDocumentSpacingBlocks();
+  }
+  const region = fieldOf(range.commonAncestorContainer);
+  if (!region) return getAllDocumentSpacingBlocks();
+  if (range.collapsed) {
+    const blk = spacingBlockOf(range.startContainer);
+    return blk ? [blk] : getAllDocumentSpacingBlocks();
+  }
+  const candidates = isRich(region)
+    ? Array.from(region.querySelectorAll('p, li, td, th'))
+    : Array.from(region.querySelectorAll('.lc-ref'));
+  const hit = candidates.filter((c) => {
+    try { return range.intersectsNode(c); } catch { return false; }
+  });
+  if (hit.length) return hit;
+  const blk = spacingBlockOf(range.startContainer);
+  return blk ? [blk] : getAllDocumentSpacingBlocks();
+};
+
+const restoreSpacingSelection = () => {
+  if (!savedSpacingRange || !paperEditor.value?.contains(savedSpacingRange.commonAncestorContainer)) return;
+  const sel = window.getSelection();
+  if (!sel) return;
+  sel.removeAllRanges();
+  sel.addRange(savedSpacingRange);
+};
+
+const applySpacing = (prop, val, restore = true) => {
+  if (props.readonly || !paperEditor.value) return;
+  const targets = getSpacingTargets();
+  if (!targets.length) return;
+  targets.forEach((el) => {
+    if (val) el.style[prop] = val;
+    else el.style[prop] = '';
+  });
+  if (restore) restoreSpacingSelection();
+  onEditorInput();
+};
+
+const normalizeLineValue = (raw) => {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  const n = parseFloat(s);
+  if (!Number.isFinite(n) || n < 0.8 || n > 6) return null;
+  return String(n);
+};
+
+const normalizeCharValue = (raw) => {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  const n = parseFloat(s);
+  if (!Number.isFinite(n) || n < -10 || n > 30) return null;
+  return n === 0 ? '' : `${n}px`;
+};
+
+const onLineSpacingInput = (restore = false) => {
+  const val = normalizeLineValue(currentLineSpacing.value);
+  if (val === null) return;
+  applySpacing('lineHeight', val, restore);
+};
+
+const onCharSpacingInput = (restore = false) => {
+  const val = normalizeCharValue(currentCharSpacing.value);
+  if (val === null) return;
+  applyCharSpacing(val, restore);
+};
+
+const applyCharSpacing = (val, restore = true) => {
+  if (props.readonly || !paperEditor.value) return;
+  const range = savedSpacingRange || (() => {
+    const sel = window.getSelection();
+    return sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  })();
+
+  if (range && !range.collapsed && paperEditor.value.contains(range.commonAncestorContainer)) {
+    const startBlk = spacingBlockOf(range.startContainer);
+    const endBlk = spacingBlockOf(range.endContainer);
+    if (startBlk && startBlk === endBlk) {
+      const frag = range.extractContents();
+      frag.querySelectorAll('span').forEach((sp) => {
+        if (sp.style.letterSpacing) sp.style.letterSpacing = '';
+      });
+      if (val) {
+        const wrap = document.createElement('span');
+        wrap.style.letterSpacing = val;
+        wrap.appendChild(frag);
+        range.insertNode(wrap);
+        range.selectNodeContents(wrap);
+      } else {
+        range.insertNode(frag);
+      }
+      savedSpacingRange = range.cloneRange();
+      if (restore) restoreSpacingSelection();
+      onEditorInput();
+      return;
+    }
+  }
+
+  const targets = getSpacingTargets();
+  if (!targets.length) return;
+  targets.forEach((el) => {
+    el.style.letterSpacing = val || '';
+    el.querySelectorAll('span').forEach((sp) => {
+      if (sp.style.letterSpacing) sp.style.letterSpacing = '';
+    });
+  });
+  if (restore) restoreSpacingSelection();
+  onEditorInput();
+};
+
+const applySpacingAll = () => {
+  if (props.readonly || !paperEditor.value) return;
+  const targets = getAllDocumentSpacingBlocks();
+  if (!targets.length) return;
+  const lh = normalizeLineValue(currentLineSpacing.value);
+  const cs = normalizeCharValue(currentCharSpacing.value);
+  targets.forEach((el) => {
+    el.style.lineHeight = lh && lh !== null ? lh : '';
+    el.style.marginBottom = currentParaSpacing.value || '';
+    el.style.letterSpacing = cs && cs !== null ? cs : '';
+    el.querySelectorAll('span').forEach((sp) => {
+      if (sp.style.letterSpacing) sp.style.letterSpacing = '';
+    });
+  });
+  onEditorInput();
+  Swal.fire({ toast: true, position: 'bottom', icon: 'success', timer: 1800, showConfirmButton: false, title: 'បានអនុវត្តគម្លាតទៅខ្លឹមសារទាំងអស់' });
 };
 
 const updateWordCount = () => {
@@ -1108,6 +1389,12 @@ watch(() => props.documentNumber, (newNum) => {
 });
 watch(() => props.readonly, () => { hydrate(); scheduleLayout(); });
 watch(() => props.footerHtml, scheduleLayout);
+watch(() => props.docType, (newType, oldType) => {
+  if (props.readonly || !newType || newType === oldType) return;
+  if (isPristineTemplate) {
+    insertTemplate(newType, { confirm: false });
+  }
+});
 
 let cleanupDraggable = null;
 let resizeObserver = null;
@@ -1127,6 +1414,7 @@ onMounted(() => {
     if (props.modelValue && props.modelValue.includes(DOC_VERSION_MARK)) {
       paperEditor.value.innerHTML = props.modelValue;
       lastEmitted = props.modelValue;
+      isPristineTemplate = false;
       hydrate();
     } else {
       insertTemplate(props.docType || 'REPORT', { confirm: false });
@@ -1355,6 +1643,66 @@ onUnmounted(() => {
 .lc-moul-btn {
   font-family: 'Khmer OS Muol Light', 'Moul', serif !important;
   font-size: 11.5px !important;
+}
+
+.lc-spacing-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  border-left: 1px solid #cbd5e1;
+}
+
+.lc-spacing-icon {
+  font-size: 12px;
+}
+
+.lc-spacing-select {
+  width: auto !important;
+  height: 27px !important;
+  padding: 1px 6px !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  border-color: #cbd5e1 !important;
+  background-color: #ffffff !important;
+  color: #1e293b !important;
+}
+
+.lc-spacing-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 !important;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.lc-spacing-tag {
+  font-weight: 600;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.lc-spacing-input {
+  width: 68px !important;
+  height: 27px !important;
+  padding: 1px 4px !important;
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  border-color: #cbd5e1 !important;
+  background-color: #ffffff !important;
+  color: #1e293b !important;
+}
+
+.lc-spacing-input-sm {
+  width: 72px !important;
+}
+
+.lc-spacing-all-btn {
+  font-size: 11.5px !important;
+  padding: 2px 7px !important;
+  height: 27px !important;
+  line-height: 1.2 !important;
 }
 
 .lc-format-hint {

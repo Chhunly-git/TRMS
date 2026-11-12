@@ -77,6 +77,41 @@ export const DOC_CSS = `
 .lc-doc .drafter-signature-table{margin-top:10px!important;margin-bottom:10px!important;}
 .lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;}
 .lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:flex-start!important;gap:8px 14px!important;width:100%!important;margin-top:8px!important;clear:both!important;box-sizing:border-box!important;}
+/* Submission Note (កំណត់បង្ហាញ) two-column layout */
+.lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"]{margin:-16px -10px 2px -29px!important;}
+.lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"] .lc-logo{width:94px!important;}
+.lc-doc .lc-sn-title-row{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;margin:0 0 2px!important;}
+.lc-doc .lc-sn-title-row td:first-child{width:29%!important;padding:0!important;border:none!important;}
+.lc-doc .lc-sn-title-row td:last-child{width:71%!important;padding:0 0 0 14px!important;text-align:center!important;border:none!important;}
+.lc-doc .lc-sn-title{text-align:center;font-size:12pt;text-decoration:underline;text-underline-offset:4px;margin:0;line-height:1.5;}
+.lc-doc .lc-sn-grid{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;border-top:1.5px solid #111!important;margin-top:2px!important;}
+.lc-doc .lc-sn-left{width:29%!important;vertical-align:top!important;border-right:1.5px solid #111!important;padding:6px 6px 4px 0!important;text-align:center!important;}
+.lc-doc .lc-sn-right{width:71%!important;vertical-align:top!important;padding:6px 0 4px 14px!important;line-height:1.75!important;}
+.lc-doc .lc-sn-right .lc-recipient{margin:0 auto 4px!important;line-height:1.7!important;}
+.lc-doc .lc-sn-right .lc-subj{margin:2px 0 6px!important;}
+.lc-doc .lc-sn-right .lc-subj td.lc-lbl{width:76px!important;}
+.lc-doc .lc-sn-right .lc-subj .lc-ref::before{content:none!important;}
+.lc-doc .lc-sn-right .lc-body p,.lc-doc .lc-sn-right .lc-closing p{text-indent:36px!important;margin:0 0 3px;line-height:1.75;}
+.lc-doc .lc-body p.lc-sn-split-tail,.lc-doc .lc-sn-right .lc-body p.lc-sn-split-tail{text-indent:0!important;}
+.lc-doc .lc-sn-right .lc-closing{margin-top:4px!important;}
+.lc-doc .lc-sn-slot{margin-bottom:7px!important;text-align:center!important;}
+.lc-doc .lc-sn-slot:last-child{margin-bottom:2px!important;}
+.lc-doc .lc-sn-slot-title{font-size:9.5pt!important;line-height:1.45!important;color:#000!important;}
+.lc-doc .lc-sn-slot-body{margin-top:2px!important;min-height:74px!important;}
+.lc-doc .lc-sn-slot-office .lc-sn-slot-body{min-height:60px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box{width:100%!important;max-width:185px!important;padding:2px 4px!important;line-height:1.25!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-comment{font-size:8.5pt!important;line-height:1.3!important;margin-bottom:2px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box img{height:32px!important;max-width:120px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2){min-height:32px!important;margin:1px 0!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2) span{font-size:13pt!important;padding:0 8px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-date{font-size:8pt!important;margin:1px 0!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-signer{font-size:8.5pt!important;line-height:1.3!important;margin-top:1px!important;}
+.lc-doc .lc-sn-drafter{margin:6px 0 0 auto!important;width:78%!important;text-align:center!important;line-height:1.65!important;}
+.lc-doc .lc-sn-drafter [data-field="date-lunar"],.lc-doc .lc-sn-drafter [data-field="date-solar"]{font-style:italic!important;font-size:10.5pt!important;margin-bottom:1px!important;}
+.lc-doc .lc-sn-drafter .digital-signature-placeholder{min-height:38px!important;margin:2px 0!important;}
+.lc-doc .lc-sn-drafter img{height:46px!important;}
+.lc-doc .lc-sn-office-row{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;margin-top:4px!important;page-break-inside:avoid!important;break-inside:avoid!important;}
+.lc-doc .lc-sn-office-title{font-size:8.5pt!important;color:#111!important;margin-bottom:1px!important;}
 .lc-page .box-handle,.lc-page .opinion-box-actions{display:none!important;}
 .lc-page .draggable-opinion-box{outline:none!important;box-shadow:none!important;cursor:default!important;}
 /* editing affordances (only while editing; never printed) */
@@ -107,7 +142,7 @@ const headerHtml = (type, ctx, recipientHtml = '') => `
     <div class="lc-lh-l"><img class="lc-logo" src="${ctx.logoUrl}" alt="Logo"></div>
     <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green lc-orn">* * *</div></div>
     <div></div>
-    <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ន.ប.ធ./${ctx.abbr}</div></div>
+    <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'SUBMISSION_NOTE' ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
     <div></div>
     <div></div>
   </div>
@@ -121,22 +156,61 @@ const subjectHtml = (subject, refs, extraRows = '') => `
   ${extraRows}
 </table>`;
 
+const submissionSlot = (slotKey, titleHtml = '', isOffice = false) => `
+  <div class="lc-sn-slot${isOffice ? ' lc-sn-slot-office' : ''}" data-opinion-slot="${slotKey}">
+    ${titleHtml ? `<div class="lc-sn-slot-title lc-moul">${titleHtml}</div>` : ''}
+    <div class="lc-sn-slot-body"></div>
+  </div>`;
+
 export function buildTemplate(type, ctx) {
   if (type === 'SUBMISSION_NOTE') {
+    const drafterInner = ctx.submissionDrafterHtml || ctx.drafterHtml;
     return headerHtml(type, ctx) + `
-<div class="lc-doc-title lc-moul">កំណត់បង្ហាញ</div>` +
-      subjectHtml('ករណីស្នើសុំការពិនិត្យ និងសម្រេចដ៏ខ្ពង់ខ្ពស់លើ...', [`លិខិត ឬចំណាររបស់${H}...`],
-        `<tr><td class="lc-lbl">គោរពជូន៖</td><td data-field="recipient">${H} មេត្តាពិនិត្យ និងសម្រេចដ៏ខ្ពង់ខ្ពស់។</td></tr>`) + `
-<div class="lc-body" data-region="body">
-  <p style="text-indent:0"><strong>I. សេចក្តីសង្ខេបអំពីអង្គហេតុ៖</strong></p>
-  <p>(រៀបរាប់សង្ខេបអំពីព័ត៌មានលម្អិត និងអង្គហេតុដែលបានកើតឡើង...)</p>
-  <p style="text-indent:0"><strong>II. មតិយោបល់ និងសំណូមពររបស់អង្គភាពជំនាញ៖</strong></p>
-  <p>(ផ្តល់ជាមតិយោបល់បច្ចេកទេស ច្បាប់ ឬទស្សនវិស័យច្បាស់លាស់ក្នុងការដោះស្រាយ...)</p>
-  <p style="text-indent:0"><strong>III. សំណើគោរពស្នើសុំការសម្រេច៖</strong></p>
-  <p>ផ្អែកលើមូលដ្ឋាន និងមតិយោបល់ខាងលើ សូម ${H} មេត្តាពិនិត្យ និងសម្រេចដ៏ខ្ពង់ខ្ពស់៖</p>
-  <ul><li>ឯកភាពលើខ្លឹមសារលិខិត ឬសំណើ...</li><li>ចុះហត្ថលេខាលើលិខិតឆ្លើយតបភ្ជាប់មកជាមួយនេះ។</li></ul>
-</div>
-${ctx.drafterHtml}`;
+<table class="lc-sn-title-row" style="width:100%;border-collapse:collapse;margin:0 0 2px;">
+  <tr>
+    <td style="width:29%;"></td>
+    <td style="width:71%;padding-left:14px;text-align:center;"><div class="lc-sn-title lc-moul">កំណត់បង្ហាញ</div></td>
+  </tr>
+</table>
+<table class="lc-sn-grid" style="width:100%;border-collapse:collapse;border-top:1.5px solid #111;margin-top:2px;">
+  <tr>
+    <td class="lc-sn-left" style="width:29%;vertical-align:top;border-right:1.5px solid #111;padding:6px 6px 4px 0;text-align:center;">
+      ${submissionSlot('dg', 'ការសម្រេចរបស់<br/>ឯកឧត្តមអគ្គនាយក')}
+      ${submissionSlot('ddg', 'យោបល់របស់<br/>អគ្គនាយករង')}
+      ${submissionSlot('dept_head', 'យោបល់របស់<br/>ប្រធាននាយកដ្ឋាន')}
+      ${submissionSlot('dept_deputy', 'យោបល់របស់<br/>អនុប្រធាននាយកដ្ឋាន')}
+    </td>
+    <td class="lc-sn-right" style="width:71%;vertical-align:top;padding:6px 0 4px 14px;">
+      <div class="lc-recipient lc-moul" data-field="recipient">
+        <div>សូមគោរពជូន</div>
+        <div>ឯកឧត្តមអគ្គនាយកនៃ${ctx.organizationName}</div>
+      </div>
+      <table class="lc-subj">
+        <tr><td class="lc-lbl">កម្មវត្ថុ៖</td><td data-field="subject">(បំពេញ)។</td></tr>
+        <tr><td class="lc-lbl">យោង៖</td><td data-field="refs"><div class="lc-ref">(បំពេញ)។</div></td></tr>
+      </table>
+      <div class="lc-body" data-region="body">
+        <p>សេចក្ដីដូចមានចែងក្នុងកម្មវត្ថុ និងយោងខាងលើ ខ្ញុំសូមគោរពជម្រាបជូន ${H} មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់ថា៖ (សូមសរសេររៀបរាប់ខ្លឹមសារលម្អិតនៅទីនេះ...)។</p>
+      </div>
+      <div class="lc-closing" data-field="closing">
+        <p>អាស្រ័យដូចបានគោរពជម្រាបជូនខាងលើ សូម ${H} មេត្តាពិនិត្យ សម្រេច និងផ្តល់ហត្ថលេខាដ៏ខ្ពង់ខ្ពស់លើលិខិត។</p>
+        <p>សូម ${H} មេត្តាទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំ។</p>
+      </div>
+      ${drafterInner}
+    </td>
+  </tr>
+</table>
+<table class="lc-sn-office-row" style="width:100%;border-collapse:collapse;margin-top:4px;">
+  <tr>
+    <td style="width:28%;vertical-align:top;text-align:center;padding:4px 6px;">
+      ${submissionSlot('office_head', '', true)}
+    </td>
+    <td style="width:28%;vertical-align:top;text-align:center;padding:4px 6px;">
+      ${submissionSlot('office_deputy', '', true)}
+    </td>
+    <td style="width:44%;"></td>
+  </tr>
+</table>`;
   }
 
   if (type === 'LETTER') {
@@ -233,7 +307,7 @@ export function collectBlocks(root) {
   let inKeep = false;
   Array.from(root.children).forEach((k) => {
     if (k.matches('[data-region="header"]')) { header = k; return; }
-    if (!inKeep && (k.matches('[data-field="closing"]') || k.matches('.drafter-signature-table'))) inKeep = true;
+    if (!inKeep && (k.matches('[data-field="closing"]') || k.matches('.drafter-signature-table') || k.matches('.lc-sn-office-row'))) inKeep = true;
     if (inKeep) { keep.push({ el: k, kind: 'keep' }); return; }
     if (k.matches('[data-region="body"]')) {
       Array.from(k.children).forEach((c) => {
@@ -276,6 +350,207 @@ export function paginate(items, keep, headerH, footerH) {
   return { pages: first, multi: false };
 }
 
+// Splits a <p> at Khmer word boundaries so the head fits within maxH inside measureHost.
+function splitParagraphToFit(pEl, maxH, measureHost, outerH) {
+  const points = [];
+  const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('km', { granularity: 'word' }) : null;
+  const tw = document.createTreeWalker(pEl, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = tw.nextNode())) {
+    const txt = node.nodeValue || '';
+    if (!txt) continue;
+    if (seg) {
+      for (const s of seg.segment(txt)) {
+        if (s.index > 0) points.push({ node, offset: s.index });
+      }
+    } else {
+      for (let i = 1; i < txt.length; i += 1) {
+        if (/\s/.test(txt[i - 1]) && !/\s/.test(txt[i])) points.push({ node, offset: i });
+      }
+    }
+    points.push({ node, offset: txt.length });
+  }
+  if (points.length < 2) return null;
+
+  const probe = pEl.cloneNode(false);
+  measureHost.appendChild(probe);
+  const measureAt = (pt) => {
+    const r = document.createRange();
+    r.setStart(pEl, 0);
+    r.setEnd(pt.node, pt.offset);
+    probe.innerHTML = '';
+    probe.appendChild(r.cloneContents());
+    return outerH(probe);
+  };
+
+  let lo = 0;
+  let hi = points.length - 1;
+  let best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (measureAt(points[mid]) <= maxH) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  probe.remove();
+  if (best < 0 || best >= points.length - 1) return null;
+
+  const cut = points[best];
+  const rHead = document.createRange();
+  rHead.setStart(pEl, 0);
+  rHead.setEnd(cut.node, cut.offset);
+  const headEl = pEl.cloneNode(false);
+  headEl.appendChild(rHead.cloneContents());
+
+  const rTail = document.createRange();
+  rTail.setStart(cut.node, cut.offset);
+  rTail.setEnd(pEl, pEl.childNodes.length);
+  const tailEl = pEl.cloneNode(false);
+  tailEl.classList.add('lc-sn-split-tail');
+  tailEl.appendChild(rTail.cloneContents());
+
+  if (!headEl.textContent.trim() || !tailEl.textContent.trim()) return null;
+  return { headEl, tailEl };
+}
+
+function buildPageHtml(innerHtml, { first, pageIndex, multi, footerH, footerHtml, scale }) {
+  const s = scale || 1;
+  const numBottom = first && footerH ? FOOT_BOTTOM + footerH + 6 : 18;
+  return `<div class="lc-page-wrap" style="width:${PAGE_W * s}px;height:${PAGE_H * s}px">` +
+    `<div class="lc-page lc-doc" style="transform:scale(${s})">` +
+    `<div class="lc-page-inner">${innerHtml}</div>` +
+    (multi ? `<div class="lc-page-num" style="bottom:${numBottom}px">- ${toKhmerNum(pageIndex + 1)} -</div>` : '') +
+    (first && footerHtml ? `<div class="lc-page-footer">${footerHtml}</div>` : '') +
+    '</div></div>';
+}
+
+function renderSubmissionNotePages(box, outerH, { footerH, footerHtml, scale }) {
+  const snGrid = box.querySelector('.lc-sn-grid');
+  const header = box.querySelector('[data-region="header"]');
+  const titleRow = box.querySelector('.lc-sn-title-row');
+  const officeRow = box.querySelector('.lc-sn-office-row');
+  const snLeft = snGrid.querySelector('.lc-sn-left');
+  const snRight = snGrid.querySelector('.lc-sn-right');
+
+  const headerOuter = header ? header.outerHTML : '';
+  const titleOuter = titleRow ? titleRow.outerHTML : '';
+  const headerH = header ? outerH(header) : 0;
+  const titleH = titleRow ? outerH(titleRow) : 0;
+  const officeH = officeRow ? outerH(officeRow) : 0;
+  const bottomPad = footerH ? FOOT_BOTTOM + footerH + 8 : PAD_B;
+  const p1AvailNoNum = PAGE_H - PAD_T - headerH - titleH - bottomPad;
+
+  // Case 1: Entire 2-column Submission Note fits on 1 A4 page
+  if (outerH(snGrid) + officeH <= p1AvailNoNum) {
+    const inner = headerOuter + titleOuter + snGrid.outerHTML + (officeRow ? officeRow.outerHTML : '');
+    box.remove();
+    return { html: buildPageHtml(inner, { first: true, pageIndex: 0, multi: false, footerH, footerHtml, scale }), count: 1 };
+  }
+
+  // Case 2: Multi-page Submission Note — Page 1 keeps 2 columns; Page 2+ flows full width
+  const p1Avail = p1AvailNoNum - NUM_H;
+  const rightChildren = Array.from(snRight.children);
+  const items = [];
+  let inKeep = false;
+  rightChildren.forEach((k) => {
+    if (!inKeep && (k.matches('[data-field="closing"]') || k.matches('.drafter-signature-table'))) inKeep = true;
+    if (!inKeep && k.matches('[data-region="body"]')) {
+      Array.from(k.children).forEach((c) => {
+        if (c.tagName === 'OL' || c.tagName === 'UL') {
+          Array.from(c.children).forEach((li, index) => items.push({ el: li, kind: 'li', list: c, index, h: li.offsetHeight + (index === c.children.length - 1 ? parseFloat(getComputedStyle(c).marginBottom || 0) : 0), keep: false }));
+        } else {
+          items.push({ el: c, kind: 'body', h: outerH(c), keep: false });
+        }
+      });
+      return;
+    }
+    items.push({ el: k, kind: inKeep ? 'keep' : 'flow', h: outerH(k), keep: inKeep });
+  });
+
+  // Measure Page 1 right-column capacity (accounting for .lc-sn-right vertical padding + grid border)
+  const rightPad = 14;
+  let usedH = rightPad;
+  const p1RightHtml = [];
+  const p2PlusRaw = [];
+  let overflowed = false;
+
+  // Create a temporary .lc-body inside snRight for measuring split paragraph fragments at 71% width
+  const bodyHost = snRight.querySelector('[data-region="body"]') || snRight;
+  for (let i = 0; i < items.length; i += 1) {
+    const it = items[i];
+    if (!overflowed && !it.keep && usedH + it.h <= p1Avail) {
+      p1RightHtml.push(it.kind === 'body' ? `<div class="lc-body">${it.el.outerHTML}</div>` : (it.kind === 'li' ? `<div class="lc-body"><${it.list.tagName.toLowerCase()}${it.list.tagName === 'OL' ? ` start="${parseInt(it.list.getAttribute('start') || '1', 10) + it.index}"` : ''}>${it.el.outerHTML}</${it.list.tagName.toLowerCase()}></div>` : it.el.outerHTML));
+      usedH += it.h;
+      continue;
+    }
+    if (!overflowed && it.kind === 'body' && it.el.tagName === 'P' && (p1Avail - usedH) >= 36) {
+      const split = splitParagraphToFit(it.el, p1Avail - usedH, bodyHost, outerH);
+      if (split) {
+        p1RightHtml.push(`<div class="lc-body">${split.headEl.outerHTML}</div>`);
+        p2PlusRaw.push({ html: `<div class="lc-body">${split.tailEl.outerHTML}</div>`, keep: false });
+        overflowed = true;
+        continue;
+      }
+    }
+    overflowed = true;
+    const html = it.kind === 'body'
+      ? `<div class="lc-body">${it.el.outerHTML}</div>`
+      : (it.kind === 'li'
+        ? `<div class="lc-body"><${it.list.tagName.toLowerCase()}${it.list.tagName === 'OL' ? ` start="${parseInt(it.list.getAttribute('start') || '1', 10) + it.index}"` : ''}>${it.el.outerHTML}</${it.list.tagName.toLowerCase()}></div>`
+        : it.el.outerHTML);
+    p2PlusRaw.push({ html, keep: it.keep });
+  }
+
+  // Only show officeRow on last page if at least one office slot actually contains an opinion box
+  if (officeRow && officeRow.querySelector('.draggable-opinion-box')) {
+    p2PlusRaw.push({ html: officeRow.outerHTML, keep: true });
+  }
+
+  // Build Page 1 HTML
+  const p1Grid = `<table class="lc-sn-grid" style="width:100%;border-collapse:collapse;border-top:1.5px solid #111;margin-top:2px;"><tr>` +
+    `<td class="lc-sn-left" style="${esc(snLeft.getAttribute('style') || '')}">${snLeft.innerHTML}</td>` +
+    `<td class="lc-sn-right" style="${esc(snRight.getAttribute('style') || '')}">${p1RightHtml.join('')}</td>` +
+    `</tr></table>`;
+  const p1Inner = headerOuter + titleOuter + p1Grid;
+  box.remove();
+
+  // Measure Page 2+ items at full page width (100%)
+  const m2 = document.createElement('div');
+  m2.className = 'lc-doc lc-measure-sheet';
+  m2.innerHTML = p2PlusRaw.map((x) => `<div class="lc-blk">${x.html}</div>`).join('');
+  document.body.appendChild(m2);
+  const measured = Array.from(m2.children).map((el, idx) => ({ html: p2PlusRaw[idx].html, h: outerH(el), keep: p2PlusRaw[idx].keep }));
+  m2.remove();
+
+  const p2Flow = measured.filter((x) => !x.keep);
+  const p2Keep = measured.filter((x) => x.keep);
+  const PN = PAGE_H - PAD_T - PAD_B - NUM_H;
+  const tailPages = [];
+  if (p2Flow.length || p2Keep.length) {
+    tailPages.push([]);
+    let rem = PN;
+    const newTailPage = () => { tailPages.push([]); rem = PN; };
+    const placeTail = (it) => {
+      if (it.h > rem && tailPages[tailPages.length - 1].length) newTailPage();
+      tailPages[tailPages.length - 1].push(it);
+      rem -= it.h;
+    };
+    p2Flow.forEach(placeTail);
+    const keepTotal = p2Keep.reduce((s, k) => s + k.h, 0);
+    if (keepTotal <= rem) p2Keep.forEach((k) => { tailPages[tailPages.length - 1].push(k); rem -= k.h; });
+    else if (keepTotal <= PN) { newTailPage(); p2Keep.forEach((k) => { tailPages[tailPages.length - 1].push(k); rem -= k.h; }); }
+    else p2Keep.forEach(placeTail);
+  }
+
+  const allInners = [p1Inner, ...tailPages.map((itemsList) => itemsList.map((it) => `<div class="lc-blk">${it.html}</div>`).join(''))];
+  const multi = allInners.length > 1;
+  const html = allInners.map((inner, idx) => buildPageHtml(inner, { first: idx === 0, pageIndex: idx, multi, footerH, footerHtml, scale })).join('');
+  return { html, count: allInners.length };
+}
+
 // Renders the saved HTML as real A4 pages (view mode, print, Word export).
 export function renderPagesHtml(savedHtml, { documentNumber = '', footerHtml = '', scale = 1 } = {}) {
   const box = document.createElement('div');
@@ -311,6 +586,9 @@ export function renderPagesHtml(savedHtml, { documentNumber = '', footerHtml = '
   }
 
   const outerH = (el) => { const cs = getComputedStyle(el); return el.offsetHeight + parseFloat(cs.marginTop || 0) + parseFloat(cs.marginBottom || 0); };
+  if (box.querySelector('.lc-sn-grid')) {
+    return renderSubmissionNotePages(box, outerH, { footerH, footerHtml, scale });
+  }
   const { header, flow, keep } = collectBlocks(box);
   const toItem = (b) => {
     if (b.kind === 'li') {

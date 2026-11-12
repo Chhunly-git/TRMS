@@ -1469,6 +1469,7 @@ import {
   getShortKhmerDateString,
   generateDraggableOpinionBoxHtml,
   embedOpinionBoxIntoHtml,
+  getOpinionSlotKeyByLevel,
   setupDraggableOpinionBoxes,
   serializeCleanOpinionHtml,
 } from '@/utils/opinionBoxHelper';
@@ -1957,28 +1958,33 @@ const setupReviewPositionDraggable = () => {
   });
 };
 
-const goToReviewPositionStep = () => {
-  if (reviewForm.action === 'FORWARD' && !reviewForm.forwarded_to_id) {
-    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីចារឆ្លងបន្ត!' });
-    return;
-  }
-
+const buildLeaderOpinionBoxWithSlot = () => {
   const isDgLeader = isDg.value || reviewForm.action === 'DG_APPROVE';
   const reviewerName = userStore.name_kh || userStore.name || '';
   const reviewerSig = userStore.signature_image || '';
   const shortDateKh = reviewForm.sign_date || getShortKhmerDateString(new Date());
   const comment = reviewForm.comment || (isDgLeader ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច');
 
-  const leaderBoxHtml = generateDraggableOpinionBoxHtml({
+  const boxHtml = generateDraggableOpinionBoxHtml({
     comment,
     reviewerName,
     signatureUrl: reviewerSig,
     shortDateKh,
     ownerId: userStore.id,
   });
+  const slotKey = getOpinionSlotKeyByLevel(userStore.position?.level, userStore.level);
+  return { boxHtml, slotKey };
+};
 
+const goToReviewPositionStep = () => {
+  if (reviewForm.action === 'FORWARD' && !reviewForm.forwarded_to_id) {
+    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីចារឆ្លងបន្ត!' });
+    return;
+  }
+
+  const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
   const baseContent = currentReviewDoc.value?.content || '';
-  reviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewForm.placement);
+  reviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, boxHtml, reviewForm.placement, { slotKey });
   reviewStep.value = 'position';
 
   nextTick(() => {
@@ -1987,22 +1993,9 @@ const goToReviewPositionStep = () => {
 };
 
 const resetReviewPosition = () => {
-  const isDgLeader = isDg.value || reviewForm.action === 'DG_APPROVE';
-  const reviewerName = userStore.name_kh || userStore.name || '';
-  const reviewerSig = userStore.signature_image || '';
-  const shortDateKh = reviewForm.sign_date || getShortKhmerDateString(new Date());
-  const comment = reviewForm.comment || (isDgLeader ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច');
-
-  const leaderBoxHtml = generateDraggableOpinionBoxHtml({
-    comment,
-    reviewerName,
-    signatureUrl: reviewerSig,
-    shortDateKh,
-    ownerId: userStore.id,
-  });
-
+  const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
   const baseContent = currentReviewDoc.value?.content || '';
-  reviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewForm.placement);
+  reviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, boxHtml, reviewForm.placement, { slotKey });
 
   nextTick(() => {
     setupReviewPositionDraggable();
@@ -2031,21 +2024,8 @@ const submitReviewAction = async () => {
       if (reviewPositionPaperRef.value) {
         finalContent = serializeCleanOpinionHtml(reviewPositionPaperRef.value);
       } else {
-        const isDgLeader = isDg.value || reviewForm.action === 'DG_APPROVE';
-        const reviewerName = userStore.name_kh || userStore.name || '';
-        const reviewerSig = userStore.signature_image || '';
-        const shortDateKh = reviewForm.sign_date || getShortKhmerDateString(new Date());
-        const comment = reviewForm.comment || (isDgLeader ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច');
-
-        const leaderBoxHtml = generateDraggableOpinionBoxHtml({
-          comment,
-          reviewerName,
-          signatureUrl: reviewerSig,
-          shortDateKh,
-          ownerId: userStore.id,
-        });
-
-        finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, leaderBoxHtml, reviewForm.placement);
+        const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
+        finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, boxHtml, reviewForm.placement, { slotKey });
       }
     }
 
@@ -2132,21 +2112,8 @@ const saveAndHoldReview = async () => {
     if (reviewPositionPaperRef.value) {
       finalContent = serializeCleanOpinionHtml(reviewPositionPaperRef.value);
     } else if (reviewForm.embed_into_document && currentReviewDoc.value?.content) {
-      const isDgLeader = isDg.value || reviewForm.action === 'DG_APPROVE';
-      const reviewerName = userStore.name_kh || userStore.name || '';
-      const reviewerSig = userStore.signature_image || '';
-      const shortDateKh = reviewForm.sign_date || getShortKhmerDateString(new Date());
-      const comment = reviewForm.comment || (isDgLeader ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច');
-
-      const leaderBoxHtml = generateDraggableOpinionBoxHtml({
-        comment,
-        reviewerName,
-        signatureUrl: reviewerSig,
-        shortDateKh,
-        ownerId: userStore.id,
-      });
-
-      finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, leaderBoxHtml, reviewForm.placement);
+      const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
+      finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, boxHtml, reviewForm.placement, { slotKey });
     }
 
     await apiReviewOutboundAction(currentReviewDoc.value.id, {

@@ -2608,6 +2608,7 @@ import {
   getShortKhmerDateString,
   generateDraggableOpinionBoxHtml,
   embedOpinionBoxIntoHtml,
+  getOpinionSlotKeyByLevel,
   setupDraggableOpinionBoxes,
 } from '@/utils/opinionBoxHelper';
 import {
@@ -5005,7 +5006,8 @@ const goToResponseReviewPositionStep = () => {
   });
 
   const baseContent = selectedResponse.value?.content || '';
-  responseReviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewActionForm.placement);
+  const slotKey = getOpinionSlotKeyByLevel(userStore.position?.level, userStore.level);
+  responseReviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewActionForm.placement, { slotKey });
   responseReviewStep.value = 'position';
 
   nextTick(() => {
@@ -5029,7 +5031,8 @@ const resetResponseReviewPosition = () => {
   });
 
   const baseContent = selectedResponse.value?.content || '';
-  responseReviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewActionForm.placement);
+  const slotKey = getOpinionSlotKeyByLevel(userStore.position?.level, userStore.level);
+  responseReviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewActionForm.placement, { slotKey });
 
   nextTick(() => {
     setupResponseReviewPositionDraggable();
@@ -5086,7 +5089,8 @@ const submitReviewAction = async () => {
           ownerId: userStore.id,
         });
 
-        finalContent = embedOpinionBoxIntoHtml(selectedResponse.value.content, leaderBoxHtml, reviewActionForm.placement);
+        const slotKey = getOpinionSlotKeyByLevel(userStore.position?.level, userStore.level);
+        finalContent = embedOpinionBoxIntoHtml(selectedResponse.value.content, leaderBoxHtml, reviewActionForm.placement, { slotKey });
       }
     }
 
@@ -5169,7 +5173,8 @@ const saveAndHoldResponseReview = async () => {
         ownerId: userStore.id,
       });
 
-      finalContent = embedOpinionBoxIntoHtml(selectedResponse.value.content, leaderBoxHtml, reviewActionForm.placement);
+      const slotKey = getOpinionSlotKeyByLevel(userStore.position?.level, userStore.level);
+      finalContent = embedOpinionBoxIntoHtml(selectedResponse.value.content, leaderBoxHtml, reviewActionForm.placement, { slotKey });
     }
 
     if (selectedResponse.value?.id) {

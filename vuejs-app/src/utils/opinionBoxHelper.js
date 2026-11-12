@@ -157,9 +157,24 @@ const ensureOpinionFlowRow = (rootEl, drafterTable, position = 'afterend') => {
 };
 
 /**
- * Place or update an opinion box inside an existing DOM container using spacious multi-column auto-placement.
+ * Map TRMS position level to the fixed role slots in SUBMISSION_NOTE (កំណត់បង្ហាញ).
  */
-export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO') => {
+export const getOpinionSlotKeyByLevel = (positionLevel, userLevel = '') => {
+  const lvl = Number(positionLevel);
+  if (lvl === 1 || (!lvl && String(userLevel).toUpperCase() === 'ADMIN')) return 'dg';
+  if (lvl === 2) return 'ddg';
+  if (lvl === 3 || lvl === 4) return 'dept_head';
+  if (lvl === 5) return 'dept_deputy';
+  if (lvl === 6 || lvl === 7) return 'office_head';
+  if (lvl === 8) return 'office_deputy';
+  return null;
+};
+
+/**
+ * Place or update an opinion box inside an existing DOM container using spacious multi-column auto-placement
+ * or role-matched SUBMISSION_NOTE (កំណត់បង្ហាញ) slots when present.
+ */
+export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO', options = {}) => {
   if (!rootEl || !boxHtml) return;
 
   // Enforce 1 box per reviewer: replace in-place if owner already exists
@@ -168,6 +183,18 @@ export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO') => {
     const existing = rootEl.querySelector(`.draggable-opinion-box[data-owner-id="${ownerMatch[1]}"]`);
     if (existing) {
       existing.outerHTML = boxHtml;
+      return;
+    }
+  }
+
+  // SUBMISSION_NOTE fixed role slot placement
+  const slotKey = options?.slotKey || null;
+  if (slotKey) {
+    const slotWrap = rootEl.querySelector(`[data-opinion-slot="${slotKey}"]`);
+    if (slotWrap) {
+      const slotBody = slotWrap.querySelector('.lc-sn-slot-body') || slotWrap;
+      slotBody.querySelectorAll('.lc-sn-ph').forEach((ph) => ph.remove());
+      slotBody.insertAdjacentHTML('beforeend', boxHtml);
       return;
     }
   }
@@ -209,7 +236,7 @@ export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO') => {
 /**
  * Embed opinion box into document HTML based on placement preference (defaults to AUTO spacious layout)
  */
-export const embedOpinionBoxIntoHtml = (htmlContent, boxHtml, placement = 'AUTO') => {
+export const embedOpinionBoxIntoHtml = (htmlContent, boxHtml, placement = 'AUTO', options = {}) => {
   if (!htmlContent) return boxHtml;
 
   // Clean up any stray (ហត្ថលេខា) in existing content if present
@@ -219,7 +246,7 @@ export const embedOpinionBoxIntoHtml = (htmlContent, boxHtml, placement = 'AUTO'
   if (typeof document !== 'undefined') {
     const tempDiv = document.createElement('div');
     tempDiv.innerHTML = content;
-    embedOpinionBoxIntoDom(tempDiv, boxHtml, placement);
+    embedOpinionBoxIntoDom(tempDiv, boxHtml, placement, options);
     return tempDiv.innerHTML;
   }
 
@@ -301,6 +328,11 @@ const getObstacleRects = (containerEl, excludeBox) => {
     const sigCell = cells.length > 1 ? cells[cells.length - 1] : null;
     if (sigCell && !sigCell.contains(excludeBox)) {
       rects.push({ kind: 'sig', rect: sigCell.getBoundingClientRect() });
+    }
+  });
+  containerEl.querySelectorAll('.lc-sn-drafter').forEach((drafterEl) => {
+    if (!drafterEl.contains(excludeBox)) {
+      rects.push({ kind: 'sig', rect: drafterEl.getBoundingClientRect() });
     }
   });
   return rects;

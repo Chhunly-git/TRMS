@@ -32,14 +32,14 @@ class HtmlSanitizerService
             $config->set('Cache.SerializerPath', $cacheDir);
 
             $config->set('HTML.DefinitionID', 'trms-html-purifier');
-            $config->set('HTML.DefinitionRev', 2);
+            $config->set('HTML.DefinitionRev', 3);
 
             // Allowed HTML elements and attributes
             $allowedHtml = implode(',', [
                 'p[style|class|id|dir]',
                 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'sub', 'sup',
                 'span[style|class|id|data-handle|data-sys]',
-                'div[style|class|id|data-draggable|data-owner-id|data-signer-name|data-offset-x|data-offset-y|data-placement|data-region|data-field|data-doc-v|data-doc-type]',
+                'div[style|class|id|data-draggable|data-owner-id|data-signer-name|data-offset-x|data-offset-y|data-placement|data-region|data-field|data-doc-v|data-doc-type|data-opinion-slot]',
                 'h1[style|class]', 'h2[style|class]', 'h3[style|class]',
                 'h4[style|class]', 'h5[style|class]', 'h6[style|class]',
                 'hr', 'br',
@@ -48,7 +48,7 @@ class HtmlSanitizerService
                 'thead[style|class]', 'tbody[style|class]', 'tfoot[style|class]',
                 'tr[style|class]',
                 'th[style|class|colspan|rowspan|width|data-field]',
-                'td[style|class|colspan|rowspan|width|data-field]',
+                'td[style|class|colspan|rowspan|width|data-field|data-opinion-slot]',
                 'blockquote[style|class]', 'pre[style|class]', 'code[style|class]',
                 'img[src|alt|title|width|height|style|class|data-file-path]',
             ]);
@@ -90,10 +90,12 @@ class HtmlSanitizerService
                 $def->addAttribute('div', 'data-field', 'Text');
                 $def->addAttribute('div', 'data-doc-v', 'Text');
                 $def->addAttribute('div', 'data-doc-type', 'Text');
+                $def->addAttribute('div', 'data-opinion-slot', 'Text');
                 $def->addAttribute('span', 'data-handle', 'Text');
                 $def->addAttribute('span', 'data-sys', 'Text');
                 $def->addAttribute('table', 'data-region', 'Text');
                 $def->addAttribute('td', 'data-field', 'Text');
+                $def->addAttribute('td', 'data-opinion-slot', 'Text');
                 $def->addAttribute('th', 'data-field', 'Text');
                 $def->addAttribute('img', 'data-file-path', 'Text');
             }
