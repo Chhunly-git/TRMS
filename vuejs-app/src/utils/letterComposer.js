@@ -84,8 +84,9 @@ export const DOC_CSS = `
 .lc-doc .lc-sn-title-row td:first-child{width:29%!important;padding:0!important;border:none!important;}
 .lc-doc .lc-sn-title-row td:last-child{width:71%!important;padding:0 0 0 14px!important;text-align:center!important;border:none!important;}
 .lc-doc .lc-sn-title{text-align:center;font-size:12pt;text-decoration:underline;text-underline-offset:4px;margin:0;line-height:1.5;}
-.lc-doc .lc-sn-grid{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;border-top:1.5px solid #111!important;margin-top:2px!important;}
-.lc-doc .lc-sn-left{width:29%!important;vertical-align:top!important;border-right:1.5px solid #111!important;padding:6px 6px 4px 0!important;text-align:center!important;}
+.lc-doc .lc-sn-grid{width:100%!important;height:1px!important;border-collapse:collapse!important;table-layout:fixed!important;border-top:1.5px solid #111!important;margin-top:2px!important;}
+.lc-doc .lc-sn-left{width:29%!important;height:100%!important;vertical-align:top!important;border-right:1.5px solid #111!important;padding:6px 8px 16px 0!important;text-align:center!important;}
+.lc-doc .lc-sn-left-inner{display:flex!important;flex-direction:column!important;justify-content:space-between!important;height:100%!important;min-height:520px!important;}
 .lc-doc .lc-sn-right{width:71%!important;vertical-align:top!important;padding:6px 0 4px 14px!important;line-height:1.75!important;}
 .lc-doc .lc-sn-right .lc-recipient{margin:0 auto 4px!important;line-height:1.7!important;}
 .lc-doc .lc-sn-right .lc-subj{margin:2px 0 6px!important;}
@@ -174,11 +175,13 @@ export function buildTemplate(type, ctx) {
 </table>
 <table class="lc-sn-grid" style="width:100%;border-collapse:collapse;border-top:1.5px solid #111;margin-top:2px;">
   <tr>
-    <td class="lc-sn-left" style="width:29%;vertical-align:top;border-right:1.5px solid #111;padding:6px 6px 4px 0;text-align:center;">
-      ${submissionSlot('dg', 'ការសម្រេចរបស់<br/>ឯកឧត្តមអគ្គនាយក')}
-      ${submissionSlot('ddg', 'យោបល់របស់<br/>អគ្គនាយករង')}
-      ${submissionSlot('dept_head', 'យោបល់របស់<br/>ប្រធាននាយកដ្ឋាន')}
-      ${submissionSlot('dept_deputy', 'យោបល់របស់<br/>អនុប្រធាននាយកដ្ឋាន')}
+    <td class="lc-sn-left" style="width:29%;vertical-align:top;border-right:1.5px solid #111;padding:6px 8px 16px 0;text-align:center;">
+      <div class="lc-sn-left-inner">
+        ${submissionSlot('dg', 'ការសម្រេចរបស់<br/>ឯកឧត្តមអគ្គនាយក')}
+        ${submissionSlot('ddg', 'យោបល់របស់<br/>អគ្គនាយករង')}
+        ${submissionSlot('dept_head', 'យោបល់របស់<br/>ប្រធាននាយកដ្ឋាន')}
+        ${submissionSlot('dept_deputy', 'យោបល់របស់<br/>អនុប្រធាននាយកដ្ឋាន')}
+      </div>
     </td>
     <td class="lc-sn-right" style="width:71%;vertical-align:top;padding:6px 0 4px 14px;">
       <div class="lc-recipient lc-moul" data-field="recipient">
@@ -509,9 +512,12 @@ function renderSubmissionNotePages(box, outerH, { footerH, footerHtml, scale }) 
     p2PlusRaw.push({ html: officeRow.outerHTML, keep: true });
   }
 
-  // Build Page 1 HTML
+  // Build Page 1 HTML (ensure .lc-sn-left-inner wrapper exists for space-between alignment)
+  const leftInnerHtml = snLeft.querySelector('.lc-sn-left-inner')
+    ? snLeft.innerHTML
+    : `<div class="lc-sn-left-inner">${snLeft.innerHTML}</div>`;
   const p1Grid = `<table class="lc-sn-grid" style="width:100%;border-collapse:collapse;border-top:1.5px solid #111;margin-top:2px;"><tr>` +
-    `<td class="lc-sn-left" style="${esc(snLeft.getAttribute('style') || '')}">${snLeft.innerHTML}</td>` +
+    `<td class="lc-sn-left" style="${esc(snLeft.getAttribute('style') || '')}">${leftInnerHtml}</td>` +
     `<td class="lc-sn-right" style="${esc(snRight.getAttribute('style') || '')}">${p1RightHtml.join('')}</td>` +
     `</tr></table>`;
   const p1Inner = headerOuter + titleOuter + p1Grid;

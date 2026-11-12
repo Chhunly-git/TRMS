@@ -1031,20 +1031,35 @@ const normalizeRefs = (el) => {
   if (!el.querySelector('.lc-ref')) el.innerHTML = '<div class="lc-ref"><br></div>';
 };
 
-// Formatting toolbar (rich regions, plus Moul/undo/redo/removeFormat in subject & refs)
+// Formatting toolbar (rich regions, plus Moul/alignment/undo/redo/removeFormat in subject & refs)
+const ALIGN_CMDS = { justifyLeft: 'left', justifyCenter: 'center', justifyFull: 'justify' };
+
 const fmt = (cmd) => {
   if (props.readonly) return;
   const sel = window.getSelection();
   const el = sel && sel.rangeCount ? fieldOf(sel.anchorNode) : null;
   const field = el ? el.getAttribute('data-field') : null;
   const isInlineTextField = field === 'subject' || field === 'refs';
-  const allowInSimpleField = isInlineTextField && (cmd === 'moul' || cmd === 'undo' || cmd === 'redo' || cmd === 'removeFormat');
+  const allowInSimpleField = isInlineTextField && (cmd === 'moul' || cmd === 'undo' || cmd === 'redo' || cmd === 'removeFormat' || !!ALIGN_CMDS[cmd]);
   if (!el || !paperEditor.value.contains(el) || (!isRich(el) && !allowInSimpleField)) {
     Swal.fire({ toast: true, position: 'bottom', icon: 'info', timer: 2000, showConfirmButton: false, title: 'សូមចុចក្នុង «ខ្លឹមសារ» ឬ «កម្មវត្ថុ» ជាមុនសិន' });
     return;
   }
   if (cmd === 'moul') toggleMoul(el);
-  else if (cmd === 'table') document.execCommand('insertHTML', false, '<table><tr><td>ចំណងជើង ១</td><td>ចំណងជើង ២</td><td>ចំណងជើង ៣</td></tr><tr><td>…</td><td>…</td><td>…</td></tr></table><p><br></p>');
+  else if (isInlineTextField && ALIGN_CMDS[cmd]) {
+    const align = ALIGN_CMDS[cmd];
+    if (field === 'subject') {
+      el.style.textAlign = align;
+      el.querySelectorAll('div, p').forEach((child) => { child.style.textAlign = align; });
+    } else {
+      const range = sel.getRangeAt(0);
+      const refs = Array.from(el.querySelectorAll('.lc-ref'));
+      const hit = range.collapsed
+        ? [((sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)?.closest('.lc-ref'))].filter(Boolean)
+        : refs.filter((r) => { try { return range.intersectsNode(r); } catch { return false; } });
+      (hit.length ? hit : [el]).forEach((t) => { t.style.textAlign = align; });
+    }
+  } else if (cmd === 'table') document.execCommand('insertHTML', false, '<table><tr><td>ចំណងជើង ១</td><td>ចំណងជើង ២</td><td>ចំណងជើង ៣</td></tr><tr><td>…</td><td>…</td><td>…</td></tr></table><p><br></p>');
   else document.execCommand(cmd, false, null);
   onEditorInput();
 };
