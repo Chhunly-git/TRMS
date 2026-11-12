@@ -34,10 +34,10 @@ export function extractDocNumberPrefix(value) {
 // Document CSS (injected once into <head>; also used by print and Word export)
 // ---------------------------------------------------------------------------
 export const DOC_CSS = `
-.lc-doc,.lc-doc p,.lc-doc li,.lc-doc td,.lc-doc th,.lc-doc span,.lc-doc div{font-family:'Khmer OS Siemreap','Siemreap',sans-serif!important;}
+.lc-doc,.lc-doc p,.lc-doc li,.lc-doc td,.lc-doc th,.lc-doc span,.lc-doc div,.lc-doc strong,.lc-doc b,.lc-doc i,.lc-doc em,.lc-doc u,.lc-doc a,.lc-doc font{font-family:'Khmer OS Siemreap','Siemreap',sans-serif!important;}
 .lc-doc{font-size:12pt;line-height:1.95;color:#111;}
 .lc-doc .lc-header div,.lc-doc .lc-header span,.lc-doc .lc-subj td,.lc-doc .lc-doc-title,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-body,.lc-doc .lc-body p,.lc-doc .lc-body li,.lc-doc .lc-body span,.lc-doc .lc-body td,.lc-doc .lc-body th,.lc-doc .lc-closing,.lc-doc .lc-closing p,.lc-doc .lc-closing span,.lc-doc .drafter-signature-table td:last-child>div:not(.digital-signature-placeholder),.lc-doc .lc-page-num{font-size:12pt!important;}
-.lc-doc .moul,.lc-doc .lc-moul,.lc-doc .lc-moul div,.lc-doc .lc-moul p,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-recipient p,.lc-doc td.lc-lbl,.lc-doc .drafter-signature-table td:last-child>div:not([data-field]):not(.digital-signature-placeholder),.lc-doc .opinion-box-signer{font-family:'Khmer OS Muol Light','Moul',serif!important;font-weight:normal!important;}
+.lc-doc .moul,.lc-doc .lc-moul,.lc-doc .lc-moul div,.lc-doc .lc-moul p,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-recipient p,.lc-doc td.lc-lbl,.lc-doc .drafter-signature-table td:last-child>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;font-weight:normal!important;letter-spacing:normal;}
 .lc-doc .lc-green{color:#1a8a3a!important;}
 .lc-sheet{position:absolute;left:0;top:0;width:${PAGE_W}px;min-height:${PAGE_H}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_R}px ${PAD_B}px ${PAD_L}px;background:#fff;transform-origin:top left;outline:none;}
 .lc-measure-sheet{position:absolute;left:-10000px;top:0;width:${PAGE_W}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_R}px 0 ${PAD_L}px;visibility:hidden;}
@@ -97,20 +97,21 @@ export const DOC_CSS = `
 .lc-doc .lc-sn-right .lc-closing{margin-top:4px!important;}
 .lc-doc .lc-sn-slot{margin-bottom:7px!important;text-align:center!important;}
 .lc-doc .lc-sn-slot:last-child{margin-bottom:2px!important;}
-.lc-doc .lc-sn-slot-title{font-size:9.5pt!important;line-height:1.45!important;color:#000!important;}
+.lc-doc .lc-sn-slot-title{font-size:12pt!important;line-height:1.5!important;color:#000!important;}
 .lc-doc .lc-sn-slot-body{margin-top:2px!important;min-height:74px!important;}
 .lc-doc .lc-sn-slot-office .lc-sn-slot-body{min-height:60px!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box{width:100%!important;max-width:185px!important;padding:2px 4px!important;line-height:1.25!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-comment{font-size:8.5pt!important;line-height:1.3!important;margin-bottom:2px!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box img{height:32px!important;max-width:120px!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2){min-height:32px!important;margin:1px 0!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2) span{font-size:13pt!important;padding:0 8px!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-date{font-size:8pt!important;margin:1px 0!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-signer{font-size:8.5pt!important;line-height:1.3!important;margin-top:1px!important;}
+.lc-doc .draggable-opinion-box .opinion-box-comment,.lc-doc .draggable-opinion-box .opinion-box-date,.lc-doc .draggable-opinion-box .opinion-box-signer{font-size:12pt!important;line-height:1.55!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box{width:100%!important;max-width:195px!important;padding:2px 4px!important;line-height:1.5!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-comment{font-size:12pt!important;line-height:1.5!important;margin-bottom:2px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box img{height:52px!important;max-width:170px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2){min-height:52px!important;margin:2px 0!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2) span{font-size:18pt!important;padding:0 8px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-date{font-size:12pt!important;margin:1px 0!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-signer{font-size:12pt!important;line-height:1.5!important;margin-top:1px!important;}
 .lc-doc .lc-sn-drafter{margin:6px 0 0 auto!important;width:78%!important;text-align:center!important;line-height:1.65!important;}
 .lc-doc .lc-sn-drafter [data-field="date-lunar"],.lc-doc .lc-sn-drafter [data-field="date-solar"]{font-style:italic!important;font-size:10.5pt!important;margin-bottom:1px!important;}
-.lc-doc .lc-sn-drafter .digital-signature-placeholder{min-height:38px!important;margin:2px 0!important;}
-.lc-doc .lc-sn-drafter img{height:46px!important;}
+.lc-doc .lc-sn-drafter .digital-signature-placeholder{min-height:48px!important;margin:2px 0!important;}
+.lc-doc .lc-sn-drafter img{height:58px!important;}
 .lc-doc .lc-sn-office-row{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;margin-top:4px!important;page-break-inside:avoid!important;break-inside:avoid!important;}
 .lc-doc .lc-sn-office-title{font-size:8.5pt!important;color:#111!important;margin-bottom:1px!important;}
 .lc-page .box-handle,.lc-page .opinion-box-actions{display:none!important;}
@@ -656,39 +657,86 @@ export function computePageBreakTops(rootEl, { footerHtml = '' } = {}) {
   }));
 }
 
-/** Open a print/PDF window rendering paginated .lc-page-wrap markup identically to View mode. */
+/** Print paginated .lc-page-wrap markup via a hidden iframe (no blank popup tab). */
 export function openPrintPagesWindow(pagesHtml, title = 'បោះពុម្ពឯកសារ') {
-  const w = window.open('', '_blank');
-  if (!w) return false;
   const safeTitle = esc(title || 'បោះពុម្ពឯកសារ');
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${safeTitle}</title>
+  const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${safeTitle}</title>
     <base href="${origin}/">
-    <link href="https://fonts.googleapis.com/css2?family=Moul&family=Siemreap&display=swap" rel="stylesheet">
-    <style>${DOC_CSS}
-      html,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    <link id="lc-print-fonts" href="https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700;900&family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,600&family=Moul&family=Siemreap&display=swap" rel="stylesheet">
+    <style>
+      @page{size:A4 portrait;margin:0;}
+      *,*::before,*::after{box-sizing:border-box;}
+      p{margin-top:0;}
+      ${DOC_CSS}
+      html,body{margin:0;padding:0;background:#fff;font-family:'Khmer OS Siemreap','Siemreap',sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
       .lc-page-wrap{box-shadow:none!important;margin:0 auto!important;}
       .box-handle,.opinion-box-actions{display:none!important;}
       .draggable-opinion-box{outline:none!important;box-shadow:none!important;}
+      @media print{
+        html,body{width:${PAGE_W}px;margin:0;padding:0;background:#fff;}
+        .lc-page-wrap{margin:0!important;box-shadow:none!important;page-break-after:always;break-after:page;}
+        .lc-page-wrap:last-child{page-break-after:auto;break-after:auto;}
+      }
     </style>
-    </head><body class="lc-print">${pagesHtml}
-    <script>
-      (function(){
-        var printed = false;
-        function go(){
-          if(printed) return; printed = true;
-          setTimeout(function(){ window.print(); }, 250);
-        }
-        var imgs = Array.prototype.slice.call(document.images || []);
-        var imgReady = Promise.all(imgs.map(function(img){
-          if(img.complete) return Promise.resolve();
-          return new Promise(function(res){ img.onload = res; img.onerror = res; });
-        }));
-        var fontReady = document.fonts ? document.fonts.ready : Promise.resolve();
-        Promise.race([Promise.all([fontReady, imgReady]), new Promise(function(res){ setTimeout(res, 2500); })]).then(go);
-      })();
-    <\/script>
-    </body></html>`);
-  w.document.close();
+    </head><body class="lc-print">${pagesHtml}</body></html>`;
+
+  // Remove any leftover hidden print iframe before creating a fresh one
+  document.querySelectorAll('iframe[data-lc-print-frame="1"]').forEach((el) => el.remove());
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('data-lc-print-frame', '1');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${PAGE_W}px;height:${PAGE_H}px;border:0;opacity:0;pointer-events:none;overflow:hidden;`;
+  document.body.appendChild(iframe);
+
+  const w = iframe.contentWindow;
+  const d = w && w.document;
+  if (!w || !d) {
+    iframe.remove();
+    return false;
+  }
+
+  d.open();
+  d.write(docHtml);
+  d.close();
+
+  let printed = false;
+  const cleanup = () => {
+    setTimeout(() => { if (iframe.parentNode) iframe.remove(); }, 500);
+  };
+  const go = () => {
+    if (printed) return;
+    printed = true;
+    w.addEventListener('afterprint', cleanup, { once: true });
+    setTimeout(() => {
+      try {
+        w.focus();
+        w.print();
+      } catch {
+        cleanup();
+      }
+      setTimeout(cleanup, 60000);
+    }, 200);
+  };
+
+  const imgs = Array.prototype.slice.call(d.images || []);
+  const imgReady = Promise.all(imgs.map((img) => {
+    if (img.complete) return Promise.resolve();
+    return new Promise((res) => { img.onload = res; img.onerror = res; });
+  }));
+  const fontLink = d.getElementById('lc-print-fonts');
+  const cssReady = fontLink && !fontLink.sheet
+    ? new Promise((res) => {
+        fontLink.addEventListener('load', res, { once: true });
+        fontLink.addEventListener('error', res, { once: true });
+      })
+    : Promise.resolve();
+  const fontReady = cssReady.then(() => (d.fonts ? d.fonts.ready : Promise.resolve()));
+  Promise.race([
+    Promise.all([fontReady, imgReady]),
+    new Promise((res) => setTimeout(res, 3000)),
+  ]).then(go);
+
   return true;
 }

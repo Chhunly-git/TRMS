@@ -992,7 +992,18 @@ const onEditorFocusOut = (e) => {
   }
   const el = fieldOf(e.target);
   if (!el) return;
-  if (el.getAttribute('data-field') === 'refs') normalizeRefs(el);
+  if (el.getAttribute('data-field') === 'refs') {
+    const wasInRefs = savedSpacingRange && el.contains(savedSpacingRange.commonAncestorContainer);
+    normalizeRefs(el);
+    if (wasInRefs && !paperEditor.value?.contains(savedSpacingRange.commonAncestorContainer)) {
+      const firstRef = el.querySelector('.lc-ref');
+      if (firstRef) {
+        const r = document.createRange();
+        r.selectNodeContents(firstRef);
+        savedSpacingRange = r;
+      }
+    }
+  }
   emitUpdate();
 };
 
@@ -1107,6 +1118,9 @@ const captureSpacingSelection = () => {
 const syncSpacingFromCursor = () => {
   const sel = window.getSelection();
   if (!sel || !sel.rangeCount) return;
+  if (paperEditor.value?.contains(sel.anchorNode)) {
+    savedSpacingRange = sel.getRangeAt(0).cloneRange();
+  }
   const blk = spacingBlockOf(sel.anchorNode);
   if (!blk) return;
   const anchorEl = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;

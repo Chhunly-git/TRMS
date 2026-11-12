@@ -87,7 +87,7 @@ export const generateDraggableOpinionBoxHtml = ({
   const dataPathAttr = filePath ? ` data-file-path="${filePath}"` : '';
 
   const sigHtml = safeSigUrl
-    ? `<img src="${safeSigUrl}"${dataPathAttr} alt="ហត្ថលេខា" style="height: 46px; max-width: 150px; object-fit: contain; display: inline-block; vertical-align: middle;" />`
+    ? `<img src="${safeSigUrl}"${dataPathAttr} alt="ហត្ថលេខា" style="height: 60px; max-width: 185px; object-fit: contain; display: inline-block; vertical-align: middle;" />`
     : `<span style="font-family: 'Brush Script MT', 'Segoe Script', cursive, serif; font-size: 18pt; color: #002060; font-weight: bold; border-bottom: 1.5px dashed #002060; padding: 2px 14px; letter-spacing: 1px; display: inline-block;">${safeReviewerName}</span>`;
 
   return `
@@ -106,19 +106,19 @@ export const generateDraggableOpinionBoxHtml = ({
       <span class="box-handle handle-bc" data-handle="bc"></span>
       <span class="box-handle handle-br" data-handle="br"></span>
 
-      <!-- 1. Opinion Comment: Khmer OS Siemreap, small size -->
-      <div class="opinion-box-comment" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 9.5pt; color: #000; line-height: 1.45; margin-bottom: 6px; white-space: pre-line; outline: none; word-break: break-word;">${safeComment}</div>
+      <!-- 1. Opinion Comment: Khmer OS Siemreap, 12pt -->
+      <div class="opinion-box-comment" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #000; line-height: 1.55; margin-bottom: 6px; white-space: pre-line; outline: none; word-break: break-word;">${safeComment}</div>
 
       <!-- 2. Signature image or styled text (no "(ហត្ថលេខា)" text) -->
-      <div style="text-align: center; margin: 4px 0; min-height: 46px; display: flex; align-items: center; justify-content: center;">
+      <div style="text-align: center; margin: 4px 0; min-height: 60px; display: flex; align-items: center; justify-content: center;">
         ${sigHtml}
       </div>
 
       <!-- 3. Date in Siemreap -->
-      <div class="opinion-box-date" style="font-size: 9pt; color: #111; margin: 2px 0; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; outline: none;">${safeDateStr}</div>
+      <div class="opinion-box-date" style="font-size: 12pt; color: #111; margin: 2px 0; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; outline: none;">${safeDateStr}</div>
 
-      <!-- 4. Reviewer Name -->
-      <div class="opinion-box-signer" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 10.5pt; color: #000; margin-top: 3px;">
+      <!-- 4. Reviewer Name in Siemreap -->
+      <div class="opinion-box-signer" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #000; margin-top: 3px;">
         ${safeReviewerName}
       </div>
     </div>

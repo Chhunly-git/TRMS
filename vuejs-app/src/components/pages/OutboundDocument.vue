@@ -2083,8 +2083,10 @@ const previewPaperStyle = computed(() => {
     fontSize: '12pt',
     lineHeight: isViewDocV2.value ? '1.95' : '2.1',
     boxSizing: 'border-box',
-    textRendering: 'optimizeLegibility',
-    WebkitFontSmoothing: 'antialiased',
+    ...(isViewDocV2.value ? {} : {
+      textRendering: 'optimizeLegibility',
+      WebkitFontSmoothing: 'antialiased',
+    }),
     backgroundColor: '#ffffff'
   };
 });
