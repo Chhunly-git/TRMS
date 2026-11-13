@@ -113,6 +113,13 @@ export const DOC_CSS = `
 .lc-doc .lc-sn-drafter .digital-signature-placeholder{min-height:48px!important;margin:2px 0!important;}
 .lc-doc .lc-sn-drafter img{height:58px!important;}
 .lc-doc .lc-sn-office-row{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important;margin-top:4px!important;page-break-inside:avoid!important;break-inside:avoid!important;}
+/* Official Letter (លិខិត) */
+.lc-doc .lc-letter-signer{margin:12px 0 0 auto!important;width:60%!important;text-align:center!important;line-height:1.65!important;}
+.lc-doc .lc-letter-signer [data-field="date-lunar"],.lc-doc .lc-letter-signer [data-field="date-solar"]{font-style:italic!important;font-size:11pt!important;margin-bottom:1px!important;}
+.lc-doc .lc-letter-signer .digital-signature-placeholder{min-height:64px!important;margin:4px 0!important;}
+.lc-doc .lc-top-date-row{text-align:right!important;margin:4px 0 10px auto!important;width:65%!important;line-height:1.65!important;}
+.lc-doc .lc-top-date-row [data-field="date-lunar"],.lc-doc .lc-top-date-row [data-field="date-solar"]{font-style:italic!important;font-size:11pt!important;}
+.lc-doc .lc-letter-salutation{margin-bottom:10px!important;line-height:1.8!important;}
 .lc-doc .lc-sn-office-title{font-size:8.5pt!important;color:#111!important;margin-bottom:1px!important;}
 .lc-page .box-handle,.lc-page .opinion-box-actions{display:none!important;}
 .lc-page .draggable-opinion-box{outline:none!important;box-shadow:none!important;cursor:default!important;}
@@ -145,7 +152,7 @@ const headerHtml = (type, ctx, recipientHtml = '') => `
     <div class="lc-lh-l"><img class="lc-logo" src="${ctx.logoUrl}" alt="Logo"></div>
     <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green lc-orn">* * *</div></div>
     <div></div>
-    <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'SUBMISSION_NOTE' ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
+    <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'SUBMISSION_NOTE' || type === 'LETTER' ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
     <div></div>
     <div></div>
   </div>
@@ -219,17 +226,55 @@ export function buildTemplate(type, ctx) {
   }
 
   if (type === 'LETTER') {
-    return headerHtml(type, ctx) + `
-<div class="lc-letter-to"><div class="lc-moul">សូមគោរពជូន</div><div data-field="recipient">ឯកឧត្តម / លោកជំទាវ / លោក / លោកស្រី... (ស្ថាប័នទទួល)</div></div>` +
-      subjectHtml('ស្តីពី...', ['លិខិតលេខ ......... ចុះថ្ងៃទី.........']) + `
+    if (ctx.variant === 'top_date') {
+      return headerHtml(type, ctx) + `
+<div class="lc-top-date-row">
+  <div data-field="date-lunar" style="font-family:'Khmer OS Siemreap',Siemreap,sans-serif;font-size:12pt;color:#222;font-style:italic;margin-bottom:2px;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ........... ខែ.......... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៦៩</div>
+  <div data-field="date-solar" style="font-family:'Khmer OS Siemreap',Siemreap,sans-serif;font-size:12pt;color:#111;font-style:italic;" title="កាលបរិច្ឆេទគ្រឹះសករាជ (ចុចដើម្បីកែ)">រាជធានីភ្នំពេញ ថ្ងៃទី..... ខែ.......... ឆ្នាំ២០២៦</div>
+</div>
+<div class="lc-doc-title lc-moul" data-field="title" style="text-align:center;font-size:13pt;margin:6px 0 12px;">លិខិតថ្លែងអំណរគុណ</div>
+<div class="lc-letter-salutation" style="margin-bottom:12px;">
+  <div class="lc-moul" data-field="recipient" style="font-size:12pt;margin-bottom:4px;">ឯកឧត្តម / លោកជំទាវ / លោកអ្នកឧកញ៉ា... (ស្ថាប័នទទួល)</div>
+  <div class="lc-moul" data-field="salutation" style="font-size:12pt;">ជាទីរាប់អានដ៏ជ្រាលជ្រៅ!</div>
+</div>
 <div class="lc-body" data-region="body">
-  <p>តបតាមកម្មវត្ថុ និងយោងខាងលើ និយ័តករបរធនបាលកិច្ច សូមជម្រាបជូនថា៖ (សូមសរសេរខ្លឹមសារលម្អិតនៅទីនេះ...)។</p>
+  <p>ខ្ញុំសូមសម្តែងនូវការកោតសរសើរ និងថ្លែងអំណរគុណយ៉ាងជ្រាលជ្រៅជូន... (សូមសរសេរខ្លឹមសារលម្អិតនៅទីនេះ...)។</p>
 </div>
 <div class="lc-closing" data-field="closing">
-  <p>អាស្រ័យហេតុនេះ សូម ឯកឧត្តម / លោកជំទាវ / លោក / លោកស្រី មេត្តាជ្រាប និងសហការដោយក្តីអនុគ្រោះ។</p>
-  <p>សូម ឯកឧត្តម / លោកជំទាវ / លោក / លោកស្រី មេត្តាទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់ពីយើងខ្ញុំ។</p>
+  <p>សូម ឯកឧត្តម / លោកជំទាវ / លោកអ្នកឧកញ៉ា ទទួលនូវការរាប់អានដ៏ជ្រាលជ្រៅពីខ្ញុំ។</p>
 </div>
-${ctx.drafterHtml}`;
+<div class="lc-letter-signer" data-region="signature">
+  <div class="lc-moul" style="font-size:12pt;color:#000;margin-top:2px;">និយ័តករបរធនបាលកិច្ច</div>
+  <div class="lc-moul" style="font-size:12pt;color:#000;">អគ្គនាយក</div>
+  <div class="digital-signature-placeholder" data-role="dg-signature" style="min-height:68px;margin:4px 0;display:flex;align-items:center;justify-content:center;"></div>
+  <div class="lc-moul" data-field="sign-name" style="font-size:12pt;color:#000;">${esc(ctx.dgName || 'សុខ ដារ៉ា')}</div>
+</div>`;
+    }
+
+    // Standard Administrative Letter (Default)
+    return headerHtml(type, ctx) + `
+<div class="lc-recipient lc-moul" data-field="recipient" style="margin:8px auto 6px;text-align:center;">
+  <div>សូមគោរពជូន</div>
+  <div>ឯកឧត្តមបណ្ឌិត ជា វុធណា រដ្ឋលេខាធិការក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ</div>
+</div>
+<table class="lc-subj">
+  <tr><td class="lc-lbl">កម្មវត្ថុ៖</td><td data-field="subject">សេចក្តីថ្លែងអំណរគុណចំពោះការផ្តល់ជូននូវសៀវភៅភាគនិទាន "ជីវិតខ្ញុំ" ដល់និយ័តករបរធនបាលកិច្ច។</td></tr>
+  <tr><td class="lc-lbl">យោង៖</td><td data-field="refs"><div class="lc-ref">លិខិតចុះថ្ងៃទី... ខែ... ឆ្នាំ... របស់ក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ។</div></td></tr>
+</table>
+<div class="lc-body" data-region="body">
+  <p>សេចក្តីដូចមានចែងក្នុងកម្មវត្ថុ និងយោងខាងលើ ខ្ញុំសូមគោរពជម្រាបជូន ឯកឧត្តមបណ្ឌិតរដ្ឋលេខាធិការ មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់ថា៖ (សូមសរសេរខ្លឹមសារលម្អិតនៅទីនេះ...)។</p>
+</div>
+<div class="lc-closing" data-field="closing">
+  <p>សូម ឯកឧត្តមបណ្ឌិតរដ្ឋលេខាធិការ មេត្តាទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំ។</p>
+</div>
+<div class="lc-letter-signer" data-region="signature">
+  <div data-field="date-lunar" style="font-family:'Khmer OS Siemreap',Siemreap,sans-serif;font-size:12pt;color:#222;font-style:italic;margin-bottom:2px;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ........... ខែ.......... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០</div>
+  <div data-field="date-solar" style="font-family:'Khmer OS Siemreap',Siemreap,sans-serif;font-size:12pt;color:#111;font-style:italic;margin-bottom:4px;" title="កាលបរិច្ឆេទគ្រឹះសករាជ (ចុចដើម្បីកែ)">រាជធានីភ្នំពេញ ថ្ងៃទី..... ខែ.......... ឆ្នាំ២០២៦</div>
+  <div class="lc-moul" style="font-size:12pt;color:#000;margin-top:2px;">និយ័តករបរធនបាលកិច្ច</div>
+  <div class="lc-moul" style="font-size:12pt;color:#000;">អគ្គនាយក</div>
+  <div class="digital-signature-placeholder" data-role="dg-signature" style="min-height:68px;margin:4px 0;display:flex;align-items:center;justify-content:center;"></div>
+  <div class="lc-moul" data-field="sign-name" style="font-size:12pt;color:#000;">${esc(ctx.dgName || 'សុខ ដារ៉ា')}</div>
+</div>`;
   }
 
   // REPORT (default)

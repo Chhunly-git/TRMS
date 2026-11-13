@@ -27,13 +27,17 @@ class DocumentNumberService
      * រៀបចំទម្រង់លេខឯកសារផ្លូវការ: {seq}/{yy} ន.ប.ធ./{suffix} ជាលេខខ្មែរ
      * ឧទាហរណ៍: ០០១/២៦ ន.ប.ធ./ន.ក.ទ.
      */
-    public static function formatNumber(int $seq, int $year, string $suffix): string
+    public static function formatNumber(int $seq, int $year, string $suffix, string $responseType = 'REPORT'): string
     {
         $paddedSeq = sprintf('%03d', $seq);
         $twoDigitYear = substr((string) $year, -2);
 
         $seqKh = self::toKhmerDigits($paddedSeq);
         $yearKh = self::toKhmerDigits($twoDigitYear);
+
+        if ($responseType === 'SUBMISSION_NOTE' || $responseType === 'LETTER' || empty($suffix)) {
+            return "{$seqKh}/{$yearKh} ន.ប.ធ.";
+        }
 
         return "{$seqKh}/{$yearKh} ន.ប.ធ./{$suffix}";
     }
@@ -173,7 +177,7 @@ class DocumentNumberService
                 'updated_at' => Carbon::now(),
             ]);
 
-        $fullNumber = self::formatNumber($nextSeq, $year, $abbr);
+        $fullNumber = self::formatNumber($nextSeq, $year, $abbr, $response->response_type ?? 'REPORT');
 
         // Inject number into content HTML placeholder if exists
         $newContent = self::injectNumberIntoContent($response->content, $nextSeq);

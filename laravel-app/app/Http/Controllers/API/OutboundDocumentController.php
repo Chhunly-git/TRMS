@@ -113,7 +113,7 @@ class OutboundDocumentController extends Controller
         $viewerPosLevel = $user->position ? (int) $user->position->level : 99;
         $isDg = ($viewerPosLevel <= 1) || (strtoupper($user->level ?? '') === 'ADMIN');
 
-        $baseQuery = InboundDocumentResponse::with([
+        $baseQuery = InboundDocumentResponse::whereNull('parent_id')->with([
             'inboundDocument:id,general_inbound_number,dg_inbound_number,title,received_date,status,sender_organization,dg_annotation,original_file_path,original_file_name,annotated_file_path,annotated_file_name',
             'draftedByUser:id,name,name_kh,email,position_id,department_id,office_id,profile_image',
             'draftedByUser.position:id,title_kh,level',
@@ -128,6 +128,7 @@ class OutboundDocumentController extends Controller
             'approvals.user.position:id,title_kh,level',
             'approvals.forwardedTo:id,name,name_kh,position_id',
             'approvals.forwardedTo.position:id,title_kh,level',
+            'attachedLetters',
         ]);
 
         $query = clone $baseQuery;
@@ -476,6 +477,14 @@ class OutboundDocumentController extends Controller
             // Telegram Notification
             $this->telegram->notifyResponseSubmitted($resp, $viewer, $targetReviewer);
 
+            $attInput = $request->input('attached_letters');
+            if (is_string($attInput)) {
+                $attInput = json_decode($attInput, true);
+            }
+            if (is_array($attInput)) {
+                $this->syncAttachedLetters($resp, $attInput, $viewer);
+            }
+
             return $resp;
         });
 
@@ -518,6 +527,7 @@ class OutboundDocumentController extends Controller
             'approvals.user.position:id,title_kh,level',
             'approvals.forwardedTo:id,name,name_kh,position_id',
             'approvals.forwardedTo.position:id,title_kh,level',
+            'attachedLetters',
             'revisions.user:id,name,name_kh,position_id',
             'revisions.user.position:id,title_kh,level',
         ])->findOrFail($id);
@@ -798,6 +808,14 @@ class OutboundDocumentController extends Controller
                         'comment' => "ថ្នាក់ដឹកនាំ (" . ($viewer->name_kh ?? $viewer->name) . ") បានកែសម្រួលខ្លឹមសារ{$responseTypeKh}",
                     ]);
                 }
+            }
+
+            $attInput = $request->input('attached_letters');
+            if (is_string($attInput)) {
+                $attInput = json_decode($attInput, true);
+            }
+            if (is_array($attInput)) {
+                $this->syncAttachedLetters($response, $attInput, $viewer);
             }
 
             return $response;
@@ -1157,6 +1175,11 @@ class OutboundDocumentController extends Controller
                 ];
 
                 $response->update($updateFields);
+                $response->attachedLetters()->update([
+                    'current_approver_id' => $nextReviewer->id,
+                    'current_stage' => $nextStage,
+                    'status' => 'UNDER_REVIEW',
+                ]);
 
                 InboundDocumentResponseApproval::create([
                     'response_id' => $response->id,
@@ -1220,6 +1243,26 @@ class OutboundDocumentController extends Controller
                     abort(403, 'មានតែឯកឧត្តមអគ្គនាយកទេ ទើបមានសិទ្ធិឯកភាពលើលិខិតឆ្លើយតបនេះបាន!');
                 }
 
+                $response->attachedLetters()->update([
+                    'status' => 'APPROVED_BY_DG',
+                    'approved_by' => $viewer->id,
+                    'approved_at' => Carbon::now(),
+                ]);
+
+                if ($viewer->signature_image) {
+                    $sigUrl = asset('storage/' . $viewer->signature_image);
+                    $sigHtml = '<div class="digital-signature-placeholder" data-role="dg-signature" style="min-height:68px;margin:4px 0;display:flex;align-items:center;justify-content:center;"><img src="' . $sigUrl . '" style="max-height:80px;max-width:170px;object-fit:contain;" alt="ហត្ថលេខា" /></div>';
+                    if ($response->response_type === 'LETTER' && str_contains($response->content ?? '', 'data-role="dg-signature"')) {
+                        $response->content = preg_replace('/<div class="digital-signature-placeholder"[^>]*data-role="dg-signature"[^>]*>.*?<\/div>/s', $sigHtml, $response->content);
+                        $response->save();
+                    }
+                    foreach ($response->attachedLetters as $attLetter) {
+                        if (str_contains($attLetter->content ?? '', 'data-role="dg-signature"')) {
+                            $attLetter->content = preg_replace('/<div class="digital-signature-placeholder"[^>]*data-role="dg-signature"[^>]*>.*?<\/div>/s', $sigHtml, $attLetter->content);
+                            $attLetter->save();
+                        }
+                    }
+                }
                 $response->update([
                     'status' => 'APPROVED_BY_DG',
                     'current_stage' => 'COMPLETED',
@@ -1572,5 +1615,49 @@ class OutboundDocumentController extends Controller
     protected function scopeAccessibleByViewer($query, User $viewer)
     {
         return $query->accessibleByViewer($viewer);
+    }
+
+    /**
+     * Sync attached draft letters with parent response
+     */
+    protected function syncAttachedLetters(InboundDocumentResponse $parent, array $attachedLetters, User $actor, ?string $status = null, ?int $approverId = null): void
+    {
+        $existingIds = [];
+        foreach ($attachedLetters as $att) {
+            if (!is_array($att)) continue;
+            $attId = isset($att['id']) ? (int) $att['id'] : null;
+            $letterData = [
+                'parent_id' => $parent->id,
+                'inbound_document_id' => $parent->inbound_document_id,
+                'response_type' => 'LETTER',
+                'title' => $att['title'] ?? ($parent->title . ' (លិខិត)'),
+                'content' => $att['content'] ?? '',
+                'body_html' => $att['body_html'] ?? null,
+                'recipient_type' => $att['recipient_type'] ?? 'EXTERNAL',
+                'recipient_text' => $att['recipient_text'] ?? null,
+                'reference_note' => $att['reference_note'] ?? null,
+                'format_version' => 2,
+                'status' => $status ?? $parent->status,
+                'current_stage' => $parent->current_stage,
+                'current_approver_id' => $approverId !== null ? $approverId : $parent->current_approver_id,
+                'drafted_by' => $parent->drafted_by,
+                'department_id' => $parent->department_id,
+                'office_id' => $parent->office_id,
+                'issuing_unit_type' => $parent->issuing_unit_type,
+                'issuing_unit_id' => $parent->issuing_unit_id,
+            ];
+            if ($attId && $existing = InboundDocumentResponse::where('parent_id', $parent->id)->find($attId)) {
+                $existing->update($letterData);
+                $existingIds[] = $existing->id;
+            } else {
+                $newLetter = InboundDocumentResponse::create($letterData);
+                $existingIds[] = $newLetter->id;
+            }
+        }
+        if (in_array($parent->status, ['DRAFT', 'RETURNED'])) {
+            InboundDocumentResponse::where('parent_id', $parent->id)
+                ->whereNotIn('id', $existingIds)
+                ->delete();
+        }
     }
 }

@@ -35,9 +35,30 @@
             </button>
           </div>
 
+          <div class="btn-group btn-group-sm ml-2" v-if="docType === 'LETTER'">
+            <button
+              type="button"
+              class="btn lc-btn"
+              :class="letterDateVariant === 'standard' ? 'btn-secondary text-white' : 'btn-outline-secondary'"
+              @click="switchLetterVariant('standard')"
+              title="កាលបរិច្ឆេទនៅខាងក្រោម (ពីលើហត្ថលេខាអគ្គនាយក)"
+            >
+              <i class="fas fa-calendar-alt mr-1"></i>កាលបរិច្ឆេទក្រោម
+            </button>
+            <button
+              type="button"
+              class="btn lc-btn"
+              :class="letterDateVariant === 'top_date' ? 'btn-secondary text-white' : 'btn-outline-secondary'"
+              @click="switchLetterVariant('top_date')"
+              title="កាលបរិច្ឆេទនៅខាងលើស្តាំ (លិខិតថ្លែងអំណរគុណ/ជូនពរ)"
+            >
+              <i class="fas fa-calendar-check mr-1"></i>កាលបរិច្ឆេទលើស្តាំ
+            </button>
+          </div>
+
           <span class="lc-divider"></span>
 
-          <template v-if="isApprover">
+          <template v-if="isApprover && docType !== 'LETTER'">
             <button
               type="button"
               class="btn btn-sm btn-outline-warning text-dark font-weight-bold lc-btn"
@@ -54,6 +75,17 @@
               title="ធ្វើបច្ចុប្បន្នភាពមតិយោបល់ថ្នាក់ដឹកនាំពី Workflow"
             >
               <i class="fas fa-sync-alt mr-1"></i>Sync Workflow
+            </button>
+          </template>
+
+          <template v-if="isApprover && docType === 'LETTER' && isDgUser">
+            <button
+              type="button"
+              class="btn btn-sm btn-primary font-weight-bold lc-btn"
+              @click="applyDgSignatureOnLetter"
+              title="ចុះហត្ថលេខា និងត្រាក្រហមផ្លូវការរបស់ឯកឧត្តមអគ្គនាយក"
+            >
+              <i class="fas fa-file-signature mr-1"></i>ចុះហត្ថលេខាអគ្គនាយក
             </button>
           </template>
 
@@ -792,12 +824,60 @@ const replaceDrafterTable = (existing) => {
 // ---------------------------------------------------------------------------
 // Templates (structured regions)
 // ---------------------------------------------------------------------------
+const letterDateVariant = ref('standard');
+
+const switchLetterVariant = async (variant) => {
+  if (letterDateVariant.value === variant) return;
+  const result = await Swal.fire({
+    title: 'ប្តូរទម្រង់កាលបរិច្ឆេទ?',
+    text: variant === 'top_date'
+      ? 'ប្រព័ន្ធនឹងប្តូរទៅទម្រង់ «កាលបរិច្ឆេទនៅខាងលើស្តាំដៃ» (គំរូទី ២ - ថ្លែងអំណរគុណ/ជូនពរ)។'
+      : 'ប្រព័ន្ធនឹងប្តូរទៅទម្រង់ «កាលបរិច្ឆេទនៅខាងក្រោម» (គំរូទី ១ - លិខិតរដ្ឋបាលទូទៅ)។',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'បាទ/ចាស ប្តូរទម្រង់',
+    cancelButtonText: 'បោះបង់'
+  });
+  if (!result.isConfirmed) return;
+
+  letterDateVariant.value = variant;
+  const ctx = templateContext();
+  ctx.variant = variant;
+  paperEditor.value.innerHTML = buildTemplate('LETTER', ctx);
+  hydrate();
+  emitUpdate();
+  refreshLayout();
+};
+
+const applyDgSignatureOnLetter = () => {
+  if (!paperEditor.value) return;
+  const placeholder = paperEditor.value.querySelector('.digital-signature-placeholder') || paperEditor.value.querySelector('[data-role="dg-signature"]');
+  const signatureUrl = userStore.signature_image || '/img/signature-placeholder.png';
+  if (placeholder) {
+    placeholder.innerHTML = `
+      <div style="position: relative; display: inline-block; text-align: center;">
+        <img src="${signatureUrl}" alt="ហត្ថលេខាអគ្គនាយក" style="height: 68px; max-width: 190px; object-fit: contain;" />
+      </div>
+    `;
+  }
+  emitUpdate();
+  scheduleLayout();
+  Swal.fire({
+    icon: 'success',
+    title: 'បានចុះហត្ថលេខាអគ្គនាយក!',
+    timer: 1500,
+    showConfirmButton: false
+  });
+};
+
 const templateContext = () => ({
   organizationName: escapeHtml(props.organizationName || 'និយ័តករបរធនបាលកិច្ច'),
   abbr: escapeHtml(props.departmentAbbr || getDepartmentAbbr(props.departmentName || '')),
   logoUrl: sanitizeUrl(props.logoUrl || '/logo.png'),
   drafterHtml: getDrafterSignatureHtml(),
   submissionDrafterHtml: getSubmissionDrafterHtml(),
+  variant: letterDateVariant.value,
+  dgName: 'សុខ ដារ៉ា',
 });
 
 let isPristineTemplate = true;

@@ -434,7 +434,7 @@
                       </label>
                       <label class="btn btn-outline-secondary btn-sm font-khmer cursor-pointer" :class="{ active: form.response_type === 'LETTER' }">
                         <input type="radio" value="LETTER" v-model="form.response_type" />
-                        <i class="fas fa-envelope mr-1"></i> លិខិតទូទៅ
+                        <i class="fas fa-envelope mr-1"></i> លិខិតផ្លូវការ
                       </label>
                     </div>
                   </div>
@@ -484,18 +484,89 @@
                 </div>
               </div>
 
-              <!-- 3. Word-like Editor Component -->
+              <!-- 3. Document Tabs (Main vs Attached Letters) -->
+              <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :class="activeDocTab === 'MAIN' ? 'btn-primary font-weight-bold shadow-sm' : 'btn-light border text-dark'"
+                    @click="activeDocTab = 'MAIN'"
+                  >
+                    <i class="fas fa-file-alt mr-1"></i>
+                    {{ form.response_type === 'SUBMISSION_NOTE' ? 'កំណត់បង្ហាញ (មេ)' : (form.response_type === 'LETTER' ? 'លិខិតផ្លូវការ (មេ)' : 'របាយការណ៍ (មេ)') }}
+                  </button>
+                  <div
+                    v-for="(att, idx) in form.attached_letters"
+                    :key="idx"
+                    class="btn-group btn-group-sm shadow-xs"
+                  >
+                    <button
+                      type="button"
+                      class="btn"
+                      :class="activeDocTab === 'ATTACHED_' + idx ? 'btn-info font-weight-bold text-white' : 'btn-light border text-dark'"
+                      @click="activeDocTab = 'ATTACHED_' + idx"
+                    >
+                      <i class="fas fa-paperclip mr-1"></i>
+                      <span>{{ att.title || ('លិខិតភ្ជាប់ទី ' + toKhmerNum(idx + 1)) }}</span>
+                    </button>
+                    <button
+                      v-if="!isApproverEditing"
+                      type="button"
+                      class="btn btn-outline-danger px-2"
+                      title="លុបលិខិតភ្ជាប់នេះ"
+                      @click.stop="removeAttachedLetter(idx)"
+                    >
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Add Attached Letter button (only when drafting main doc, e.g. SUBMISSION_NOTE or REPORT) -->
+                <button
+                  v-if="form.response_type !== 'LETTER' && !isApproverEditing"
+                  type="button"
+                  class="btn btn-sm btn-outline-success font-weight-bold shadow-xs"
+                  @click="addAttachedLetter"
+                  title="បន្ថែមសេចក្តីព្រាងលិខិតភ្ជាប់ជាមួយកំណត់បង្ហាញ ឬរបាយការណ៍"
+                >
+                  <i class="fas fa-plus mr-1"></i> បន្ថែមលិខិតភ្ជាប់
+                </button>
+              </div>
+
+              <!-- Attached Letter Title Input when active tab is an attached letter -->
+              <div
+                v-if="activeDocTab.startsWith('ATTACHED_') && form.attached_letters[Number(activeDocTab.replace('ATTACHED_', ''))]"
+                class="card p-2 bg-light border-info mb-2"
+              >
+                <div class="row align-items-center">
+                  <div class="col-md-3 font-weight-bold small text-info">
+                    <i class="fas fa-heading mr-1"></i> ចំណងជើងលិខិតភ្ជាប់៖
+                  </div>
+                  <div class="col-md-9">
+                    <input
+                      type="text"
+                      class="form-control form-control-sm"
+                      v-model="form.attached_letters[Number(activeDocTab.replace('ATTACHED_', ''))].title"
+                      placeholder="ឧ. លិខិតថ្លែងអំណរគុណជូន..."
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Word-like Editor Component -->
               <div class="mb-3">
                 <WordEditor
-                  v-model="form.content"
-                  :doc-type="form.response_type"
+                  :key="activeDocTab"
+                  v-model="activeEditorContent"
+                  :doc-type="activeEditorDocType"
                   :organization-name="form.header_organization || 'និយ័តករបរធនបាលកិច្ច'"
                   :department-name="userStore.department?.name_kh || 'នាយកដ្ឋាន...'"
                   :office-name="userStore.office?.name_kh || ''"
                   :officer-name="form.sign_name || userStore.name_kh || userStore.name"
                   :officer-position="form.sign_title || userStore.position?.title_kh || 'អ្នកធ្វើរបាយការណ៍'"
                   :officer-signature="userStore.signature_image || ''"
-                  :approvals="currentEditingApprovals"
+                  :approvals="activeEditorApprovals"
                   :is-approver="isApproverEditing"
                   :document-number="form.response_number"
                   @update:document-number="(val) => (form.response_number = val)"
@@ -1000,9 +1071,47 @@
                   </div>
                 </div>
 
+                <!-- Document Tabs in View Modal when attached letters exist -->
+                <div
+                  v-if="currentViewDoc.attached_letters && currentViewDoc.attached_letters.length > 0"
+                  class="d-flex align-items-center justify-content-center mb-3"
+                >
+                  <div class="btn-group shadow-xs" role="group">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      :class="activeViewTab === 'ALL' ? 'btn-dark font-weight-bold shadow-xs' : 'btn-light border text-dark'"
+                      @click="activeViewTab = 'ALL'"
+                    >
+                      <i class="fas fa-layer-group mr-1 text-warning"></i>
+                      ឯកសារទាំងអស់ (បន្តគ្នា)
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      :class="activeViewTab === 'MAIN' ? 'btn-primary font-weight-bold' : 'btn-light border text-dark'"
+                      @click="activeViewTab = 'MAIN'"
+                    >
+                      <i class="fas fa-file-alt mr-1"></i>
+                      {{ currentViewDoc.response_type === 'SUBMISSION_NOTE' ? 'កំណត់បង្ហាញ (មេ)' : (currentViewDoc.response_type === 'LETTER' ? 'លិខិតផ្លូវការ (មេ)' : 'របាយការណ៍ (មេ)') }}
+                    </button>
+                    <button
+                      v-for="(att, idx) in currentViewDoc.attached_letters"
+                      :key="idx"
+                      type="button"
+                      class="btn btn-sm"
+                      :class="activeViewTab === 'ATTACHED_' + idx ? 'btn-info font-weight-bold text-white' : 'btn-light border text-dark'"
+                      @click="activeViewTab = 'ATTACHED_' + idx"
+                    >
+                      <i class="fas fa-paperclip mr-1"></i>
+                      {{ att.title || ('លិខិតភ្ជាប់ទី ' + toKhmerNum(idx + 1)) }}
+                    </button>
+                  </div>
+                </div>
+
                 <div class="d-flex justify-content-center">
                   <div
-                    v-if="isViewDocV2 && (!canEditPositionInDetail || previewAsPages)"
+                    v-if="isViewDocV2 && (!canEditPositionInDetail || previewAsPages || activeViewTab !== 'MAIN')"
                     class="lc-pages-detail"
                     v-html="viewDocPagesHtml"
                   ></div>
@@ -1445,7 +1554,7 @@ import { useUserStore } from '@/stores/user';
 import SignatureModal from '@/components/common/SignatureModal.vue';
 import WordEditor from '@/components/common/WordEditor.vue';
 import { renderDiffHtml } from '@/utils/diffHelper';
-import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow, computePageBreakTops } from '@/utils/letterComposer';
+import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow, computePageBreakTops, buildTemplate } from '@/utils/letterComposer';
 import {
   apiGetOutboundOptions,
   apiGetOutboundDocuments,
@@ -1525,7 +1634,81 @@ const form = reactive({
   comment: '',
   change_summary: '',
   file_name: '',
+  attached_letters: [],
 });
+
+const activeDocTab = ref('MAIN');
+const activeViewTab = ref('ALL');
+
+const activeEditorContent = computed({
+  get() {
+    if (activeDocTab.value.startsWith('ATTACHED_')) {
+      const idx = Number(activeDocTab.value.replace('ATTACHED_', ''));
+      return form.attached_letters?.[idx]?.content || '';
+    }
+    return form.content || '';
+  },
+  set(val) {
+    if (activeDocTab.value.startsWith('ATTACHED_')) {
+      const idx = Number(activeDocTab.value.replace('ATTACHED_', ''));
+      if (form.attached_letters?.[idx]) {
+        form.attached_letters[idx].content = val;
+      }
+    } else {
+      form.content = val;
+    }
+  }
+});
+
+const activeEditorDocType = computed(() => {
+  if (activeDocTab.value.startsWith('ATTACHED_')) {
+    return 'LETTER';
+  }
+  return form.response_type;
+});
+
+const activeEditorApprovals = computed(() => {
+  if (activeDocTab.value.startsWith('ATTACHED_')) {
+    return [];
+  }
+  return currentEditingApprovals.value;
+});
+
+const addAttachedLetter = () => {
+  if (!form.attached_letters) form.attached_letters = [];
+  const nextNum = form.attached_letters.length + 1;
+  const initialHtml = buildTemplate('LETTER', {
+    organizationName: form.header_organization || 'និយ័តករបរធនបាលកិច្ច',
+    abbr: userStore.department?.abbreviation_kh || '',
+    logoUrl: '/logo.png',
+    variant: 'standard',
+    dgName: 'សុខ ដារ៉ា',
+  });
+  form.attached_letters.push({
+    id: null,
+    title: `លិខិតភ្ជាប់ទី ${toKhmerNum(nextNum)}`,
+    content: initialHtml,
+    response_type: 'LETTER',
+  });
+  activeDocTab.value = `ATTACHED_${form.attached_letters.length - 1}`;
+};
+
+const removeAttachedLetter = async (idx) => {
+  const att = form.attached_letters[idx];
+  const result = await Swal.fire({
+    title: 'លុបលិខិតភ្ជាប់នេះ?',
+    text: `តើអ្នកពិតជាចង់លុប «${att?.title || 'លិខិតភ្ជាប់'}» នេះមែនទេ?`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'បាទ/ចាស លុប',
+    cancelButtonText: 'បោះបង់',
+  });
+  if (!result.isConfirmed) return;
+  form.attached_letters.splice(idx, 1);
+  if (activeDocTab.value === `ATTACHED_${idx}` || !form.attached_letters[idx]) {
+    activeDocTab.value = 'MAIN';
+  }
+};
 
 // Review Modal
 const showReviewModal = ref(false);
@@ -1760,6 +1943,8 @@ const openCreateModal = () => {
   form.comment = '';
   form.change_summary = '';
   form.file_name = '';
+  form.attached_letters = [];
+  activeDocTab.value = 'MAIN';
   selectedFile.value = null;
   selectedFileName.value = '';
 
@@ -1790,6 +1975,13 @@ const openEditModal = (doc) => {
   form.comment = '';
   form.change_summary = '';
   form.file_name = doc.file_name || '';
+  form.attached_letters = (doc.attached_letters || []).map(att => ({
+    id: att.id,
+    title: att.title || '',
+    content: att.content || '',
+    response_type: 'LETTER',
+  }));
+  activeDocTab.value = 'MAIN';
   selectedFile.value = null;
   selectedFileName.value = '';
 
@@ -1832,6 +2024,11 @@ const submitForm = async (isDraft, willForward = true) => {
     if (willForward && form.forwarded_to_id) fd.append('forwarded_to_id', form.forwarded_to_id);
     if (form.comment) fd.append('comment', form.comment);
     if (form.change_summary) fd.append('change_summary', form.change_summary);
+    if (form.attached_letters && form.attached_letters.length > 0) {
+      fd.append('attached_letters', JSON.stringify(form.attached_letters));
+    } else {
+      fd.append('attached_letters', JSON.stringify([]));
+    }
     fd.append('is_draft', isDraft ? '1' : '0');
     if (selectedFile.value) {
       fd.append('response_file', selectedFile.value);
@@ -2147,17 +2344,61 @@ const saveAndHoldReview = async () => {
   }
 };
 
-const isViewDocV2 = computed(() => (currentViewDoc.value?.content || '').includes('data-doc-v="2"'));
 const previewAsPages = ref(false);
 const viewDocGuides = ref([]);
 
+const isViewDocV2 = computed(() => {
+  return (activeDisplayDoc.value?.content || '').includes('data-doc-v="2"');
+});
+
 const viewDocPagesHtml = computed(() => {
-  if (!isViewDocV2.value || !currentViewDoc.value?.content) return '';
+  if (!currentViewDoc.value) return '';
   ensureLcDocCss();
-  return renderPagesHtml(currentViewDoc.value.content, {
-    documentNumber: currentViewDoc.value.response_number || '',
-    scale: 1,
-  }).html;
+
+  // If a specific document is chosen in activeViewTab and not 'ALL'
+  if (activeViewTab.value && activeViewTab.value !== 'ALL') {
+    const doc = activeDisplayDoc.value;
+    if (!doc?.content) return '';
+    return renderPagesHtml(doc.content, {
+      documentNumber: doc.response_number || currentViewDoc.value?.response_number || '',
+      scale: 1,
+    }).html;
+  }
+
+  // DEFAULT ('ALL'): Render main document + all attached letters sequentially!
+  let combinedHtml = '';
+
+  // 1. Main Document Pages
+  if (currentViewDoc.value.content) {
+    const mainRender = renderPagesHtml(currentViewDoc.value.content, {
+      documentNumber: currentViewDoc.value.response_number || '',
+      scale: 1,
+    });
+    combinedHtml += mainRender.html;
+  }
+
+  // 2. Attached Letters (consecutive)
+  const attached = currentViewDoc.value.attached_letters || [];
+  attached.forEach((att, idx) => {
+    if (!att.content) return;
+    const titleKh = att.title || `លិខិតភ្ជាប់ទី ${toKhmerNum(idx + 1)}`;
+    const attRender = renderPagesHtml(att.content, {
+      documentNumber: att.response_number || currentViewDoc.value?.response_number || '',
+      scale: 1,
+    });
+
+    combinedHtml += `
+      <div class="lc-attached-header my-4 text-center d-print-none" style="position: relative; max-width: 794px; margin: 30px auto 15px auto;">
+        <hr style="border-top: 2px dashed #17a2b8; opacity: 0.6; margin: 0 0 -14px 0;" />
+        <span class="badge badge-info px-4 py-2 font-14 shadow-sm" style="border-radius: 20px; font-weight: 600;">
+          <i class="fas fa-paperclip mr-2"></i> ${titleKh}
+        </span>
+      </div>
+    `;
+    combinedHtml += attRender.html;
+  });
+
+  return combinedHtml;
 });
 
 const togglePreviewAsPages = () => {
@@ -2266,11 +2507,20 @@ const saveNewOpinionBoxPosition = async () => {
   }
 };
 
+const activeDisplayDoc = computed(() => {
+  if (activeViewTab.value && activeViewTab.value.startsWith('ATTACHED_')) {
+    const idx = Number(activeViewTab.value.replace('ATTACHED_', ''));
+    return currentViewDoc.value?.attached_letters?.[idx] || currentViewDoc.value;
+  }
+  return currentViewDoc.value;
+});
+
 const openViewModal = async (doc) => {
   currentViewDoc.value = doc;
+  activeViewTab.value = 'ALL';
   originalContentBackup.value = doc.content || '';
   hasMovedOpinionBox.value = false;
-  previewAsPages.value = false;
+  previewAsPages.value = true;
   viewDocGuides.value = [];
   viewTab.value = 'doc';
   showViewModal.value = true;
@@ -2300,19 +2550,47 @@ const openViewModal = async (doc) => {
 
 const printCurrentViewDoc = () => {
   if (!currentViewDoc.value) return;
-  const rawContent = currentViewDoc.value.content || '';
-  const isV2 = rawContent.includes('data-doc-v="2"');
+  ensureLcDocCss();
 
-  if (isV2) {
-    ensureLcDocCss();
-    const liveHtml = previewPaperRef.value ? serializeCleanOpinionHtml(previewPaperRef.value) : rawContent;
-    const { html } = renderPagesHtml(liveHtml, {
+  // If a specific document is chosen in activeViewTab and not 'ALL'
+  if (activeViewTab.value && activeViewTab.value !== 'ALL') {
+    const targetDoc = activeDisplayDoc.value || currentViewDoc.value;
+    const rawContent = targetDoc.content || '';
+    const isV2 = rawContent.includes('data-doc-v="2"');
+    if (isV2) {
+      const liveHtml = (activeViewTab.value === 'MAIN' && previewPaperRef.value) ? serializeCleanOpinionHtml(previewPaperRef.value) : rawContent;
+      const { html } = renderPagesHtml(liveHtml, {
+        documentNumber: targetDoc.response_number || currentViewDoc.value?.response_number || '',
+        scale: 1,
+      });
+      openPrintPagesWindow(html, targetDoc.title || 'ឯកសាររដ្ឋបាល');
+      return;
+    }
+  }
+
+  // Default: Print full consecutive document package (Main + Attached Letters)!
+  let printHtml = '';
+  if (currentViewDoc.value.content) {
+    const liveHtml = previewPaperRef.value ? serializeCleanOpinionHtml(previewPaperRef.value) : currentViewDoc.value.content;
+    const mainRender = renderPagesHtml(liveHtml, {
       documentNumber: currentViewDoc.value.response_number || '',
       scale: 1,
     });
-    openPrintPagesWindow(html, currentViewDoc.value.title || 'ឯកសាររដ្ឋបាល');
-    return;
+    printHtml += mainRender.html;
   }
+
+  const attached = currentViewDoc.value.attached_letters || [];
+  attached.forEach((att) => {
+    if (!att.content) return;
+    const attRender = renderPagesHtml(att.content, {
+      documentNumber: att.response_number || currentViewDoc.value?.response_number || '',
+      scale: 1,
+    });
+    printHtml += attRender.html;
+  });
+
+  openPrintPagesWindow(printHtml, currentViewDoc.value.title || 'ឯកសាររដ្ឋបាល');
+  return;
 
   let rawHtml = rawContent;
 

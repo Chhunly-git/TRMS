@@ -19,6 +19,7 @@ class InboundDocumentResponse extends Model
     protected $fillable = [
         'format_version',
         'inbound_document_id',
+        'parent_id',
         'response_type',
         'response_number',
         'number_seq',
@@ -72,6 +73,16 @@ class InboundDocumentResponse extends Model
     public function inboundDocument(): BelongsTo
     {
         return $this->belongsTo(InboundDocument::class, 'inbound_document_id');
+    }
+
+    public function parentResponse(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function attachedLetters(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id')->orderBy('id', 'asc');
     }
 
     public function document(): BelongsTo
