@@ -91,11 +91,31 @@ class OutboundDocumentController extends Controller
 
         $config = DocumentWorkflowConfig::where('user_id', $user->id)->first();
 
+        $departments = \App\Models\Department::select('id', 'name_kh', 'name_en', 'code', 'abbreviation_kh')->get();
+        $nextNumbersByDept = [];
+        foreach ($departments as $dept) {
+            $nextNumbersByDept[$dept->id] = [
+                'REPORT' => DocumentNumberService::peekNextNumber($user, 'REPORT', 'DEPARTMENT', $dept->id),
+                'SUBMISSION_NOTE' => DocumentNumberService::peekNextNumber($user, 'SUBMISSION_NOTE', 'DEPARTMENT', $dept->id),
+                'LETTER' => DocumentNumberService::peekNextNumber($user, 'LETTER', 'DEPARTMENT', $dept->id),
+            ];
+        }
+
+        $defaultDeptId = $user->department_id ?: 1;
+        $nextNumbers = $nextNumbersByDept[$defaultDeptId] ?? [
+            'REPORT' => DocumentNumberService::peekNextNumber($user, 'REPORT', 'DEPARTMENT', 1),
+            'SUBMISSION_NOTE' => DocumentNumberService::peekNextNumber($user, 'SUBMISSION_NOTE', 'DEPARTMENT', 1),
+            'LETTER' => DocumentNumberService::peekNextNumber($user, 'LETTER', 'DEPARTMENT', 1),
+        ];
+
         return response()->json([
             'inbound_documents' => $inboundDocs,
             'recipients' => $recipients,
+            'departments' => $departments,
             'my_working_groups' => $myWorkingGroups,
             'my_workflow_config' => $config,
+            'next_numbers' => $nextNumbers,
+            'next_numbers_by_dept' => $nextNumbersByDept,
         ]);
     }
 
@@ -299,12 +319,14 @@ class OutboundDocumentController extends Controller
                 default => 'របាយការណ៍',
             };
 
+            $departmentId = $request->input('department_id') ? (int) $request->input('department_id') : ($viewer->department_id ?: 1);
+
             $issuingUnitType = strtoupper($request->input('issuing_unit_type', 'DEPARTMENT'));
             if (!in_array($issuingUnitType, ['DEPARTMENT', 'WORKING_GROUP'], true)) {
                 $issuingUnitType = 'DEPARTMENT';
             }
 
-            $issuingUnitId = $viewer->department_id;
+            $issuingUnitId = $departmentId;
             if ($issuingUnitType === 'WORKING_GROUP') {
                 $wgId = (int) $request->input('issuing_unit_id');
                 $isMember = DB::table('working_group_members')
@@ -327,12 +349,30 @@ class OutboundDocumentController extends Controller
             }
 
             $responseNumber = $request->filled('response_number') ? trim((string) $request->input('response_number')) : null;
+            $numberSeq = null;
+            $numberYear = null;
+            $numberSuffix = null;
+            if ($responseNumber) {
+                $parsedSeq = DocumentNumberService::parseSequenceNumber($responseNumber);
+                if ($parsedSeq !== null) {
+                    $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
+                    $abbr = DocumentNumberService::getUnitAbbr($issuingUnitType, $issuingUnitId);
+                    $numberSeq = $parsedSeq;
+                    $numberYear = $yearKhmer;
+                    $numberSuffix = $abbr;
+
+                    DocumentNumberService::syncCounterWithManualNumber($issuingUnitType, $issuingUnitId, $yearKhmer, $responseType, $parsedSeq);
+                }
+            }
 
             $createData = [
                 'format_version' => $formatVersion,
                 'inbound_document_id' => $inboundDocId,
                 'response_type' => $responseType,
                 'response_number' => $responseNumber,
+                'number_seq' => $numberSeq,
+                'number_year' => $numberYear,
+                'number_suffix' => $numberSuffix,
                 'issuing_unit_type' => $issuingUnitType,
                 'issuing_unit_id' => $issuingUnitId,
                 'recipient_type' => $request->input('recipient_type', 'INTERNAL'),
@@ -350,7 +390,7 @@ class OutboundDocumentController extends Controller
                 'sign_title' => $request->input('sign_title') ?: ($viewer->position?->title_kh ?? 'មន្ត្រី'),
                 'sign_name' => $request->input('sign_name') ?: ($viewer->name_kh ?? $viewer->name),
                 'drafted_by' => $viewer->id,
-                'department_id' => $viewer->department_id,
+                'department_id' => $departmentId,
                 'office_id' => $viewer->office_id,
                 'file_path' => $filePath,
                 'file_name' => $fileName,
@@ -554,6 +594,8 @@ class OutboundDocumentController extends Controller
         $responseArray = $response->toArray();
         $responseArray['rendered_html'] = $renderService->renderHtml($response);
         $responseArray['opinion_slots'] = $renderService->getOpinionsData($response);
+        $responseArray['has_director_signed'] = DocumentNumberService::hasDepartmentDirectorSigned($response);
+        $responseArray['can_edit_number'] = DocumentNumberService::canUserEditDocumentNumber($viewer, $response);
 
         return response()->json(['data' => $responseArray]);
     }
@@ -654,9 +696,27 @@ class OutboundDocumentController extends Controller
             ];
 
             if ($request->has('response_number')) {
-                $updateData['response_number'] = $request->filled('response_number')
+                $newResponseNumber = $request->filled('response_number')
                     ? trim((string) $request->input('response_number'))
                     : null;
+                if ($newResponseNumber !== (string) $response->response_number) {
+                    if (!DocumentNumberService::canUserEditDocumentNumber($viewer, $response)) {
+                        abort(403, 'លោកអ្នកមិនមានសិទ្ធិកែប្រែលេខឯកសារឡើយ ដោយសារប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ (អនុញ្ញាតតែចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ)!');
+                    }
+                    $updateData['response_number'] = $newResponseNumber;
+                    $parsedSeq = DocumentNumberService::parseSequenceNumber($newResponseNumber);
+                    if ($parsedSeq !== null) {
+                        $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
+                        $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+                        $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
+                        $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
+                        $updateData['number_seq'] = $parsedSeq;
+                        $updateData['number_year'] = $yearKhmer;
+                        $updateData['number_suffix'] = $abbr;
+
+                        DocumentNumberService::syncCounterWithManualNumber($unitType, $unitId, $yearKhmer, $responseType, $parsedSeq);
+                    }
+                }
             }
             if ($request->has('format_version')) {
                 $updateData['format_version'] = (int) $request->input('format_version');
@@ -1113,7 +1173,22 @@ class OutboundDocumentController extends Controller
             if ($request->filled('response_number')) {
                 $manualNum = trim((string) $request->input('response_number'));
                 if ($manualNum !== '' && $manualNum !== (string) $response->response_number) {
+                    if (!DocumentNumberService::canUserEditDocumentNumber($viewer, $response)) {
+                        abort(403, 'លោកអ្នកមិនមានសិទ្ធិកែប្រែលេខឯកសារឡើយ ដោយសារប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ (អនុញ្ញាតតែចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ)!');
+                    }
                     $response->response_number = $manualNum;
+                    $parsedSeq = DocumentNumberService::parseSequenceNumber($manualNum);
+                    if ($parsedSeq !== null) {
+                        $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
+                        $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+                        $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
+                        $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
+                        $response->number_seq = $parsedSeq;
+                        $response->number_year = $yearKhmer;
+                        $response->number_suffix = $abbr;
+
+                        DocumentNumberService::syncCounterWithManualNumber($unitType, $unitId, $yearKhmer, $response->response_type, $parsedSeq);
+                    }
                     $response->save();
                 }
             }
@@ -1452,44 +1527,37 @@ class OutboundDocumentController extends Controller
 
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
-        $isDeptDirector = ($viewerPosLevel === 3) || (strtoupper($viewer->level ?? '') === 'DIRECTOR');
+        $isDeptDirectorOrHigher = ($viewerPosLevel <= 4) || (strtoupper($viewer->level ?? '') === 'DIRECTOR') || $isAdmin;
         $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
-        $isSameDeptDirector = $isDeptDirector
-            && !empty($viewer->department_id)
-            && (
-                (int) $response->department_id === (int) $viewer->department_id
-                || (int) ($response->draftedByUser?->department_id) === (int) $viewer->department_id
-            );
+        $isSameDept = !empty($viewer->department_id) && (
+            (int) $response->department_id === (int) $viewer->department_id
+            || (int) ($response->draftedByUser?->department_id) === (int) $viewer->department_id
+        );
+        $isSameDeptDirector = $isDeptDirectorOrHigher && $isSameDept;
 
         $isApprovedByDg = ($response->status === 'APPROVED_BY_DG')
             || ($response->approved_at !== null)
             || ($response->current_stage === 'COMPLETED');
 
-        if ($response->number_seq !== null) {
-            if (!$isDeptDirector || (!$isDrafter && !$isSameDeptDirector)) {
-                return response()->json(['message' => 'មិនអាចលុបឯកសារដែលបានចុះលេខផ្លូវការរួចហើយបានឡើយ!'], 409);
-            }
-            if ($isApprovedByDg) {
-                return response()->json(['message' => 'មិនអាចលុបឯកសារដែលឯកឧត្តមអគ្គនាយកបានឯកភាព (Approve) រួចហើយបានឡើយ!'], 409);
-            }
-            if ($response->status === 'CANCELLED') {
-                return response()->json(['message' => 'មិនអាចលុបឯកសារដែលត្រូវបានបោះបង់ (CANCELLED) រួចហើយបានឡើយ!'], 409);
+        if ($isApprovedByDg) {
+            return response()->json(['message' => 'មិនអាចលុបឯកសារដែលឯកឧត្តមអគ្គនាយកបានឯកភាព (Approve) រួចហើយបានឡើយ!'], 409);
+        }
+
+        if ($response->status === 'CANCELLED') {
+            return response()->json(['message' => 'មិនអាចលុបឯកសារដែលត្រូវបានបោះបង់ (CANCELLED) រួចហើយបានឡើយ!'], 409);
+        }
+
+        $hasDirectorSigned = DocumentNumberService::hasDepartmentDirectorSigned($response);
+
+        if ($hasDirectorSigned) {
+            // Once Director signed, only Department Director and above or Admin can delete
+            if (!$isDeptDirectorOrHigher) {
+                return response()->json(['message' => 'មិនអាចលុបឯកសារបានទេ ដោយសារប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ (អនុញ្ញាតតែចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ)!'], 403);
             }
         } else {
-            if (!$isDrafter && !$isAdmin && !$isSameDeptDirector) {
+            // Before Director signed: Drafter, Admin, or Dept Director can delete
+            if (!$isDrafter && !$isAdmin && !$isSameDeptDirector && !$isDeptDirectorOrHigher) {
                 return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិលុបលិខិតនេះឡើយ!'], 403);
-            }
-
-            if ($isApprovedByDg) {
-                return response()->json(['message' => 'មិនអាចលុបឯកសារដែលឯកឧត្តមអគ្គនាយកបានឯកភាព (Approve) រួចហើយបានឡើយ!'], 409);
-            }
-
-            // Allow deleting DRAFT or RETURNED, UNDER_REVIEW for same dept director, or by Admin
-            $canDeleteStatus = in_array($response->status, ['DRAFT', 'RETURNED'])
-                || $isAdmin
-                || ($isSameDeptDirector && $response->status !== 'CANCELLED');
-            if (!$canDeleteStatus) {
-                return response()->json(['message' => 'អាចលុបបានតែសេចក្តីព្រាង ឬលិខិតដែលបានបញ្ជូនត្រឡប់មកវិញប៉ុណ្ណោះ!'], 400);
             }
         }
 
@@ -1499,7 +1567,35 @@ class OutboundDocumentController extends Controller
 
         $inboundDocId = $response->inbound_document_id;
 
+        // Cascade delete child attached letters, approvals, revisions, opinion placements
+        $response->attachedLetters()->delete();
+        $response->approvals()->delete();
+        $response->revisions()->delete();
+        $response->opinionPlacements()->delete();
         $response->delete();
+
+        // Resync counter with remaining active responses
+        $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+        $unitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
+        $year = $response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year;
+        $respType = $response->response_type ?? 'REPORT';
+        $maxRemaining = (int) DB::table('inbound_document_responses')
+            ->where('issuing_unit_type', $unitType)
+            ->where('issuing_unit_id', $unitId)
+            ->where('response_type', $respType)
+            ->where('number_year', $year)
+            ->whereNull('deleted_at')
+            ->max('number_seq');
+
+        DB::table('document_number_counters')
+            ->where('issuing_unit_type', $unitType)
+            ->where('issuing_unit_id', $unitId)
+            ->where('year', $year)
+            ->where('response_type', $respType)
+            ->update([
+                'last_number' => $maxRemaining,
+                'updated_at' => Carbon::now(),
+            ]);
 
         // If this response was linked to an inbound document, update status if no other active responses exist
         if ($inboundDocId) {

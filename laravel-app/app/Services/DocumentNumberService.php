@@ -35,7 +35,7 @@ class DocumentNumberService
         $seqKh = self::toKhmerDigits($paddedSeq);
         $yearKh = self::toKhmerDigits($twoDigitYear);
 
-        if ($responseType === 'SUBMISSION_NOTE' || $responseType === 'LETTER' || empty($suffix)) {
+        if ($responseType === 'LETTER' || empty($suffix)) {
             return "{$seqKh}/{$yearKh} ន.ប.ធ.";
         }
 
@@ -43,8 +43,138 @@ class DocumentNumberService
     }
 
     /**
+     * ស្រង់យកលេខរៀង (Sequence number) ចេញពីអត្ថបទលេខឯកសារ (ជាលេខខ្មែរ ឬអារ៉ាប់)
+     */
+    public static function parseSequenceNumber(?string $responseNumber): ?int
+    {
+        if (empty($responseNumber)) {
+            return null;
+        }
+        $khmerDigits = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
+        $arabicDigits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+        $str = str_replace($khmerDigits, $arabicDigits, $responseNumber);
+
+        if (preg_match('/^\s*(\d+)/', $str, $matches)) {
+            return (int) $matches[1];
+        }
+        return null;
+    }
+
+    /**
+     * ទាញយកអក្សរកាត់ផ្លូវការរបស់អង្គភាពចេញលិខិត
+     */
+    public static function getUnitAbbr(string $unitType, int $unitId): ?string
+    {
+        if ($unitType === 'DEPARTMENT') {
+            $dept = Department::find($unitId);
+            return $dept?->abbreviation_kh;
+        } elseif ($unitType === 'WORKING_GROUP') {
+            $wg = WorkingGroup::find($unitId);
+            return $wg?->abbreviation_kh;
+        }
+        return null;
+    }
+
+    /**
+     * ទាញយកលេខចុងក្រោយបូក ១ (Next default number) តាមប្រភេទឯកសារ ដោយមិនទាន់កាត់ counter ឡើយ
+     */
+    public static function peekNextNumber(?User $user = null, string $responseType = 'REPORT', string $unitType = 'DEPARTMENT', ?int $unitId = null): string
+    {
+        $unitType = strtoupper($unitType);
+        $unitId = (int) ($unitId ?: ($user?->department_id ?: 1));
+        $abbr = self::getUnitAbbr($unitType, $unitId) ?? ($user?->department?->abbreviation_kh ?? 'ន.ក.ទ.');
+        $year = Carbon::now('Asia/Phnom_Penh')->year;
+
+        $counter = DB::table('document_number_counters')
+            ->where('issuing_unit_type', $unitType)
+            ->where('issuing_unit_id', $unitId)
+            ->where('year', $year)
+            ->where('response_type', $responseType)
+            ->first();
+
+        $lastNum = (int) ($counter->last_number ?? 0);
+
+        $maxInResponses = (int) DB::table('inbound_document_responses')
+            ->where('issuing_unit_type', $unitType)
+            ->where('issuing_unit_id', $unitId)
+            ->where('response_type', $responseType)
+            ->where('number_year', $year)
+            ->whereNull('deleted_at')
+            ->max('number_seq');
+
+        $nextSeq = max($lastNum, $maxInResponses) + 1;
+
+        return self::formatNumber($nextSeq, $year, $abbr, $responseType);
+    }
+
+    /**
+     * ធ្វើសមកាលកម្ម counter ជាមួយលេខដែលបានកែ ឬបញ្ចូលដោយដៃ ដើម្បីកុំឱ្យស្ទួនលេខនៅពេលបង្កើតបន្ទាប់
+     */
+    public static function syncCounterWithManualNumber(string $unitType, int $unitId, int $year, string $responseType, int $seq): void
+    {
+        if ($seq <= 0) return;
+
+        DB::table('document_number_counters')->insertOrIgnore([
+            'issuing_unit_type' => $unitType,
+            'issuing_unit_id' => $unitId,
+            'year' => $year,
+            'response_type' => $responseType,
+            'last_number' => 0,
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ]);
+
+        DB::table('document_number_counters')
+            ->where('issuing_unit_type', $unitType)
+            ->where('issuing_unit_id', $unitId)
+            ->where('year', $year)
+            ->where('response_type', $responseType)
+            ->update([
+                'last_number' => DB::raw("GREATEST(last_number, {$seq})"),
+                'updated_at' => Carbon::now(),
+            ]);
+    }
+
+    /**
+     * ផ្ទៀងផ្ទាត់ថាតើប្រធាននាយកដ្ឋាន (Level <= 4) បានចុះហត្ថលេខា/អនុម័តរួចហើយឬនៅ
+     */
+    public static function hasDepartmentDirectorSigned(InboundDocumentResponse $response): bool
+    {
+        // ប្រសិនបើឆ្លងដល់ដំណាក់កាល LEADERSHIP, DG ឬត្រូវបានអនុម័តដោយ DG
+        if (in_array($response->current_stage, ['LEADERSHIP', 'DG'], true) || $response->status === 'APPROVED_BY_DG') {
+            return true;
+        }
+
+        // ពិនិត្យមើលក្នុងប្រវត្តិអនុម័តថាតើមានអ្នកប្រើប្រាស់ level <= 4 បានចុះហត្ថលេខា/បញ្ជូនដែរឬទេ
+        return $response->approvals()
+            ->whereHas('user.position', function ($q) {
+                $q->where('level', '<=', 4);
+            })
+            ->exists();
+    }
+
+    /**
+     * ពិនិត្យសិទ្ធិកែប្រែលេខឯកសារ៖
+     * - មុនប្រធាននាយកដ្ឋានចុះហត្ថលេខា៖ មន្ត្រីថ្នាក់ក្រោម ឬអ្នករៀបចំអាចកែប្រែបាន
+     * - ក្រោយប្រធាននាយកដ្ឋានចុះហត្ថលេខា៖ ថ្នាក់ក្រោមមិនអាចកែបានទេ មានតែចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ (Level <= 4) ឬ Admin ទើបអាចកែបាន
+     */
+    public static function canUserEditDocumentNumber(User $user, InboundDocumentResponse $response): bool
+    {
+        $userLevel = $user->position ? (int) $user->position->level : 99;
+        $isAdmin = (strtoupper($user->level ?? '') === 'ADMIN');
+
+        // ចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ (level <= 4) ឬ Admin អាចកែបានគ្រប់ពេល
+        if ($isAdmin || $userLevel <= 4) {
+            return true;
+        }
+
+        // សម្រាប់ថ្នាក់ក្រោម (level > 4)៖ អាចកែបាន លុះត្រាតែប្រធាននាយកដ្ឋានមិនទាន់បានចុះហត្ថលេខា
+        return !self::hasDepartmentDirectorSigned($response);
+    }
+
+    /**
      * ផ្ទៀងផ្ទាត់ថាតើអ្នកប្រើប្រាស់ជាប្រធានអង្គភាពចេញលិខិត (Unit Head) ដែរឬទេ
-     * - Department: មន្ត្រីក្នុងនាយកដ្ឋាននោះដែលមាន position level 3 (ប្រធាននាយកដ្ឋាន) ឬ 4 (អនុប្រធាននាយកដ្ឋាន)
+     * - Department: មន្ត្រីក្នុងនាយកដ្ឋាននោះដែលមាន position level 3 (ប្រធាននាយកដ្ឋាន) ឬ 4 (អនុប្រធាននាយកដ្ឋាន/ប្រធានស្តីទី)
      * - Working Group: សមាជិកសកម្មក្នុងក្រុមការងារដែលមាន role = 'LEADER'
      */
     public static function isUnitHead(User $user, InboundDocumentResponse $response): bool
@@ -116,7 +246,7 @@ class DocumentNumberService
 
     /**
      * ចុះលេខឯកសារជាស្វ័យប្រវត្តិ (Single Trigger: Unit Head forwards outside issuing unit)
-     * រត់ក្នុង Transaction ជាមួយ Lock ដើម្បីធានា No Gaps & No Duplicates
+     * រត់ក្នុង Transaction ជាមួយ Lock ដើម្បីធានា No Gaps & No Duplicates តាម response_type នីមួយៗ
      */
     public static function assign(InboundDocumentResponse $response, User $signer, ?User $targetReviewer): ?string
     {
@@ -131,17 +261,11 @@ class DocumentNumberService
         }
 
         $unitType = strtoupper($response->issuing_unit_type ?? 'DEPARTMENT');
-        $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
+        $unitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
+        $responseType = $response->response_type ?? 'REPORT';
 
         // ទាញយកអក្សរកាត់ផ្លូវការ (Abbreviation)
-        $abbr = null;
-        if ($unitType === 'DEPARTMENT') {
-            $dept = Department::find($unitId);
-            $abbr = $dept?->abbreviation_kh;
-        } elseif ($unitType === 'WORKING_GROUP') {
-            $wg = WorkingGroup::find($unitId);
-            $abbr = $wg?->abbreviation_kh;
-        }
+        $abbr = self::getUnitAbbr($unitType, $unitId);
 
         if (empty($abbr)) {
             abort(422, "អង្គភាពចេញលិខិតមិនទាន់មានអក្សរកាត់ផ្លូវការ (Abbreviation) សម្រាប់ចុះលេខនៅឡើយទេ! សូមទាក់ទង Admin។");
@@ -155,6 +279,7 @@ class DocumentNumberService
             'issuing_unit_type' => $unitType,
             'issuing_unit_id' => $unitId,
             'year' => $year,
+            'response_type' => $responseType,
             'last_number' => 0,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now(),
@@ -165,6 +290,7 @@ class DocumentNumberService
             ->where('issuing_unit_type', $unitType)
             ->where('issuing_unit_id', $unitId)
             ->where('year', $year)
+            ->where('response_type', $responseType)
             ->lockForUpdate()
             ->first();
 
@@ -177,7 +303,7 @@ class DocumentNumberService
                 'updated_at' => Carbon::now(),
             ]);
 
-        $fullNumber = self::formatNumber($nextSeq, $year, $abbr, $response->response_type ?? 'REPORT');
+        $fullNumber = self::formatNumber($nextSeq, $year, $abbr, $responseType);
 
         // Inject number into content HTML placeholder if exists
         $newContent = self::injectNumberIntoContent($response->content, $nextSeq);
@@ -215,6 +341,12 @@ class DocumentNumberService
         $patternSpan = '/(<span class="doc-number-input"[^>]*>)([\s\S]*?)(<\/span>)/i';
         if (preg_match($patternSpan, $content)) {
             return preg_replace($patternSpan, '${1}' . $khmerPadded . '${3}', $content);
+        }
+
+        // Replace data-sys="doc-number" span
+        $patternSys = '/(<span[^>]*data-sys="doc-number"[^>]*>)([\s\S]*?)(<\/span>)/i';
+        if (preg_match($patternSys, $content)) {
+            return preg_replace($patternSys, '${1}' . $khmerPadded . '${3}', $content);
         }
 
         // Fallback: លេខ៖ ....... ន.ប.ធ.

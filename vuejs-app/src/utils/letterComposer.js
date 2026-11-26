@@ -26,7 +26,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 export function extractDocNumberPrefix(value) {
   const s = String(value == null ? '' : value).trim();
   if (!s) return '';
-  const stripped = s.replace(/\s*ន\.ប\.ធ\.\/.*$/, '').trim();
+  const stripped = s.replace(/\s*ន\.ប\.ធ\.(\/.*)?$/, '').trim();
   return stripped || s;
 }
 
@@ -152,7 +152,7 @@ const headerHtml = (type, ctx, recipientHtml = '') => `
     <div class="lc-lh-l"><img class="lc-logo" src="${ctx.logoUrl}" alt="Logo"></div>
     <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green lc-orn">* * *</div></div>
     <div></div>
-    <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'SUBMISSION_NOTE' || type === 'LETTER' ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
+    <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'LETTER' || !ctx.abbr ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
     <div></div>
     <div></div>
   </div>

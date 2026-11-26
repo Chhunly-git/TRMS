@@ -422,6 +422,19 @@
               <div class="card border rounded-lg p-3 bg-white mb-3 shadow-xs">
                 <div class="row">
                   <div class="col-md-4 mb-2">
+                    <label class="form-label font-weight-bold">នាយកដ្ឋានចេញលិខិត <span class="text-danger">*</span></label>
+                    <select
+                      class="form-control form-control-sm font-khmer font-weight-bold"
+                      v-model="form.department_id"
+                      :disabled="isEditing || (!isAdmin && !!userStore.department_id)"
+                    >
+                      <option v-for="d in options.departments" :key="d.id" :value="d.id">
+                        {{ d.name_kh }} ({{ d.abbreviation_kh }})
+                      </option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-4 mb-2">
                     <label class="form-label font-weight-bold">ទម្រង់លិខិតចេញ <span class="text-danger">*</span></label>
                     <div class="btn-group btn-group-toggle w-100">
                       <label class="btn btn-outline-primary btn-sm font-khmer cursor-pointer" :class="{ active: form.response_type === 'REPORT' }">
@@ -439,33 +452,41 @@
                     </div>
                   </div>
 
-                  <div class="col-md-8 mb-2">
+                  <div class="col-md-4 mb-2">
+                    <label class="form-label font-weight-bold">
+                      លេខឯកសារ (Document No.)
+                      <span v-if="!canEditDocumentNumber" class="text-danger font-weight-normal ml-1" title="បានចាក់សោ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួច">
+                        <i class="fas fa-lock"></i> (ចាក់សោ)
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      class="form-control form-control-sm font-weight-bold text-primary"
+                      placeholder="ឧ. ០០១ ឬ ០០១ ន.ប.ធ."
+                      v-model="form.response_number"
+                      :disabled="!canEditDocumentNumber"
+                      :title="!canEditDocumentNumber ? 'មិនអាចកែបានទេ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ' : 'លេខឯកសារផ្លូវការ'"
+                    />
+                  </div>
+
+                  <div class="col-md-8 mt-2">
                     <label class="form-label font-weight-bold">កម្មវត្ថុលិខិត <span class="text-danger">*</span></label>
                     <input
                       type="text"
-                      class="form-control"
+                      class="form-control form-control-sm"
                       placeholder="ឧ. របាយការណ៍ស្តីពី..."
                       v-model="form.title"
                       required
                     />
                   </div>
 
-                  <div class="col-md-8 mt-2">
+                  <div class="col-md-4 mt-2">
                     <label class="form-label font-weight-bold small text-muted">យោង (Reference Note)</label>
                     <input
                       type="text"
                       class="form-control form-control-sm"
                       placeholder="យោងតាម..."
                       v-model="form.reference_note"
-                    />
-                  </div>
-                  <div class="col-md-4 mt-2">
-                    <label class="form-label font-weight-bold small text-muted">លេខឯកសារ (Document No.)</label>
-                    <input
-                      type="text"
-                      class="form-control form-control-sm"
-                      placeholder="ឧ. ០០១ ឬ ០០១ ន.ប.ធ."
-                      v-model="form.response_number"
                     />
                   </div>
 
@@ -557,11 +578,11 @@
               <!-- Word-like Editor Component -->
               <div class="mb-3">
                 <WordEditor
-                  :key="activeDocTab"
+                  :key="activeDocTab + '_' + (form.department_id || '')"
                   v-model="activeEditorContent"
                   :doc-type="activeEditorDocType"
                   :organization-name="form.header_organization || 'និយ័តករបរធនបាលកិច្ច'"
-                  :department-name="userStore.department?.name_kh || 'នាយកដ្ឋាន...'"
+                  :department-name="selectedDepartmentName"
                   :office-name="userStore.office?.name_kh || ''"
                   :officer-name="form.sign_name || userStore.name_kh || userStore.name"
                   :officer-position="form.sign_title || userStore.position?.title_kh || 'អ្នកធ្វើរបាយការណ៍'"
@@ -569,8 +590,9 @@
                   :approvals="activeEditorApprovals"
                   :is-approver="isApproverEditing"
                   :document-number="form.response_number"
+                  :can-edit-document-number="canEditDocumentNumber"
                   @update:document-number="(val) => (form.response_number = val)"
-                  :department-abbr="currentEditingDoc?.number_suffix || currentEditingDoc?.department?.abbreviation_kh || userStore.department?.abbreviation_kh || ''"
+                  :department-abbr="selectedDepartmentAbbr"
                   :logo-url="'/logo.png'"
                   :footer-html="''"
                 />
@@ -1547,7 +1569,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import Swal from 'sweetalert2';
 import { useUserStore } from '@/stores/user';
@@ -1604,9 +1626,14 @@ const filters = reactive({
   from_date: '',
 });
 
+const isAdmin = computed(() => (userStore.level || '').toUpperCase() === 'ADMIN');
+
 const options = reactive({
   inbound_documents: [],
   recipients: [],
+  departments: [],
+  next_numbers: {},
+  next_numbers_by_dept: {},
 });
 
 // Modals
@@ -1622,6 +1649,7 @@ const selectedFileName = ref('');
 
 const form = reactive({
   inbound_document_id: null,
+  department_id: null,
   response_type: 'REPORT',
   response_number: '',
   title: '',
@@ -1635,6 +1663,19 @@ const form = reactive({
   change_summary: '',
   file_name: '',
   attached_letters: [],
+});
+
+const selectedDepartment = computed(() => {
+  const deptId = form.department_id || userStore.department_id || 1;
+  return options.departments?.find((d) => Number(d.id) === Number(deptId)) || userStore.department || null;
+});
+
+const selectedDepartmentName = computed(() => {
+  return selectedDepartment.value?.name_kh || userStore.department?.name_kh || 'និយ័តករបរធនបាលកិច្ច';
+});
+
+const selectedDepartmentAbbr = computed(() => {
+  return selectedDepartment.value?.abbreviation_kh || userStore.department?.abbreviation_kh || '';
 });
 
 const activeDocTab = ref('MAIN');
@@ -1672,6 +1713,23 @@ const activeEditorApprovals = computed(() => {
     return [];
   }
   return currentEditingApprovals.value;
+});
+
+const canEditDocumentNumber = computed(() => {
+  if (!isEditing.value) return true;
+  if (currentEditingDoc.value?.can_edit_number !== undefined) {
+    return !!currentEditingDoc.value.can_edit_number;
+  }
+  const myLevel = userStore.position?.level != null ? Number(userStore.position.level) : 99;
+  const isAdmin = (userStore.level || '').toUpperCase() === 'ADMIN';
+  if (isAdmin || myLevel <= 4) return true;
+  const doc = currentEditingDoc.value;
+  if (!doc) return true;
+  const hasDirectorApproval = (doc.approvals || []).some(
+    (app) => app.user?.position?.level != null && Number(app.user.position.level) <= 4
+  );
+  const stagePassed = ['LEADERSHIP', 'DG'].includes(doc.current_stage) || doc.status === 'APPROVED_BY_DG';
+  return !(hasDirectorApproval || stagePassed);
 });
 
 const addAttachedLetter = () => {
@@ -1919,20 +1977,40 @@ const loadOptions = async () => {
     const res = await apiGetOutboundOptions();
     options.inbound_documents = res.data.inbound_documents || [];
     options.recipients = res.data.recipients || [];
+    options.departments = res.data.departments || [];
+    options.next_numbers = res.data.next_numbers || {};
+    options.next_numbers_by_dept = res.data.next_numbers_by_dept || {};
   } catch (err) {
     console.error('Failed to load options:', err);
   }
 };
 
-const openCreateModal = () => {
+const updateDefaultDocNumber = (newType, oldType) => {
+  if (isEditing.value) return;
+  const deptId = form.department_id || userStore.department_id || 1;
+  const type = newType || form.response_type || 'REPORT';
+  const deptNumbers = options.next_numbers_by_dept?.[deptId];
+  const targetDefault = deptNumbers?.[type] || options.next_numbers?.[type] || '';
+  const prevDefault = oldType
+    ? (options.next_numbers_by_dept?.[deptId]?.[oldType] || options.next_numbers?.[oldType])
+    : null;
+
+  if (!form.response_number || form.response_number === prevDefault || !oldType) {
+    form.response_number = targetDefault;
+  }
+};
+
+const openCreateModal = async () => {
   isEditing.value = false;
   editingDocId.value = null;
   currentEditingDoc.value = null;
   currentEditingApprovals.value = [];
   isApproverEditing.value = false;
   form.inbound_document_id = route.query.link_inbound_id ? Number(route.query.link_inbound_id) : null;
+  form.department_id = userStore.department_id || 1;
   form.response_type = 'REPORT';
-  form.response_number = '';
+  await loadOptions();
+  updateDefaultDocNumber('REPORT');
   form.title = '';
   form.header_organization = 'និយ័តករបរធនបាលកិច្ច';
   form.reference_note = '';
@@ -1955,7 +2033,15 @@ const openCreateModal = () => {
   showCreateModal.value = true;
 };
 
-const openEditModal = (doc) => {
+watch(() => form.department_id, () => {
+  updateDefaultDocNumber(form.response_type);
+});
+
+watch(() => form.response_type, (newType, oldType) => {
+  updateDefaultDocNumber(newType, oldType);
+});
+
+const openEditModal = async (doc) => {
   isEditing.value = true;
   editingDocId.value = doc.id;
   currentEditingDoc.value = doc;
@@ -1963,6 +2049,7 @@ const openEditModal = (doc) => {
   isApproverEditing.value = (doc.status === 'UNDER_REVIEW' && (doc.current_approver_id === userStore.id || (userStore.level && userStore.level.toUpperCase() === 'ADMIN')));
 
   form.inbound_document_id = doc.inbound_document_id;
+  form.department_id = doc.department_id || doc.issuing_unit_id || userStore.department_id || 1;
   form.response_type = doc.response_type || 'REPORT';
   form.response_number = doc.response_number || '';
   form.title = doc.title || '';
@@ -1986,6 +2073,20 @@ const openEditModal = (doc) => {
   selectedFileName.value = '';
 
   showCreateModal.value = true;
+
+  try {
+    const detailRes = await apiGetOutboundDetail(doc.id);
+    if (detailRes.data?.data) {
+      const fullDoc = detailRes.data.data;
+      currentEditingDoc.value = fullDoc;
+      currentEditingApprovals.value = fullDoc.approvals || [];
+      if (fullDoc.response_number) {
+        form.response_number = fullDoc.response_number;
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load doc detail:', e);
+  }
 };
 
 const handleFileChange = (e) => {
@@ -2013,6 +2114,7 @@ const submitForm = async (isDraft, willForward = true) => {
   try {
     const fd = new FormData();
     if (form.inbound_document_id) fd.append('inbound_document_id', form.inbound_document_id);
+    if (form.department_id) fd.append('department_id', form.department_id);
     fd.append('response_type', form.response_type);
     fd.append('response_number', form.response_number ?? '');
     fd.append('title', form.title);
@@ -2718,18 +2820,18 @@ const recallAction = async (doc) => {
 
 const deleteButtonLabel = (doc) => {
   if (!doc) return 'លុប';
-  if (doc.number_seq !== null && doc.number_seq !== undefined) return 'លុបឯកសារនេះ';
-  if (doc.status === 'RETURNED') return 'លុបឯកសារនេះ';
-  return 'លុបសេចក្តីព្រាង';
+  if (doc.status === 'DRAFT') return 'លុបសេចក្តីព្រាង';
+  if (doc.status === 'RETURNED') return 'លុបឯកសារដែលបានបញ្ជូនត្រឡប់';
+  return 'លុបឯកសារនេះ';
 };
 
 const deleteAction = async (doc) => {
   if (!doc) return;
   const isReturned = (doc.status === 'RETURNED');
-  const isNumbered = (doc.number_seq !== null && doc.number_seq !== undefined);
-  const docTypeLabel = isNumbered
-    ? 'ឯកសារដែលបានចុះលេខផ្លូវការនេះ'
-    : (isReturned ? 'ឯកសារដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់មកវិញនេះ' : 'សេចក្តីព្រាងនេះ');
+  const isDraft = (doc.status === 'DRAFT');
+  const docTypeLabel = isDraft
+    ? 'សេចក្តីព្រាងនេះ'
+    : (isReturned ? 'ឯកសារដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់មកវិញនេះ' : 'ឯកសារនេះ');
   const result = await Swal.fire({
     title: 'តើលោកអ្នកពិតជាចង់លុបមែនទេ?',
     text: `${docTypeLabel} នឹងត្រូវលុបចេញពីប្រព័ន្ធទាំងស្រុង!`,
@@ -2785,7 +2887,8 @@ const canRecall = (doc) => {
 
 const isDeptDirectorUser = computed(() => {
   const posLevel = userStore.position ? Number(userStore.position.level) : 99;
-  return posLevel === 3 || (userStore.level && userStore.level.toUpperCase() === 'DIRECTOR');
+  const isAdmin = (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
+  return isAdmin || posLevel <= 4 || (userStore.level && userStore.level.toUpperCase() === 'DIRECTOR');
 });
 
 const isApprovedByDg = (doc) => {
@@ -2795,28 +2898,41 @@ const isApprovedByDg = (doc) => {
 
 const canDelete = (doc) => {
   if (!doc) return false;
+  if (isApprovedByDg(doc)) return false;
+  if (doc.status === 'CANCELLED') return false;
+
   const isDrafter = (doc.drafted_by === userStore.id);
   const isAdmin = (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
-  const approvedByDg = isApprovedByDg(doc);
+  const myLevel = userStore.position?.level != null ? Number(userStore.position.level) : 99;
+  const isDirectorOrHigher = isAdmin || myLevel <= 4 || isDeptDirectorUser.value;
+
   const myDeptId = userStore.department_id || userStore.department?.id;
-  const isSameDeptDirector = isDeptDirectorUser.value
-    && Boolean(myDeptId)
-    && (
-      Number(doc.department_id) === Number(myDeptId)
-      || Number(doc.drafted_by_user?.department_id) === Number(myDeptId)
-    );
+  const isSameDept = Boolean(myDeptId) && (
+    Number(doc.department_id) === Number(myDeptId) ||
+    Number(doc.drafted_by_user?.department_id) === Number(myDeptId)
+  );
 
-  // ប្រធាននាយកដ្ឋានអាចលុបឯកសារដែលបានចុះលេខផ្លូវការរួចហើយបាន លុះត្រាតែអគ្គនាយកបាន Approve រួចទើបមិនអាចលុបបាន
-  if (doc.number_seq !== null && doc.number_seq !== undefined) {
-    return isDeptDirectorUser.value && (isDrafter || isSameDeptDirector) && !approvedByDg && doc.status !== 'CANCELLED';
+  // Check if Department Director has signed
+  const hasDirectorApproval = (doc.approvals || []).some(
+    (app) => app.user?.position?.level != null && Number(app.user.position.level) <= 4
+  );
+  const stagePassed = ['LEADERSHIP', 'DG'].includes(doc.current_stage) || doc.status === 'APPROVED_BY_DG';
+  const hasDirectorSigned = hasDirectorApproval || stagePassed;
+
+  // Once Director signed: only Dept Director and above (level <= 4) or Admin can delete
+  if (hasDirectorSigned) {
+    return isDirectorOrHigher;
   }
 
-  if (approvedByDg) return false;
-  if (isDeptDirectorUser.value && (isDrafter || isSameDeptDirector)) {
-    return doc.status !== 'CANCELLED';
-  }
-  if (!isDrafter && !isAdmin) return false;
-  return ['DRAFT', 'RETURNED'].includes(doc.status) || isAdmin;
+  // Before Director signed:
+  // - Admin can always delete
+  // - Drafter can delete their document
+  // - Dept Director can delete
+  if (isAdmin) return true;
+  if (isDrafter) return true;
+  if (isDirectorOrHigher && isSameDept) return true;
+
+  return false;
 };
 
 const getFullImageUrl = (path) => {

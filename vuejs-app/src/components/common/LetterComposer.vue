@@ -463,6 +463,7 @@ const props = defineProps({
   approvals: { type: Array, default: () => [] },
   // New (optional): rendered by the system, never stored in the HTML
   documentNumber: { type: String, default: '' }, // e.g. "០០១/២៦"
+  canEditDocumentNumber: { type: Boolean, default: true },
   departmentAbbr: { type: String, default: '' }, // e.g. "ន.ក.ទ." (falls back to name guess)
   logoUrl: { type: String, default: '/logo.png' },
   footerHtml: { type: String, default: '' }, // page-1 footer (address, QR...) — trusted, from settings
@@ -922,10 +923,13 @@ const hydrate = () => {
   });
   const num = root.querySelector('[data-sys="doc-number"]');
   if (num) {
-    if (!props.readonly) {
+    if (!props.readonly && props.canEditDocumentNumber) {
       num.setAttribute('contenteditable', 'true');
       num.setAttribute('data-ph', '.......................');
       num.setAttribute('title', 'ចុចដើម្បីកែលេខឯកសារ');
+    } else {
+      num.removeAttribute('contenteditable');
+      num.removeAttribute('title');
     }
     if (document.activeElement !== num) {
       num.textContent = extractDocNumberPrefix(currentDocNumber.value) || '.......................';
@@ -969,8 +973,14 @@ const isRich = (el) => !!el && el.matches(RICH_SELECTOR);
 
 const onEditorFocusIn = (e) => {
   const numEl = docNumOf(e.target);
-  if (numEl && /^\.+$/.test(numEl.textContent.trim())) {
-    numEl.textContent = '';
+  if (numEl) {
+    if (!props.canEditDocumentNumber) {
+      e.target.blur();
+      return;
+    }
+    if (/^\.+$/.test(numEl.textContent.trim())) {
+      numEl.textContent = '';
+    }
   }
 };
 
@@ -978,6 +988,10 @@ const onEditorInput = (e) => {
   isPristineTemplate = false;
   const numEl = docNumOf(e?.target);
   if (numEl) {
+    if (!props.canEditDocumentNumber) {
+      e.preventDefault();
+      return;
+    }
     const raw = (numEl.textContent || '').replace(/[\r\n]+/g, ' ').trim();
     const clean = /^\.+$/.test(raw) ? '' : raw;
     currentDocNumber.value = clean;
@@ -1497,6 +1511,7 @@ watch(() => props.documentNumber, (newNum) => {
   scheduleLayout();
 });
 watch(() => props.readonly, () => { hydrate(); scheduleLayout(); });
+watch(() => props.canEditDocumentNumber, () => { hydrate(); scheduleLayout(); });
 watch(() => props.footerHtml, scheduleLayout);
 watch(() => props.docType, (newType, oldType) => {
   if (props.readonly || !newType || newType === oldType) return;

@@ -13,6 +13,7 @@ class DocumentNumberCounter extends Model
         'issuing_unit_type',
         'issuing_unit_id',
         'year',
+        'response_type',
         'last_number',
     ];
 
