@@ -465,6 +465,7 @@ const props = defineProps({
   documentNumber: { type: String, default: '' }, // e.g. "០០១/២៦"
   canEditDocumentNumber: { type: Boolean, default: true },
   departmentAbbr: { type: String, default: '' }, // e.g. "ន.ក.ទ." (falls back to name guess)
+  drafterPositionLevel: { type: Number, default: 99 },
   logoUrl: { type: String, default: '/logo.png' },
   footerHtml: { type: String, default: '' }, // page-1 footer (address, QR...) — trusted, from settings
 });
@@ -877,9 +878,29 @@ const templateContext = () => ({
   logoUrl: sanitizeUrl(props.logoUrl || '/logo.png'),
   drafterHtml: getDrafterSignatureHtml(),
   submissionDrafterHtml: getSubmissionDrafterHtml(),
+  drafterLevel: props.drafterPositionLevel ?? (userStore.position?.level != null ? Number(userStore.position.level) : 99),
   variant: letterDateVariant.value,
   dgName: 'សុខ ដារ៉ា',
 });
+
+const pruneUnwantedSlots = (root, drafterLevel) => {
+  if (!root) return;
+  const lvl = Number(drafterLevel ?? 99);
+  if (lvl <= 5) {
+    const slot = root.querySelector('[data-opinion-slot="dept_deputy"]');
+    if (slot && !slot.querySelector('.draggable-opinion-box')) slot.remove();
+    const officeRow = root.querySelector('.lc-sn-office-row');
+    if (officeRow && !officeRow.querySelector('.draggable-opinion-box')) officeRow.remove();
+  }
+  if (lvl <= 4) {
+    const slot = root.querySelector('[data-opinion-slot="dept_head"]');
+    if (slot && !slot.querySelector('.draggable-opinion-box')) slot.remove();
+  }
+  if (lvl <= 2) {
+    const slot = root.querySelector('[data-opinion-slot="ddg"]');
+    if (slot && !slot.querySelector('.draggable-opinion-box')) slot.remove();
+  }
+};
 
 let isPristineTemplate = true;
 const insertTemplate = async (type, { confirm = true } = {}) => {
@@ -937,6 +958,7 @@ const hydrate = () => {
   }
   const refs = root.querySelector('[data-field="refs"]');
   if (refs) normalizeRefs(refs);
+  pruneUnwantedSlots(root, props.drafterPositionLevel);
   updateWordCount();
 };
 

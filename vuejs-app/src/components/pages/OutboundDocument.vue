@@ -578,7 +578,7 @@
               <!-- Word-like Editor Component -->
               <div class="mb-3">
                 <WordEditor
-                  :key="activeDocTab + '_' + (form.department_id || '')"
+                  :key="activeDocTab + '_' + (form.department_id || '') + '_' + drafterPositionLevel"
                   v-model="activeEditorContent"
                   :doc-type="activeEditorDocType"
                   :organization-name="form.header_organization || 'និយ័តករបរធនបាលកិច្ច'"
@@ -593,6 +593,7 @@
                   :can-edit-document-number="canEditDocumentNumber"
                   @update:document-number="(val) => (form.response_number = val)"
                   :department-abbr="selectedDepartmentAbbr"
+                  :drafter-position-level="drafterPositionLevel"
                   :logo-url="'/logo.png'"
                   :footer-html="''"
                 />
@@ -1676,6 +1677,13 @@ const selectedDepartmentName = computed(() => {
 
 const selectedDepartmentAbbr = computed(() => {
   return selectedDepartment.value?.abbreviation_kh || userStore.department?.abbreviation_kh || '';
+});
+
+const drafterPositionLevel = computed(() => {
+  if (isEditing.value && currentEditingDoc.value?.drafted_by_user?.position?.level != null) {
+    return Number(currentEditingDoc.value.drafted_by_user.position.level);
+  }
+  return userStore.position?.level != null ? Number(userStore.position.level) : 99;
 });
 
 const activeDocTab = ref('MAIN');

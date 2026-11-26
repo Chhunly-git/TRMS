@@ -175,6 +175,42 @@ const submissionSlot = (slotKey, titleHtml = '', isOffice = false) => `
 export function buildTemplate(type, ctx) {
   if (type === 'SUBMISSION_NOTE') {
     const drafterInner = ctx.submissionDrafterHtml || ctx.drafterHtml;
+    const lvl = Number(ctx.drafterLevel ?? 99);
+
+    // Dynamic opinion slots on the left column based on drafter's position level:
+    // 1. DG decision slot is always present
+    const leftSlots = [];
+    leftSlots.push(submissionSlot('dg', 'ការសម្រេចរបស់<br/>ឯកឧត្តមអគ្គនាយក'));
+
+    // 2. DDG opinion slot: only when drafter is level > 2 (Dept Head, Dept Deputy, Office Head, Officer)
+    if (lvl > 2) {
+      leftSlots.push(submissionSlot('ddg', 'យោបល់របស់<br/>អគ្គនាយករង'));
+    }
+
+    // 3. Dept Head opinion slot: only when drafter is level > 4 (Dept Deputy, Office Head, Officer)
+    if (lvl > 4) {
+      leftSlots.push(submissionSlot('dept_head', 'យោបល់របស់<br/>ប្រធាននាយកដ្ឋាន'));
+    }
+
+    // 4. Dept Deputy opinion slot: only when drafter is level > 5 (Office Head, Officer)
+    if (lvl > 5) {
+      leftSlots.push(submissionSlot('dept_deputy', 'យោបល់របស់<br/>អនុប្រធាននាយកដ្ឋាន'));
+    }
+
+    // Office bottom row: only shown when drafter is at office level or officer (lvl > 5)
+    const officeRowHtml = (lvl > 5) ? `
+<table class="lc-sn-office-row" style="width:100%;border-collapse:collapse;margin-top:4px;">
+  <tr>
+    <td style="width:28%;vertical-align:top;text-align:center;padding:4px 6px;">
+      ${submissionSlot('office_head', '', true)}
+    </td>
+    <td style="width:28%;vertical-align:top;text-align:center;padding:4px 6px;">
+      ${lvl > 7 ? submissionSlot('office_deputy', '', true) : ''}
+    </td>
+    <td style="width:44%;"></td>
+  </tr>
+</table>` : '';
+
     return headerHtml(type, ctx) + `
 <table class="lc-sn-title-row" style="width:100%;border-collapse:collapse;margin:0 0 2px;">
   <tr>
@@ -186,10 +222,7 @@ export function buildTemplate(type, ctx) {
   <tr>
     <td class="lc-sn-left" style="width:29%;vertical-align:top;border-right:1.5px solid #111;padding:6px 8px 16px 0;text-align:center;">
       <div class="lc-sn-left-inner">
-        ${submissionSlot('dg', 'ការសម្រេចរបស់<br/>ឯកឧត្តមអគ្គនាយក')}
-        ${submissionSlot('ddg', 'យោបល់របស់<br/>អគ្គនាយករង')}
-        ${submissionSlot('dept_head', 'យោបល់របស់<br/>ប្រធាននាយកដ្ឋាន')}
-        ${submissionSlot('dept_deputy', 'យោបល់របស់<br/>អនុប្រធាននាយកដ្ឋាន')}
+        ${leftSlots.join('\n        ')}
       </div>
     </td>
     <td class="lc-sn-right" style="width:71%;vertical-align:top;padding:6px 0 4px 14px;">
@@ -212,17 +245,7 @@ export function buildTemplate(type, ctx) {
     </td>
   </tr>
 </table>
-<table class="lc-sn-office-row" style="width:100%;border-collapse:collapse;margin-top:4px;">
-  <tr>
-    <td style="width:28%;vertical-align:top;text-align:center;padding:4px 6px;">
-      ${submissionSlot('office_head', '', true)}
-    </td>
-    <td style="width:28%;vertical-align:top;text-align:center;padding:4px 6px;">
-      ${submissionSlot('office_deputy', '', true)}
-    </td>
-    <td style="width:44%;"></td>
-  </tr>
-</table>`;
+${officeRowHtml}`;
   }
 
   if (type === 'LETTER') {
