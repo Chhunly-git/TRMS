@@ -268,8 +268,8 @@
 
                     <!-- ស្ថានភាពគណនី (Login Status) -->
                     <div class="mt-1">
-                      <span :class="item.status === 'ENABLED' ? 'badge badge-pill badge-light border text-success' : 'badge badge-pill badge-light border text-danger'" style="font-size: 10px;">
-                        {{ item.status === 'ENABLED' ? 'គណនី: សកម្ម' : 'គណនី: ផ្អាក' }}
+                      <span :class="(item.status === 'ENABLED' || item.status === 'ACTIVE') ? 'badge badge-pill badge-light border text-success' : 'badge badge-pill badge-light border text-danger'" style="font-size: 10px;">
+                        {{ (item.status === 'ENABLED' || item.status === 'ACTIVE') ? 'គណនី: សកម្ម' : 'គណនី: ផ្អាក' }}
                       </span>
                     </div>
                   </td>
@@ -294,10 +294,10 @@
                       </button>
                       <button
                         v-if="userStore.isAdmin || item.level !== 'ADMIN'"
-                        :class="item.status === 'ENABLED' ? 'btn btn-action btn-disable' : 'btn btn-action btn-enable'"
-                        :title="item.status === 'ENABLED' ? 'ផ្អាកដំណើរការ' : 'បើកដំណើរការ'"
+                        :class="(item.status === 'ENABLED' || item.status === 'ACTIVE') ? 'btn btn-action btn-disable' : 'btn btn-action btn-enable'"
+                        :title="(item.status === 'ENABLED' || item.status === 'ACTIVE') ? 'ផ្អាកដំណើរការ' : 'បើកដំណើរការ'"
                         @click="toggleStatus(item)">
-                        <i :class="item.status === 'ENABLED' ? 'fas fa-user-slash' : 'fas fa-user-check'"></i>
+                        <i :class="(item.status === 'ENABLED' || item.status === 'ACTIVE') ? 'fas fa-user-slash' : 'fas fa-user-check'"></i>
                       </button>
                       <button 
                         v-if="userStore.isAdmin || item.level !== 'ADMIN'"
@@ -1854,9 +1854,6 @@ const processExcelFile = (file) => {
         if (parsedId === 'INVALID') {
           isValid = false;
           error = 'ID ត្រូវតែជាលេខវិជ្ជមាន (Integer > 0)';
-        } else if (parsedId === 1) {
-          isValid = false;
-          error = 'ID = 1 ត្រូវបានប្រើប្រាស់ដោយគណនី Admin';
         } else if (parsedId && seenIds.has(parsedId)) {
           isValid = false;
           error = `ID #${parsedId} ជាន់គ្នាជាមួយជួរខាងលើក្នុង File`;
@@ -2972,7 +2969,8 @@ const submitForm = async () => {
 };
 
 const toggleStatus = async (user) => {
-  const nextStatus = user.status === 'ENABLED' ? 'DISABLED' : 'ENABLED';
+  const isEnabled = (user.status === 'ENABLED' || user.status === 'ACTIVE');
+  const nextStatus = isEnabled ? 'DISABLED' : 'ENABLED';
   const actionText = nextStatus === 'ENABLED' ? 'បើកដំណើរការ' : 'ផ្អាកដំណើរការ';
 
   const result = await Swal.fire({

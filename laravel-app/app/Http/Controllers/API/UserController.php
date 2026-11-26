@@ -41,7 +41,12 @@ class UserController extends Controller
                 });
             })
             ->when($request->filled('employee_type'), fn($q) => $q->where('employee_type', $request->employee_type))
-            ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
+            ->when($request->filled('status'), function ($q) use ($request) {
+                if ($request->status === 'ENABLED') {
+                    return $q->whereIn('status', ['ENABLED', 'ACTIVE']);
+                }
+                return $q->where('status', $request->status);
+            })
             ->when($request->filled('officer_status'), fn($q) => $q->where('officer_status', $request->officer_status))
             ->orderBy(Position::select('level')
             ->whereColumn('positions.id', 'users.position_id')
@@ -768,18 +773,25 @@ public function getProfile(Request $request)
                 $rawId = trim((string)($row['id'] ?? ''));
 
                 $customId = null;
+                $isAdminUpdate = false;
                 if (!empty($rawId)) {
                     if (!ctype_digit($rawId) || (int)$rawId < 1) {
                         $errors[] = "ជួរទី {$rowNum} ({$nameKh}): ID '{$rawId}' ត្រូវតែជាលេខវិជ្ជមាន";
                         continue;
                     }
                     $parsedId = (int)$rawId;
-                    if (in_array($parsedId, $existingIds) || in_array($parsedId, $seenBatchIds)) {
-                        $errors[] = "ជួរទី {$rowNum} ({$nameKh}): ID '{$parsedId}' មានក្នុងប្រព័ន្ធរួចហើយ (មិនអាចជាន់គ្នាជាមួយគណនី Admin ឬអ្នកផ្សេងឡើយ)";
+                    if ($parsedId === 1 && User::where('id', 1)->exists()) {
+                        // Allow updating existing Admin ID 1
+                        $customId = 1;
+                        $isAdminUpdate = true;
+                        $seenBatchIds[] = 1;
+                    } elseif (in_array($parsedId, $existingIds) || in_array($parsedId, $seenBatchIds)) {
+                        $errors[] = "ជួរទី {$rowNum} ({$nameKh}): ID '{$parsedId}' មានក្នុងប្រព័ន្ធរួចហើយ";
                         continue;
+                    } else {
+                        $customId = $parsedId;
+                        $seenBatchIds[] = $parsedId;
                     }
-                    $customId = $parsedId;
-                    $seenBatchIds[] = $parsedId;
                 }
 
                 if (empty($nameKh)) {
@@ -793,16 +805,24 @@ public function getProfile(Request $request)
                 }
 
                 if (in_array($email, $existingEmails) || in_array($email, $seenBatchEmails)) {
-                    $errors[] = "ជួរទី {$rowNum} ({$nameKh}): អ៊ីមែល '{$email}' មានក្នុងប្រព័ន្ធរួចហើយ";
-                    continue;
+                    if ($isAdminUpdate && User::where('id', 1)->where('email', $email)->exists()) {
+                        // Allowed: row 1 email matches admin user
+                    } else {
+                        $errors[] = "ជួរទី {$rowNum} ({$nameKh}): អ៊ីមែល '{$email}' មានក្នុងប្រព័ន្ធរួចហើយ";
+                        continue;
+                    }
                 }
                 $seenBatchEmails[] = $email;
 
                 if (!empty($empCode)) {
                     $empCodeLower = strtolower($empCode);
                     if (in_array($empCodeLower, $existingEmployeeCodes) || in_array($empCodeLower, $seenBatchCodes)) {
-                        $errors[] = "ជួរទី {$rowNum} ({$nameKh}): អត្តលេខ '{$empCode}' មានក្នុងប្រព័ន្ធរួចហើយ";
-                        continue;
+                        if ($isAdminUpdate && User::where('id', 1)->whereRaw('LOWER(employee_code) = ?', [$empCodeLower])->exists()) {
+                            // Allowed: row 1 employee_code matches admin user
+                        } else {
+                            $errors[] = "ជួរទី {$rowNum} ({$nameKh}): អត្តលេខ '{$empCode}' មានក្នុងប្រព័ន្ធរួចហើយ";
+                            continue;
+                        }
                     }
                     $seenBatchCodes[] = $empCodeLower;
                 }
@@ -913,8 +933,23 @@ public function getProfile(Request $request)
                     'employee_type' => $empType,
                     'officer_status' => $officerStatus,
                     'level' => strtoupper(trim($row['level'] ?? 'USER')) === 'ADMIN' ? 'ADMIN' : 'USER',
-                    'status' => 'ACTIVE',
+                    'status' => 'ENABLED',
                 ];
+
+                if ($isAdminUpdate) {
+                    $admin = User::find(1);
+                    if ($admin) {
+                        $userData['level'] = 'ADMIN';
+                        $admin->forceFill($userData);
+                        $admin->save();
+                        $imported[] = [
+                            'id' => 1,
+                            'name_kh' => $admin->name_kh,
+                            'email' => $admin->email,
+                        ];
+                        continue;
+                    }
+                }
 
                 $user = new User();
                 $user->forceFill($userData);
