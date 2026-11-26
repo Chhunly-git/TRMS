@@ -75,6 +75,11 @@ export const DOC_CSS = `
 .lc-body td,.lc-body th{border:1px solid #333;padding:4px 8px;vertical-align:top;text-indent:0;}
 .lc-closing{margin-top:6px;}
 .lc-doc .drafter-signature-table{margin-top:10px!important;margin-bottom:10px!important;}
+.lc-doc .drafter-signature-report,.lc-doc .drafter-signature-table.drafter-signature-report{width:100%!important;max-width:100%!important;table-layout:auto!important;}
+.lc-doc .drafter-signature-report td.report-drafter-col,.lc-doc .drafter-signature-report .lc-report-drafter-row td{width:100%!important;max-width:100%!important;text-align:right!important;padding:0!important;}
+.lc-doc .report-drafter-wrap{display:inline-block!important;text-align:center!important;min-width:320px!important;max-width:100%!important;}
+.lc-doc .report-drafter-wrap>div:not(.digital-signature-placeholder){font-size:12pt!important;}
+.lc-doc .report-drafter-wrap>div.lc-moul,.lc-doc .report-drafter-wrap>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;}
 .lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;}
 .lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:flex-start!important;gap:8px 14px!important;width:100%!important;margin-top:8px!important;clear:both!important;box-sizing:border-box!important;}
 /* Submission Note (កំណត់បង្ហាញ) two-column layout */
@@ -311,7 +316,7 @@ ${officeRowHtml}`;
   <p>សេចក្ដីដូចបានគោរពជម្រាបជូនខាងលើ សូម ${H} មេត្តាពិនិត្យ ព្រមទាំងផ្តល់ការណែនាំបន្ថែមដោយមេត្តាអនុគ្រោះដ៏ខ្ពង់ខ្ពស់។</p>
   <p>សូម ${H} មេត្តាទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំ។</p>
 </div>
-${ctx.drafterHtml}`;
+${ctx.reportDrafterHtml || ctx.drafterHtml}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -201,7 +201,7 @@ export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO', opti
 
   const mode = placement || 'AUTO';
   const drafterTable = rootEl.querySelector('.drafter-signature-table');
-  const leftCol = drafterTable?.querySelector('.opinion-left-col, td:first-child') || null;
+  const leftCol = drafterTable?.querySelector('.opinion-left-col') || null;
   const leftBoxesCount = leftCol ? leftCol.querySelectorAll('.draggable-opinion-box').length : 0;
 
   // AUTO (or SIDE_BY_SIDE_LEFT): use leftCol beside drafter for box #1, then compact multi-column row below drafter

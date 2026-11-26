@@ -3135,6 +3135,18 @@ onUnmounted(() => {
   vertical-align: top !important;
   text-align: center !important;
 }
+:deep(.drafter-signature-table.drafter-signature-report td),
+:deep(.lc-doc .drafter-signature-table.drafter-signature-report td) {
+  width: 100% !important;
+  max-width: 100% !important;
+  text-align: right !important;
+}
+:deep(.report-drafter-wrap) {
+  display: inline-block !important;
+  text-align: center !important;
+  min-width: 320px !important;
+  max-width: 100% !important;
+}
 .lc-pages-detail {
   display: flex;
   flex-direction: column;

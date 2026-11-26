@@ -499,8 +499,8 @@ const getOfficialKhmerDateHtml = () => {
   const month = khmerMonths[d.getMonth()] || 'វិច្ឆិកា';
   const year = toKhmerNum(d.getFullYear());
   return `
-    <div data-field="date-lunar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #222; margin-bottom: 2px;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ................... ខែ............. ឆ្នាំ........ ព.ស.២៥......</div>
-    <div data-field="date-solar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #111; margin-bottom: 4px;" title="កាលបរិច្ឆេទគ្រឹះសករាជ (ចុចដើម្បីកែ)">រាជធានីភ្នំពេញ ថ្ងៃទី${day} ខែ${month} ឆ្នាំ${year}</div>
+    <div data-field="date-lunar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #222; margin-bottom: 2px; white-space: nowrap;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ................... ខែ............. ឆ្នាំ........ ព.ស.២៥......</div>
+    <div data-field="date-solar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #111; margin-bottom: 4px; white-space: nowrap;" title="កាលបរិច្ឆេទគ្រឹះសករាជ (ចុចដើម្បីកែ)">រាជធានីភ្នំពេញ ថ្ងៃទី${day} ខែ${month} ឆ្នាំ${year}</div>
   `;
 };
 
@@ -543,22 +543,40 @@ const buildDrafterParts = () => {
 
   const innerHtml = `
     ${getOfficialKhmerDateHtml()}
-    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 2px;">
+    <div class="lc-moul lc-drafter-dept" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 2px; white-space: nowrap;">
       ${dept}
     </div>
-    ${office ? `<div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000;">${office}</div>` : ''}
-    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 4px;">
+    ${office ? `<div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; white-space: nowrap;">${office}</div>` : ''}
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 4px; white-space: nowrap;">
       ${pos}
     </div>
     ${signatureImgHtml}
-    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000;">
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; white-space: nowrap;">
       ${officer}
     </div>`;
 
   return { innerHtml };
 };
 
+const getReportDrafterHtml = () => {
+  const { innerHtml } = buildDrafterParts();
+  return `
+    <table class="drafter-signature-table drafter-signature-report" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 30px; margin-bottom: 25px; page-break-inside: avoid; break-inside: avoid; line-height: 2.1; box-sizing: border-box;">
+      <tr class="lc-report-drafter-row">
+        <td class="report-drafter-col" style="width: 100%; max-width: 100%; border: none; vertical-align: top; text-align: right; box-sizing: border-box; padding: 0;">
+          <div class="report-drafter-wrap" style="display: inline-block; text-align: center; min-width: 320px; max-width: 100%; overflow-wrap: break-word;">
+            ${innerHtml}
+          </div>
+        </td>
+      </tr>
+    </table>
+  `;
+};
+
 const getDrafterSignatureHtml = () => {
+  if (props.docType === 'REPORT') {
+    return getReportDrafterHtml();
+  }
   const { innerHtml } = buildDrafterParts();
   return `
     <table class="drafter-signature-table" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 30px; margin-bottom: 25px; page-break-inside: avoid; break-inside: avoid; line-height: 2.1; table-layout: fixed; box-sizing: border-box;">
@@ -876,7 +894,8 @@ const templateContext = () => ({
   organizationName: escapeHtml(props.organizationName || 'និយ័តករបរធនបាលកិច្ច'),
   abbr: escapeHtml(props.departmentAbbr || getDepartmentAbbr(props.departmentName || '')),
   logoUrl: sanitizeUrl(props.logoUrl || '/logo.png'),
-  drafterHtml: getDrafterSignatureHtml(),
+  drafterHtml: (props.docType === 'REPORT') ? getReportDrafterHtml() : getDrafterSignatureHtml(),
+  reportDrafterHtml: getReportDrafterHtml(),
   submissionDrafterHtml: getSubmissionDrafterHtml(),
   drafterLevel: props.drafterPositionLevel ?? (userStore.position?.level != null ? Number(userStore.position.level) : 99),
   variant: letterDateVariant.value,
@@ -899,6 +918,49 @@ const pruneUnwantedSlots = (root, drafterLevel) => {
   if (lvl <= 2) {
     const slot = root.querySelector('[data-opinion-slot="ddg"]');
     if (slot && !slot.querySelector('.draggable-opinion-box')) slot.remove();
+  }
+};
+
+const normalizeReportDrafter = (root) => {
+  if (!root) return;
+  const header = root.querySelector('.lc-header');
+  const isReport = props.docType === 'REPORT' || header?.getAttribute('data-doc-type') === 'REPORT';
+  if (!isReport) return;
+
+  const drafterTable = root.querySelector('.drafter-signature-table');
+  if (!drafterTable) return;
+
+  const leftCol = drafterTable.querySelector('.opinion-left-col');
+  const rightCol = drafterTable.querySelector('td:last-child');
+  if (leftCol && rightCol && leftCol !== rightCol) {
+    if (!leftCol.querySelector('.draggable-opinion-box') && !leftCol.textContent.trim()) {
+      leftCol.remove();
+      drafterTable.classList.add('drafter-signature-report');
+      rightCol.className = 'report-drafter-col';
+      rightCol.style.width = '100%';
+      rightCol.style.maxWidth = '100%';
+      rightCol.style.textAlign = 'right';
+      rightCol.style.paddingLeft = '0';
+      rightCol.style.paddingRight = '0';
+      if (!rightCol.querySelector('.report-drafter-wrap')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'report-drafter-wrap';
+        wrap.style.cssText = 'display: inline-block; text-align: center; min-width: 320px; max-width: 100%;';
+        while (rightCol.firstChild) wrap.appendChild(rightCol.firstChild);
+        rightCol.appendChild(wrap);
+      }
+    }
+  } else if (rightCol && !rightCol.querySelector('.report-drafter-wrap')) {
+    drafterTable.classList.add('drafter-signature-report');
+    rightCol.className = 'report-drafter-col';
+    rightCol.style.width = '100%';
+    rightCol.style.maxWidth = '100%';
+    rightCol.style.textAlign = 'right';
+    const wrap = document.createElement('div');
+    wrap.className = 'report-drafter-wrap';
+    wrap.style.cssText = 'display: inline-block; text-align: center; min-width: 320px; max-width: 100%;';
+    while (rightCol.firstChild) wrap.appendChild(rightCol.firstChild);
+    rightCol.appendChild(wrap);
   }
 };
 
@@ -959,6 +1021,7 @@ const hydrate = () => {
   const refs = root.querySelector('[data-field="refs"]');
   if (refs) normalizeRefs(refs);
   pruneUnwantedSlots(root, props.drafterPositionLevel);
+  normalizeReportDrafter(root);
   updateWordCount();
 };
 
@@ -1865,6 +1928,25 @@ onUnmounted(() => {
 
 :deep(.drafter-signature-table td) {
   box-sizing: border-box;
+}
+
+:deep(.drafter-signature-table.drafter-signature-report) {
+  table-layout: auto !important;
+  width: 100% !important;
+}
+
+:deep(.drafter-signature-table.drafter-signature-report td) {
+  width: 100% !important;
+  max-width: 100% !important;
+  text-align: right !important;
+  padding: 0 !important;
+}
+
+:deep(.report-drafter-wrap) {
+  display: inline-block !important;
+  text-align: center !important;
+  min-width: 320px !important;
+  max-width: 100% !important;
 }
 
 .word-statusbar {
