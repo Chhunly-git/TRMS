@@ -40,8 +40,8 @@ export const DEFAULT_PAGE1_FOOTER_HTML = `
     <tr>
       <!-- ផ្នែកខាងឆ្វេង៖ ព័ត៌មានស្ថាប័ន អាសយដ្ឋាន (ខ្មែរ និងអង់គ្លេស) -->
       <td style="width: 60%; vertical-align: middle; text-align: left; padding: 0; border: none;">
-        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>អគារលេខ ១៦៨F (ជាន់ទី៨) ផ្លូវ៥៩៨ សង្កាត់ច្រាំងចំរេះ១ ខណ្ឌឫស្សីកែវ រាជធានីភ្នំពេញ ព្រះរាជាណាចក្រកម្ពុជា</strong></div>
-        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.3; margin-top: 2px;"><strong>Building 168F (8th Floor), Street 598, Sangkat Chraing Chamres I, Khan Russey Keo,<br> Phnom Penh, Kingdom of Cambodia</strong></div>
+        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #08a85a; line-height: 1.4;"><strong>អគារលេខ ១៦៨F (ជាន់ទី៨) ផ្លូវ៥៩៨ សង្កាត់ច្រាំងចំរេះ១ ខណ្ឌឫស្សីកែវ រាជធានីភ្នំពេញ ព្រះរាជាណាចក្រកម្ពុជា</strong></div>
+        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #08a85a; line-height: 1.3; margin-top: 2px;"><strong>Building 168F (8th Floor), Street 598, Sangkat Chraing Chamres I, Khan Russey Keo,<br> Phnom Penh, Kingdom of Cambodia</strong></div>
       </td>
       <!-- ផ្នែកកណ្តាល៖ QR-Code ចំនួន ២ ទន្ទឹមគ្នា (Website & Facebook) -->
       <td style="width: 15%; vertical-align: middle; text-align: center; padding: 0 4px; border: none;">
@@ -58,9 +58,9 @@ export const DEFAULT_PAGE1_FOOTER_HTML = `
       </td>
       <!-- ផ្នែកខាងស្តាំ៖ ទំនាក់ទំនង (ទូរសព្ទ អ៊ីមែល គេហទំព័រ) -->
       <td style="width: 25%; vertical-align: middle; text-align: right; padding: 0; border: none;"> 
-        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>ទូរសព្ទ: (+៨៥៥)២៣-២៣៧-៨៨៨</strong></div>
-        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>សារអេឡិចត្រូនិច: info@trustregulator.gov.kh</strong></div>
-        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>គេហទំព័រ: www.trustregulator.gov.kh</strong></div>
+        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #08a85a; line-height: 1.4;"><strong>ទូរសព្ទ: (+៨៥៥)២៣-២៣៧-៨៨៨</strong></div>
+        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #08a85a; line-height: 1.4;"><strong>សារអេឡិចត្រូនិច: info@trustregulator.gov.kh</strong></div>
+        <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #08a85a; line-height: 1.4;"><strong>គេហទំព័រ: www.trustregulator.gov.kh</strong></div>
       </td>
     </tr>
   </table>
@@ -76,8 +76,9 @@ export const DOC_CSS = `
 .lc-doc,.lc-doc p,.lc-doc li,.lc-doc td,.lc-doc th,.lc-doc span,.lc-doc div,.lc-doc strong,.lc-doc b,.lc-doc i,.lc-doc em,.lc-doc u,.lc-doc a,.lc-doc font{font-family:'Khmer OS Siemreap','Siemreap',sans-serif!important;}
 .lc-doc .lc-header div,.lc-doc .lc-header span,.lc-doc .lc-subj td,.lc-doc .lc-doc-title,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-body,.lc-doc .lc-body p,.lc-doc .lc-body li,.lc-doc .lc-body span,.lc-doc .lc-body td,.lc-doc .lc-body th,.lc-doc .lc-closing,.lc-doc .lc-closing p,.lc-doc .lc-closing span,.lc-doc .drafter-signature-table td:last-child>div:not(.digital-signature-placeholder),.lc-doc .lc-page-num{font-size:12pt!important;}
 .lc-doc .moul,.lc-doc .lc-moul,.lc-doc .lc-moul div,.lc-doc .lc-moul p,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-recipient p,.lc-doc td.lc-lbl,.lc-doc .drafter-signature-table td:last-child>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;font-weight:normal!important;letter-spacing:normal;}
-.lc-doc .tacteing,.lc-doc .lc-tacteing,.lc-doc span.tacteing,.lc-doc font[face*="Tacteing" i],.tacteing{font-family:'Tacteing','Khmer OS Tacteing'!important;font-weight:normal!important;font-style:normal!important;}
-.lc-doc .lc-green{color:#1a8a3a!important;}
+.lc-doc .tacteing,.lc-doc .lc-tacteing,.lc-doc .lc-orn,.lc-doc span.tacteing,.lc-doc font[face*="Tacteing" i],.tacteing,.lc-orn{font-family:'Tacteing','Khmer OS Tacteing',sans-serif!important;font-weight:normal!important;font-style:normal!important;}
+.lc-doc .lc-orn,.lc-orn{font-size:13pt!important;letter-spacing:normal!important;line-height:1.2!important;margin:2px 0!important;}
+.lc-doc .lc-green{color:#08a85a!important;}
 .lc-sheet{position:absolute;left:0;top:0;width:${PAGE_W}px;min-height:${PAGE_H}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_R}px ${PAD_B}px ${PAD_L}px;background:#fff;transform-origin:top left;outline:none;}
 .lc-measure-sheet{position:absolute;left:-10000px;top:0;width:${PAGE_W}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_R}px 0 ${PAD_L}px;visibility:hidden;}
 .lc-measure{position:absolute;left:-10000px;top:0;visibility:hidden;}
@@ -95,9 +96,9 @@ export const DOC_CSS = `
 .lc-logo{width:112px;height:auto;display:inline-block;}
 .lc-k1{font-size:12pt;line-height:1.9;}
 .lc-k2{font-size:12pt;line-height:1.8;}
-.lc-orn{font-size:12pt;letter-spacing:3px;line-height:1.4;}
+.lc-orn{font-family:'Tacteing','Khmer OS Tacteing',sans-serif!important;font-size:13pt;letter-spacing:normal;line-height:1.2;margin:2px 0;}
 .lc-org{font-size:12pt;line-height:1.85;white-space:nowrap;}
-.lc-num{font-size:12pt;border-bottom:1.5px solid #1a8a3a;display:inline-block;padding:0 4px;white-space:nowrap;line-height:1.8;}
+.lc-num{font-size:12pt;border-bottom:1.5px solid #08a85a;display:inline-block;padding:0 4px;white-space:nowrap;line-height:1.8;}
 .lc-recipient{margin:8px auto 4px;text-align:center;font-size:12pt;line-height:1.95;}
 .lc-doc-title{text-align:center;font-size:12pt;margin:6px 0 10px;}
 .lc-letter-to{margin:0 0 12px 45%;line-height:2;}
@@ -194,7 +195,7 @@ const headerHtml = (type, ctx, recipientHtml = '') => `
 <div class="lc-header" data-region="header" ${DOC_VERSION_MARK} data-doc-type="${esc(type)}">
   <div class="lc-lh">
     <div class="lc-lh-l"><img class="lc-logo" src="${ctx.logoUrl}" alt="Logo"></div>
-    <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green lc-orn">* * *</div></div>
+    <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green lc-orn tacteing" style="font-family: 'Tacteing', 'Khmer OS Tacteing', sans-serif !important;">6</div></div>
     <div></div>
     <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'LETTER' || !ctx.abbr ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
     <div></div>

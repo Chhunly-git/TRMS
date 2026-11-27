@@ -1022,6 +1022,12 @@ const hydrate = () => {
   }
   const refs = root.querySelector('[data-field="refs"]');
   if (refs) normalizeRefs(refs);
+  const orn = root.querySelector('.lc-orn');
+  if (orn && (orn.textContent.trim() === '* * *' || orn.textContent.trim() === '***' || orn.textContent.trim() === '6')) {
+    orn.textContent = '6';
+    orn.classList.add('tacteing');
+    orn.style.setProperty('font-family', "'Tacteing', 'Khmer OS Tacteing', sans-serif", 'important');
+  }
   pruneUnwantedSlots(root, props.drafterPositionLevel);
   normalizeReportDrafter(root);
   updateWordCount();
