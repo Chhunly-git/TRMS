@@ -445,6 +445,7 @@ import {
 import {
   DOC_CSS, DOC_VERSION_MARK, PAGE_W, PAGE_H,
   buildTemplate, cleanBodyHtml, collectBlocks, paginate, renderPagesHtml, openPrintPagesWindow, toKhmerNum, extractDocNumberPrefix,
+  DEFAULT_PAGE1_FOOTER_HTML,
 } from '@/utils/letterComposer';
 
 const userStore = useUserStore();
@@ -467,7 +468,7 @@ const props = defineProps({
   departmentAbbr: { type: String, default: '' }, // e.g. "ន.ក.ទ." (falls back to name guess)
   drafterPositionLevel: { type: Number, default: 99 },
   logoUrl: { type: String, default: '/logo.png' },
-  footerHtml: { type: String, default: '' }, // page-1 footer (address, QR...) — trusted, from settings
+  footerHtml: { type: String, default: () => DEFAULT_PAGE1_FOOTER_HTML }, // page-1 footer (address, QR...) — trusted, from settings
 });
 
 const emit = defineEmits(['update:modelValue', 'update:documentNumber', 'change', 'signature-updated']);

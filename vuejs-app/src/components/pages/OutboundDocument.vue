@@ -595,7 +595,7 @@
                   :department-abbr="selectedDepartmentAbbr"
                   :drafter-position-level="drafterPositionLevel"
                   :logo-url="'/logo.png'"
-                  :footer-html="''"
+                  :footer-html="defaultFooterHtml"
                 />
               </div>
 
@@ -1577,7 +1577,10 @@ import { useUserStore } from '@/stores/user';
 import SignatureModal from '@/components/common/SignatureModal.vue';
 import WordEditor from '@/components/common/WordEditor.vue';
 import { renderDiffHtml } from '@/utils/diffHelper';
-import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow, computePageBreakTops, buildTemplate } from '@/utils/letterComposer';
+import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow, computePageBreakTops, buildTemplate, DEFAULT_PAGE1_FOOTER_HTML } from '@/utils/letterComposer';
+
+// គំរូ Footer ទំព័រទី ១ (Page 1 Footer)
+const defaultFooterHtml = ref(DEFAULT_PAGE1_FOOTER_HTML);
 import {
   apiGetOutboundOptions,
   apiGetOutboundDocuments,
@@ -2471,6 +2474,7 @@ const viewDocPagesHtml = computed(() => {
     if (!doc?.content) return '';
     return renderPagesHtml(doc.content, {
       documentNumber: doc.response_number || currentViewDoc.value?.response_number || '',
+      footerHtml: defaultFooterHtml.value,
       scale: 1,
     }).html;
   }
@@ -2482,6 +2486,7 @@ const viewDocPagesHtml = computed(() => {
   if (currentViewDoc.value.content) {
     const mainRender = renderPagesHtml(currentViewDoc.value.content, {
       documentNumber: currentViewDoc.value.response_number || '',
+      footerHtml: defaultFooterHtml.value,
       scale: 1,
     });
     combinedHtml += mainRender.html;
@@ -2494,6 +2499,7 @@ const viewDocPagesHtml = computed(() => {
     const titleKh = att.title || `លិខិតភ្ជាប់ទី ${toKhmerNum(idx + 1)}`;
     const attRender = renderPagesHtml(att.content, {
       documentNumber: att.response_number || currentViewDoc.value?.response_number || '',
+      footerHtml: defaultFooterHtml.value,
       scale: 1,
     });
 
@@ -2671,6 +2677,7 @@ const printCurrentViewDoc = () => {
       const liveHtml = (activeViewTab.value === 'MAIN' && previewPaperRef.value) ? serializeCleanOpinionHtml(previewPaperRef.value) : rawContent;
       const { html } = renderPagesHtml(liveHtml, {
         documentNumber: targetDoc.response_number || currentViewDoc.value?.response_number || '',
+        footerHtml: defaultFooterHtml.value,
         scale: 1,
       });
       openPrintPagesWindow(html, targetDoc.title || 'ឯកសាររដ្ឋបាល');
@@ -2684,6 +2691,7 @@ const printCurrentViewDoc = () => {
     const liveHtml = previewPaperRef.value ? serializeCleanOpinionHtml(previewPaperRef.value) : currentViewDoc.value.content;
     const mainRender = renderPagesHtml(liveHtml, {
       documentNumber: currentViewDoc.value.response_number || '',
+      footerHtml: defaultFooterHtml.value,
       scale: 1,
     });
     printHtml += mainRender.html;
@@ -2694,6 +2702,7 @@ const printCurrentViewDoc = () => {
     if (!att.content) return;
     const attRender = renderPagesHtml(att.content, {
       documentNumber: att.response_number || currentViewDoc.value?.response_number || '',
+      footerHtml: defaultFooterHtml.value,
       scale: 1,
     });
     printHtml += attRender.html;

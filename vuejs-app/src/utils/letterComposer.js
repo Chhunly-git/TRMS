@@ -30,6 +30,31 @@ export function extractDocNumberPrefix(value) {
   return stripped || s;
 }
 
+/**
+ * គំរូ Footer សម្រាប់ទំព័រទី ១ (Page 1 Official Footer Template)
+ * លោកអ្នកអាចចូលមកកែសម្រួលព័ត៌មាន (អាសយដ្ឋាន, លេខទូរស័ព្ទ, អ៊ីមែល, គេហទំព័រ...) ក្នុងប្លុកនេះបានតាមតម្រូវការ
+ */
+export const DEFAULT_PAGE1_FOOTER_HTML = `
+<div class="lc-official-page1-footer" style="width: 100%; border-top: 1.5px solid #1a8a3a; padding-top: 5px; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 8.5pt; line-height: 1.45; color: #222; box-sizing: border-box;">
+  <table style="width: 100%; border-collapse: collapse; border: none; margin: 0; padding: 0;">
+    <tr>
+      <!-- ផ្នែកខាងឆ្វេង៖ ព័ត៌មានស្ថាប័ន អាសយដ្ឋាន និងទំនាក់ទំនង -->
+      <td style="width: 72%; vertical-align: top; text-align: left; padding: 0; border: none;">
+        <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 9pt; color: #1a8a3a; margin-bottom: 2px;">និយ័តករបរធនបាលកិច្ច (ន.ប.ធ.)</div>
+        <div><strong>អាសយដ្ឋាន៖</strong> អគារលេខ ៥២ ផ្លូវលេខ ៥៩៨ សង្កាត់ច្រាំងចំរេះទី១ ខណ្ឌឫស្សីកែវ រាជធានីភ្នំពេញ</div>
+        <div><strong>ទូរស័ព្ទ៖</strong> (+៨៥៥) ២៣ ៩០០ ៩៨៦ / (+៨៥៥) ៨១ ៨៨៨ ៥២៥ &nbsp;|&nbsp; <strong>អ៊ីមែល៖</strong> info@trustregulator.gov.kh</div>
+        <div><strong>គេហទំព័រ៖</strong> www.trustregulator.gov.kh &nbsp;|&nbsp; <strong>ហ្វេសប៊ុក៖</strong> Trust Regulator</div>
+      </td>
+      <!-- ផ្នែកខាងស្តាំ៖ ពាក្យស្លោក/បាវចនាស្ថាប័ន -->
+      <td style="width: 28%; vertical-align: top; text-align: right; padding: 0 0 0 8px; border: none;">
+        <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 8.5pt; color: #1a8a3a; margin-top: 1px;">"បរធនបាលកិច្ច ដើម្បីទាំងអស់គ្នា"</div>
+        <div style="font-size: 8pt; color: #666; font-style: italic; margin-top: 2px;">Trust for All</div>
+      </td>
+    </tr>
+  </table>
+</div>
+`.trim();
+
 // ---------------------------------------------------------------------------
 // Document CSS (injected once into <head>; also used by print and Word export)
 // ---------------------------------------------------------------------------
