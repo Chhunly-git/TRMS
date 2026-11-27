@@ -35,7 +35,7 @@ export function extractDocNumberPrefix(value) {
  * លោកអ្នកអាចចូលមកកែសម្រួលព័ត៌មាន (អាសយដ្ឋាន, លេខទូរស័ព្ទ, អ៊ីមែល, គេហទំព័រ...) ក្នុងប្លុកនេះបានតាមតម្រូវការ
  */
 export const DEFAULT_PAGE1_FOOTER_HTML = `
-<div class="lc-official-page1-footer" style="width: 100%; border-top: 1.5px solid #1a8a3a; padding-top: 5px; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 8.5pt; line-height: 1.45; color: #222; box-sizing: border-box;">
+<div class="lc-official-page1-footer" style="width: 100%; border-top: 3px solid #1a8a3a; padding-top: 5px; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 8.5pt; line-height: 1.45; color: #222; box-sizing: border-box;">
   <table style="width: 100%; border-collapse: collapse; border: none; margin: 0; padding: 0;">
     <tr>
       <!-- ផ្នែកខាងឆ្វេង៖ ព័ត៌មានស្ថាប័ន អាសយដ្ឋាន (ខ្មែរ និងអង់គ្លេស) -->
@@ -195,7 +195,7 @@ const headerHtml = (type, ctx, recipientHtml = '') => `
 <div class="lc-header" data-region="header" ${DOC_VERSION_MARK} data-doc-type="${esc(type)}">
   <div class="lc-lh">
     <div class="lc-lh-l"><img class="lc-logo" src="${ctx.logoUrl}" alt="Logo"></div>
-    <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green lc-orn tacteing" style="font-family: 'Tacteing', 'Khmer OS Tacteing', sans-serif !important;">6</div></div>
+    <div class="lc-lh-c"><div class="lc-moul lc-green lc-k1">ព្រះរាជាណាចក្រកម្ពុជា</div><div class="lc-green lc-k2">ជាតិ សាសនា ព្រះមហាក្សត្រ</div><div class="lc-green tacteing" style="font-family: 'Tacteing', 'Khmer OS Tacteing', sans-serif !important;">6</div></div>
     <div></div>
     <div class="lc-lh-l"><div class="lc-moul lc-green lc-org">${ctx.organizationName}</div><div class="lc-green lc-num">លេខ៖ <span data-sys="doc-number">.......................</span> ${type === 'LETTER' || !ctx.abbr ? 'ន.ប.ធ.' : `ន.ប.ធ./${ctx.abbr}`}</div></div>
     <div></div>
