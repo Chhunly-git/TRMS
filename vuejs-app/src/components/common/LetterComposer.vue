@@ -135,6 +135,7 @@
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('italic')" title="ទ្រេត"><em>I</em></button>
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('underline')" title="បន្ទាត់ក្រោម"><u>U</u></button>
           <button type="button" class="btn btn-light border btn-tool lc-moul-btn" @click="fmt('moul')" title="អក្សរមូល (ឧ. ឯកឧត្តមអគ្គនាយក)">មូល</button>
+          <button type="button" class="btn btn-light border btn-tool lc-tacteing-btn" @click="fmt('tacteing')" title="អក្សរក្បាច់ (Font Tacteing)">ក្បាច់ (Tacteing)</button>
         </div>
         <div class="btn-group btn-group-sm">
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('insertUnorderedList')" title="ចំណុច"><i class="fas fa-list-ul"></i></button>
@@ -1231,12 +1232,13 @@ const fmt = (cmd) => {
   const el = sel && sel.rangeCount ? fieldOf(sel.anchorNode) : null;
   const field = el ? el.getAttribute('data-field') : null;
   const isInlineTextField = field === 'subject' || field === 'refs';
-  const allowInSimpleField = isInlineTextField && (cmd === 'moul' || cmd === 'undo' || cmd === 'redo' || cmd === 'removeFormat' || !!ALIGN_CMDS[cmd]);
+  const allowInSimpleField = isInlineTextField && (cmd === 'moul' || cmd === 'tacteing' || cmd === 'undo' || cmd === 'redo' || cmd === 'removeFormat' || !!ALIGN_CMDS[cmd]);
   if (!el || !paperEditor.value.contains(el) || (!isRich(el) && !allowInSimpleField)) {
     Swal.fire({ toast: true, position: 'bottom', icon: 'info', timer: 2000, showConfirmButton: false, title: 'សូមចុចក្នុង «ខ្លឹមសារ» ឬ «កម្មវត្ថុ» ជាមុនសិន' });
     return;
   }
   if (cmd === 'moul') toggleMoul(el);
+  else if (cmd === 'tacteing') toggleTacteing(el);
   else if (isInlineTextField && ALIGN_CMDS[cmd]) {
     const align = ALIGN_CMDS[cmd];
     if (field === 'subject') {
@@ -1271,6 +1273,38 @@ const toggleMoul = (scope) => {
   scope.querySelectorAll('font[face="__moul__"]').forEach((fn) => {
     const s = document.createElement('span');
     s.className = 'moul';
+    while (fn.firstChild) s.appendChild(fn.firstChild);
+    fn.replaceWith(s);
+  });
+};
+
+const toggleTacteing = (scope) => {
+  const sel = window.getSelection();
+  const a = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  const m = a && a.closest('.tacteing');
+  if (m && scope.contains(m)) {
+    const f = document.createDocumentFragment();
+    while (m.firstChild) f.appendChild(m.firstChild);
+    m.replaceWith(f);
+    return;
+  }
+  if (sel.isCollapsed) {
+    const s = document.createElement('span');
+    s.className = 'tacteing';
+    s.textContent = '៚';
+    const range = sel.getRangeAt(0);
+    range.insertNode(s);
+    range.setStartAfter(s);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return;
+  }
+  document.execCommand('styleWithCSS', false, false);
+  document.execCommand('fontName', false, '__tacteing__');
+  scope.querySelectorAll('font[face="__tacteing__"]').forEach((fn) => {
+    const s = document.createElement('span');
+    s.className = 'tacteing';
     while (fn.firstChild) s.appendChild(fn.firstChild);
     fn.replaceWith(s);
   });
@@ -1853,6 +1887,13 @@ onUnmounted(() => {
 .lc-moul-btn {
   font-family: 'Khmer OS Muol Light', 'Moul', serif !important;
   font-size: 11.5px !important;
+}
+
+.lc-tacteing-btn {
+  font-family: 'Tacteing', 'Khmer OS Tacteing', sans-serif !important;
+  font-size: 11.5px !important;
+  color: #1a8a3a !important;
+  font-weight: bold;
 }
 
 .lc-spacing-group {

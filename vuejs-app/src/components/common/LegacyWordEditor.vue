@@ -120,6 +120,7 @@
           <select class="form-control form-control-sm font-select" v-model="selectedFont" @change="applyFont">
             <option value="'Siemreap', sans-serif">Siemreap (អក្សរតូចទូទៅ)</option>
             <option value="'Khmer OS Muol Light', serif">Khmer OS Muol Light (អក្សរធំ)</option>
+            <option value="'Tacteing', 'Khmer OS Tacteing', cursive">Tacteing (អក្សរក្បាច់)</option>
             <option value="'Khmer OS Battambang', sans-serif">Khmer OS Battambang</option>
             <option value="'DaunPenh', serif">DaunPenh</option>
             <option value="'Times New Roman', serif">Times New Roman</option>

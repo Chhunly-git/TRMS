@@ -39,27 +39,25 @@ export const DEFAULT_PAGE1_FOOTER_HTML = `
   <table style="width: 100%; border-collapse: collapse; border: none; margin: 0; padding: 0;">
     <tr>
       <!-- ផ្នែកខាងឆ្វេង៖ ព័ត៌មានស្ថាប័ន អាសយដ្ឋាន (ខ្មែរ និងអង់គ្លេស) -->
-      <td style="width: 55%; vertical-align: middle; text-align: left; padding: 0; border: none;">
+      <td style="width: 60%; vertical-align: middle; text-align: left; padding: 0; border: none;">
         <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>អគារលេខ ១៦៨F (ជាន់ទី៨) ផ្លូវ៥៩៨ សង្កាត់ច្រាំងចំរេះ១ ខណ្ឌឫស្សីកែវ រាជធានីភ្នំពេញ ព្រះរាជាណាចក្រកម្ពុជា</strong></div>
         <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.3; margin-top: 2px;"><strong>Building 168F (8th Floor), Street 598, Sangkat Chraing Chamres I, Khan Russey Keo,<br> Phnom Penh, Kingdom of Cambodia</strong></div>
       </td>
       <!-- ផ្នែកកណ្តាល៖ QR-Code ចំនួន ២ ទន្ទឹមគ្នា (Website & Facebook) -->
-      <td style="width: 18%; vertical-align: middle; text-align: center; padding: 0 4px; border: none;">
+      <td style="width: 15%; vertical-align: middle; text-align: center; padding: 0 4px; border: none;">
         <table style="display: inline-table; border-collapse: collapse; border: none; margin: 0 auto;">
           <tr>
             <td style="text-align: center; padding: 0 4px; border: none; vertical-align: middle;">
               <img src="/qr_website.jpg" alt="Website QR" style="width: 38px; height: 38px; object-fit: contain; display: block;" />
-              <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 5.5pt; color: #1a8a3a; font-weight: bold; margin-top: 1px; line-height: 1;">Website</div>
             </td>
             <td style="text-align: center; padding: 0 4px; border: none; vertical-align: middle;">
               <img src="/qr-facebook.jpg" alt="Facebook QR" style="width: 38px; height: 38px; object-fit: contain; display: block;" />
-              <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 5.5pt; color: #1a8a3a; font-weight: bold; margin-top: 1px; line-height: 1;">Facebook</div>
             </td>
           </tr>
         </table>
       </td>
       <!-- ផ្នែកខាងស្តាំ៖ ទំនាក់ទំនង (ទូរសព្ទ អ៊ីមែល គេហទំព័រ) -->
-      <td style="width: 27%; vertical-align: middle; text-align: right; padding: 0; border: none;"> 
+      <td style="width: 25%; vertical-align: middle; text-align: right; padding: 0; border: none;"> 
         <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>ទូរសព្ទ: (+៨៥៥)២៣-២៣៧-៨៨៨</strong></div>
         <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>សារអេឡិចត្រូនិច: info@trustregulator.gov.kh</strong></div>
         <div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 7pt; color: #1a8a3a; line-height: 1.4;"><strong>គេហទំព័រ: www.trustregulator.gov.kh</strong></div>
@@ -73,10 +71,12 @@ export const DEFAULT_PAGE1_FOOTER_HTML = `
 // Document CSS (injected once into <head>; also used by print and Word export)
 // ---------------------------------------------------------------------------
 export const DOC_CSS = `
+@font-face{font-family:'Tacteing';src:url('/Tacteing.ttf') format('truetype');font-weight:normal;font-style:normal;font-display:swap;}
+@font-face{font-family:'Khmer OS Tacteing';src:url('/Tacteing.ttf') format('truetype');font-weight:normal;font-style:normal;font-display:swap;}
 .lc-doc,.lc-doc p,.lc-doc li,.lc-doc td,.lc-doc th,.lc-doc span,.lc-doc div,.lc-doc strong,.lc-doc b,.lc-doc i,.lc-doc em,.lc-doc u,.lc-doc a,.lc-doc font{font-family:'Khmer OS Siemreap','Siemreap',sans-serif!important;}
-.lc-doc{font-size:12pt;line-height:1.95;color:#111;}
 .lc-doc .lc-header div,.lc-doc .lc-header span,.lc-doc .lc-subj td,.lc-doc .lc-doc-title,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-body,.lc-doc .lc-body p,.lc-doc .lc-body li,.lc-doc .lc-body span,.lc-doc .lc-body td,.lc-doc .lc-body th,.lc-doc .lc-closing,.lc-doc .lc-closing p,.lc-doc .lc-closing span,.lc-doc .drafter-signature-table td:last-child>div:not(.digital-signature-placeholder),.lc-doc .lc-page-num{font-size:12pt!important;}
 .lc-doc .moul,.lc-doc .lc-moul,.lc-doc .lc-moul div,.lc-doc .lc-moul p,.lc-doc .lc-recipient,.lc-doc .lc-recipient div,.lc-doc .lc-recipient p,.lc-doc td.lc-lbl,.lc-doc .drafter-signature-table td:last-child>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;font-weight:normal!important;letter-spacing:normal;}
+.lc-doc .tacteing,.lc-doc .lc-tacteing,.lc-doc span.tacteing,.lc-doc font[face*="Tacteing" i],.tacteing{font-family:'Tacteing','Khmer OS Tacteing'!important;font-weight:normal!important;font-style:normal!important;}
 .lc-doc .lc-green{color:#1a8a3a!important;}
 .lc-sheet{position:absolute;left:0;top:0;width:${PAGE_W}px;min-height:${PAGE_H}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_R}px ${PAD_B}px ${PAD_L}px;background:#fff;transform-origin:top left;outline:none;}
 .lc-measure-sheet{position:absolute;left:-10000px;top:0;width:${PAGE_W}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_R}px 0 ${PAD_L}px;visibility:hidden;}
@@ -373,8 +373,11 @@ function cleanNode(node, out) {
     if (DROP[tag] || tag.includes(':')) return;
     const isMoul = (tag === 'SPAN' || tag === 'FONT') &&
       ((n.classList && n.classList.contains('moul')) || /muol|moul/i.test((n.getAttribute('style') || '') + (n.getAttribute('face') || '')));
+    const isTacteing = (tag === 'SPAN' || tag === 'FONT') &&
+      ((n.classList && n.classList.contains('tacteing')) || /tacteing/i.test((n.getAttribute('style') || '') + (n.getAttribute('face') || '')));
     let el = null;
     if (isMoul) { el = document.createElement('span'); el.className = 'moul'; }
+    else if (isTacteing) { el = document.createElement('span'); el.className = 'tacteing'; }
     else if (KEEP[tag]) el = document.createElement(KEEP[tag]);
     else if (BLOCKS[tag]) el = document.createElement('p');
     if (el) {
