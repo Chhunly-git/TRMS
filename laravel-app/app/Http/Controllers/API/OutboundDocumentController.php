@@ -1412,7 +1412,13 @@ class OutboundDocumentController extends Controller
 
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
-        if (!$isDrafter && !$isAdmin) {
+        
+        // Requirement 5: When submitted to superiors (UNDER_REVIEW), drafter cannot recall it;
+        // only Admin can recall with audit reason, or wait for leader to return it.
+        if ($isDrafter && !$isAdmin) {
+            return response()->json(['message' => 'ឯកសារត្រូវបានបញ្ជូនទៅថ្នាក់លើរួចហើយ មិនអាចទាញយកមកវិញបានទេ លុះត្រាតែថ្នាក់ដឹកនាំបញ្ជូនត្រឡប់មកវិញ!'], 403);
+        }
+        if (!$isAdmin) {
             return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិទាញយកលិខិតនេះមកវិញឡើយ!'], 403);
         }
 
@@ -1545,6 +1551,12 @@ class OutboundDocumentController extends Controller
 
         if ($response->status === 'CANCELLED') {
             return response()->json(['message' => 'មិនអាចលុបឯកសារដែលត្រូវបានបោះបង់ (CANCELLED) រួចហើយបានឡើយ!'], 409);
+        }
+
+        // Requirement 5: Drafter can delete only when in DRAFT (or RETURNED by leader).
+        // Once submitted to superiors (UNDER_REVIEW), drafter cannot delete!
+        if ($response->status === 'UNDER_REVIEW' && $isDrafter && !$isAdmin) {
+            return response()->json(['message' => 'ឯកសារត្រូវបានបញ្ជូនទៅថ្នាក់លើរួចហើយ មិនអាចលុបបានទេ លុះត្រាតែថ្នាក់ដឹកនាំបញ្ជូនត្រឡប់មកវិញ!'], 403);
         }
 
         $hasDirectorSigned = DocumentNumberService::hasDepartmentDirectorSigned($response);

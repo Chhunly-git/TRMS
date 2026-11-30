@@ -572,10 +572,11 @@ function splitParagraphToFit(pEl, maxH, measureHost, outerH) {
 function buildPageHtml(innerHtml, { first, pageIndex, multi, footerH, footerHtml, scale }) {
   const s = scale || 1;
   const numBottom = first && footerH ? FOOT_BOTTOM + footerH + 6 : 18;
+  const showPageNum = multi && pageIndex > 0;
   return `<div class="lc-page-wrap" style="width:${PAGE_W * s}px;height:${PAGE_H * s}px">` +
     `<div class="lc-page lc-doc" style="transform:scale(${s})">` +
     `<div class="lc-page-inner">${innerHtml}</div>` +
-    (multi ? `<div class="lc-page-num" style="bottom:${numBottom}px">- ${toKhmerNum(pageIndex + 1)} -</div>` : '') +
+    (showPageNum ? `<div class="lc-page-num" style="bottom:${numBottom}px">- ${toKhmerNum(pageIndex + 1)} -</div>` : '') +
     (first && footerHtml ? `<div class="lc-page-footer">${footerHtml}</div>` : '') +
     '</div></div>';
 }
@@ -790,10 +791,11 @@ export function renderPagesHtml(savedHtml, { documentNumber = '', footerHtml = '
   const html = r.pages.map((items, i) => {
     const first = i === 0;
     const numBottom = first && footerH ? FOOT_BOTTOM + footerH + 6 : 18;
+    const showPageNum = r.multi && i > 0;
     return `<div class="lc-page-wrap" style="width:${PAGE_W * s}px;height:${PAGE_H * s}px">` +
       `<div class="${pageDocClass}" style="transform:scale(${s})">` +
       `<div class="lc-page-inner">${first ? headerOuter : ''}${items.map((it) => `<div class="lc-blk">${it.html}</div>`).join('')}</div>` +
-      (r.multi ? `<div class="lc-page-num" style="bottom:${numBottom}px">- ${toKhmerNum(i + 1)} -</div>` : '') +
+      (showPageNum ? `<div class="lc-page-num" style="bottom:${numBottom}px">- ${toKhmerNum(i + 1)} -</div>` : '') +
       (first && footerHtml ? `<div class="lc-page-footer">${footerHtml}</div>` : '') +
       '</div></div>';
   }).join('');

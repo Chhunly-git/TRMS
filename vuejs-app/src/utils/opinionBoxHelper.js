@@ -771,37 +771,16 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
       const cr = containerEl.getBoundingClientRect();
       const br = activeEl.getBoundingClientRect();
       const scX = sc.x || 1;
-      const minLeft = origLeft - (br.left - (cr.left + 8)) / scX;
-      const maxLeft = origLeft + (cr.right - 8 - br.right) / scX;
+      const minLeft = origLeft - (br.left - (cr.left + 4)) / scX;
+      const maxLeft = origLeft + (cr.right - 4 - br.right) / scX;
+      // Allow free positioning (including intentional overlaps between boxes to save vertical space)
       const candLeft = Math.round(Math.max(minLeft, Math.min(maxLeft, origLeft + dx)));
       const candTop = Math.round(origTop + dy);
 
       applyBoxOffset(activeEl, candLeft, candTop);
-      if (!hasBoxCollision(activeEl, containerEl)) {
-        lastValidLeft = candLeft;
-        lastValidTop = candTop;
-        activeEl.classList.remove('is-blocked');
-        return;
-      }
-
-      // Slide cleanly along X or Y axis if one direction is clear
-      applyBoxOffset(activeEl, candLeft, lastValidTop);
-      if (!hasBoxCollision(activeEl, containerEl)) {
-        lastValidLeft = candLeft;
-        activeEl.classList.add('is-blocked');
-        return;
-      }
-
-      applyBoxOffset(activeEl, lastValidLeft, candTop);
-      if (!hasBoxCollision(activeEl, containerEl)) {
-        lastValidTop = candTop;
-        activeEl.classList.add('is-blocked');
-        return;
-      }
-
-      // Blocked in both directions: hold last non-overlapping position
-      applyBoxOffset(activeEl, lastValidLeft, lastValidTop);
-      activeEl.classList.add('is-blocked');
+      lastValidLeft = candLeft;
+      lastValidTop = candTop;
+      activeEl.classList.remove('is-blocked');
     }
   };
 

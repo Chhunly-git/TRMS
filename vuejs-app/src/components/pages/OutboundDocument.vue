@@ -2999,8 +2999,9 @@ const canEdit = (doc) => {
 };
 
 const canRecall = (doc) => {
-  if (doc.status !== 'UNDER_REVIEW') return false;
-  return doc.drafted_by === userStore.id;
+  // Requirement 5: When submitted to superiors (UNDER_REVIEW), drafter cannot recall or delete;
+  // it must wait for leader review or return.
+  return false;
 };
 
 const isDeptDirectorUser = computed(() => {
@@ -3024,6 +3025,16 @@ const canDelete = (doc) => {
   const myLevel = userStore.position?.level != null ? Number(userStore.position.level) : 99;
   const isDirectorOrHigher = isAdmin || myLevel <= 4 || isDeptDirectorUser.value;
 
+  // Requirement 5 & 6: Drafter can delete only when in DRAFT (or when RETURNED by leader).
+  // Once submitted to superiors (UNDER_REVIEW), drafter cannot delete!
+  if (doc.status === 'UNDER_REVIEW') {
+    return isAdmin;
+  }
+
+  if (['DRAFT', 'RETURNED'].includes(doc.status)) {
+    if (isDrafter || isAdmin) return true;
+  }
+
   const myDeptId = userStore.department_id || userStore.department?.id;
   const isSameDept = Boolean(myDeptId) && (
     Number(doc.department_id) === Number(myDeptId) ||
@@ -3037,17 +3048,11 @@ const canDelete = (doc) => {
   const stagePassed = ['LEADERSHIP', 'DG'].includes(doc.current_stage) || doc.status === 'APPROVED_BY_DG';
   const hasDirectorSigned = hasDirectorApproval || stagePassed;
 
-  // Once Director signed: only Dept Director and above (level <= 4) or Admin can delete
   if (hasDirectorSigned) {
     return isDirectorOrHigher;
   }
 
-  // Before Director signed:
-  // - Admin can always delete
-  // - Drafter can delete their document
-  // - Dept Director can delete
   if (isAdmin) return true;
-  if (isDrafter) return true;
   if (isDirectorOrHigher && isSameDept) return true;
 
   return false;

@@ -102,14 +102,6 @@
         </div>
 
         <div class="lc-ribbon-group ml-auto">
-          <div class="btn-group btn-group-sm" role="tablist">
-            <button type="button" class="btn lc-btn" :class="mode === 'write' ? 'btn-success' : 'btn-outline-secondary'" @click="setMode('write')">
-              <i class="fas fa-pen mr-1"></i>សរសេរ
-            </button>
-            <button type="button" class="btn lc-btn" :class="mode === 'view' ? 'btn-success' : 'btn-outline-secondary'" @click="setMode('view')">
-              <i class="fas fa-file mr-1"></i>មើលជាទំព័រ
-            </button>
-          </div>
           <div class="btn-group btn-group-sm">
             <button type="button" class="btn btn-outline-dark lc-btn" @click="printDocument" title="បោះពុម្ព ឬរក្សាទុកជា PDF">
               <i class="fas fa-print mr-1"></i>បោះពុម្ព / PDF
@@ -229,14 +221,6 @@
             @click="applySpacingAll"
             title="អនុវត្តគម្លាតដែលបានជ្រើសទៅខ្លឹមសារទាំងអស់"
           >ទាំងអស់</button>
-          <button
-            type="button"
-            class="btn btn-sm btn-outline-success font-weight-bold ml-1 lc-fit-1page-btn"
-            @click="fitToSinglePage"
-            title="បង្រួមឯកសារឱ្យស្ថិតក្នុង ១ទំព័រស្អាត (Fit to 1 Page)"
-          >
-            <i class="fas fa-compress-arrows-alt mr-1"></i>បង្រួម ១ទំព័រ
-          </button>
         </div>
         <span class="lc-format-hint d-none d-lg-inline-flex align-items-center ml-auto">
           <i class="fas fa-info-circle mr-1 text-primary"></i>កែទម្រង់បានក្នុង «ខ្លឹមសារ» «ឃ្លាបញ្ចប់» និងប្រើ «មូល» ក្នុង «កម្មវត្ថុ» · ផ្ដាច់ទំព័រស្វ័យប្រវត្តិ
@@ -246,7 +230,7 @@
 
     <!-- 3. Canvas -->
     <div class="lc-canvas" ref="canvasContainer">
-      <div v-show="mode === 'write'" class="lc-sheet-wrap" :style="{ width: (794 * scale) + 'px', height: sheetHeight + 'px' }">
+      <div class="lc-sheet-wrap" :style="{ width: (794 * scale) + 'px', height: sheetHeight + 'px' }">
         <div
           class="lc-sheet lc-doc"
           :class="{ 'lc-editing': !readonly }"
@@ -267,7 +251,6 @@
           </div>
         </div>
       </div>
-      <div v-show="mode === 'view'" class="lc-pages" ref="pagesEl"></div>
     </div>
 
     <!-- 4. Status bar -->
@@ -1607,8 +1590,7 @@ const scheduleLayout = () => {
 };
 const refreshLayout = () => {
   updateScale();
-  if (mode.value === 'write') updateGuides();
-  else renderPages();
+  updateGuides();
 };
 const updateScale = () => {
   const w = canvasContainer.value?.clientWidth || PAGE_W;
