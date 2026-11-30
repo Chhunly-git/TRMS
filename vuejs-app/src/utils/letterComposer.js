@@ -104,11 +104,12 @@ export const DOC_CSS = `
 .lc-letter-to{margin:0 0 12px 45%;line-height:1;}
 /* subject & references */
 .lc-subj{width:100%!important;border-collapse:collapse;table-layout:fixed!important;margin:2px 0 10px;}
-.lc-subj td{vertical-align:top!important;padding:0 4px 3px 4px!important;border:none!important;}
-.lc-subj td.lc-lbl{width:96px;padding-left:0!important;white-space:nowrap;font-size:12pt;}
-.lc-ref::before{content:"- ";}
+.lc-subj td{vertical-align:top!important;padding:0 0 3px 0!important;border:none!important;}
+.lc-subj td.lc-lbl{width:100px!important;padding:0 6px 3px 0!important;white-space:nowrap;font-size:12pt;}
+.lc-subj td[data-field],.lc-subj td:last-child{padding:0 0 3px 0!important;text-align:justify;text-justify:inter-word;}
+.lc-ref::before{content:none!important;}
 /* body & closing */
-.lc-body p,.lc-closing p{margin:0 0 4px;text-align:left;text-indent:72px;}
+.lc-body p,.lc-closing p{margin:0 0 4px;text-align:justify;text-justify:inter-word;text-indent:100px!important;}
 .lc-body ul,.lc-body ol{margin:0 0 2px;padding-left:100px;}
 .lc-body li{text-align:left;}
 .lc-body table{border-collapse:collapse;width:100%;margin:6px 0 10px;line-height:1.6;}
