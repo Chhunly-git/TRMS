@@ -1024,6 +1024,20 @@ const hydrate = () => {
   pruneUnwantedSlots(root, props.drafterPositionLevel);
   normalizeReportDrafter(root);
   updateWordCount();
+
+  // Restore line & paragraph spacing from first body paragraph into the toolbar input fields
+  const firstP = root.querySelector('[data-region="body"] p, [data-field="closing"] p');
+  if (firstP) {
+    if (firstP.style.lineHeight) {
+      currentLineSpacing.value = firstP.style.lineHeight;
+    }
+    if (firstP.style.marginBottom) {
+      currentParaSpacing.value = firstP.style.marginBottom;
+    }
+    if (firstP.style.letterSpacing) {
+      currentCharSpacing.value = firstP.style.letterSpacing.replace(/px$/i, '');
+    }
+  }
 };
 
 const serialize = () => {

@@ -131,7 +131,8 @@ export const DOC_CSS = `
 .lc-doc .opinion-boxes-row .draggable-opinion-box{flex:1 1 0!important;min-width:0!important;max-width:100%!important;width:auto!important;}
 .lc-doc .opinion-left-col .draggable-opinion-box{width:100%!important;max-width:100%!important;}
 /* Report Single-Page Compact Mode (applied dynamically or when report has leader opinions to guarantee 1 page) */
-.lc-doc.lc-report-single-page .lc-body p{line-height:1.6!important;margin:0 0 2px!important;}
+.lc-doc.lc-report-single-page .lc-body p:not([style*="line-height"]){line-height:1.6;margin:0 0 2px!important;}
+.lc-doc.lc-report-single-page .lc-body p[style*="line-height"]{margin:0 0 2px!important;}
 .lc-doc.lc-report-single-page .lc-subj{margin:2px 0 4px!important;}
 .lc-doc.lc-report-single-page .lc-closing{margin-top:4px!important;}
 .lc-doc.lc-report-single-page .drafter-signature-table{margin-top:4px!important;margin-bottom:2px!important;}

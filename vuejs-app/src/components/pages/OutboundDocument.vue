@@ -2492,7 +2492,7 @@ const previewPaperStyle = computed(() => {
     color: '#111',
     fontFamily: "'Khmer OS Siemreap', 'Siemreap', sans-serif",
     fontSize: '12pt',
-    lineHeight: isViewDocV2.value ? '1.95' : '2.1',
+    ...(isViewDocV2.value ? {} : { lineHeight: '2.1' }),
     boxSizing: 'border-box',
     ...(isViewDocV2.value ? {} : {
       textRendering: 'optimizeLegibility',

@@ -4973,7 +4973,6 @@ const responseReviewPositionPaperStyle = computed(() => (
         position: 'relative',
         fontFamily: "'Khmer OS Siemreap', 'Siemreap', sans-serif",
         fontSize: '12pt',
-        lineHeight: '1.95',
         color: '#111',
       }
     : {
