@@ -105,13 +105,13 @@ export const DOC_CSS = `
 /* subject & references */
 .lc-subj{width:100%!important;border-collapse:collapse;table-layout:fixed!important;margin:2px 0 10px;}
 .lc-subj td{vertical-align:top!important;padding:0 0 3px 0!important;border:none!important;}
-.lc-subj td.lc-lbl{width:100px!important;padding:0 6px 3px 0!important;white-space:nowrap;font-size:12pt;}
+.lc-subj td.lc-lbl{width:80px!important;padding:0 6px 3px 0!important;white-space:nowrap;font-size:12pt;}
 .lc-subj td[data-field],.lc-subj td:last-child{padding:0 0 3px 0!important;text-align:justify;text-justify:inter-word;}
 .lc-ref:only-child::before{content:none!important;}
 .lc-ref:not(:only-child){position:relative;}
 .lc-ref:not(:only-child)::before{content:"-"!important;position:absolute!important;right:100%!important;margin-right:6px!important;top:0!important;line-height:inherit!important;pointer-events:none;}
 /* body & closing */
-.lc-body p,.lc-closing p{margin:0 0 4px;text-align:justify;text-justify:inter-word;text-indent:100px!important;}
+.lc-body p,.lc-closing p{margin:0 0 4px;text-align:justify;text-justify:inter-word;text-indent:80px!important;}
 .lc-body ul,.lc-body ol{margin:0 0 2px;padding-left:100px;}
 .lc-body li{text-align:left;}
 .lc-body table{border-collapse:collapse;width:100%;margin:6px 0 10px;line-height:1.6;}
@@ -119,14 +119,15 @@ export const DOC_CSS = `
 .lc-closing{margin-top:6px;}
 .lc-doc .drafter-signature-table{margin-top:10px!important;margin-bottom:8px!important;}
 .lc-doc .drafter-signature-report,.lc-doc .drafter-signature-table.drafter-signature-report{width:100%!important;max-width:100%!important;table-layout:fixed!important;}
-.lc-doc .drafter-signature-report td.opinion-left-col{width:48%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-right:10px!important;box-sizing:border-box!important;}
-.lc-doc .drafter-signature-report td.report-drafter-col{width:52%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-left:10px!important;box-sizing:border-box!important;}
+.lc-doc .drafter-signature-report td.opinion-left-col{width:38%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-right:10px!important;box-sizing:border-box!important;}
+.lc-doc .drafter-signature-report td.report-drafter-col{width:62%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-left:10px!important;box-sizing:border-box!important;}
 .lc-doc .report-drafter-wrap{display:inline-block!important;text-align:center!important;width:100%!important;max-width:100%!important;line-height:1.65!important;}
-.lc-doc .report-drafter-wrap>div:not(.digital-signature-placeholder){font-size:12pt!important;}
+.lc-doc .report-drafter-wrap [data-field="date-lunar"],.lc-doc .report-drafter-wrap [data-field="date-solar"]{white-space:nowrap!important;font-size:11.5pt!important;line-height:1.5!important;}
+.lc-doc .report-drafter-wrap>div:not(.digital-signature-placeholder):not([data-field]){font-size:12pt!important;}
 .lc-doc .report-drafter-wrap>div.lc-moul,.lc-doc .report-drafter-wrap>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;}
 .lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;}
 .lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:flex-start!important;gap:8px 12px!important;width:100%!important;margin-top:6px!important;clear:both!important;box-sizing:border-box!important;}
-.lc-doc .opinion-boxes-row .draggable-opinion-box{flex:0 0 205px!important;max-width:210px!important;}
+.lc-doc .opinion-boxes-row .draggable-opinion-box{flex:0 1 auto!important;max-width:100%!important;}
 /* Submission Note (កំណត់បង្ហាញ) two-column layout */
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"]{margin:-16px -10px 2px -29px!important;}
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"] .lc-logo{width:94px!important;}

@@ -125,6 +125,48 @@ export const generateDraggableOpinionBoxHtml = ({
   `;
 };
 
+/**
+ * Programmatically scale an opinion box (width, font-sizes, signature height, padding)
+ * ratio: 0.65 to 1.25 (default 1.0)
+ */
+export const setBoxScaleRatio = (box, ratio = 1) => {
+  if (!box) return;
+  const r = Math.max(0.65, Math.min(1.25, Number(ratio) || 1));
+  box.setAttribute('data-scale-ratio', String(r.toFixed(2)));
+  box.style.width = `${Math.round(205 * r)}px`;
+  box.style.minWidth = `${Math.round(145 * r)}px`;
+  box.style.maxWidth = `${Math.round(320 * r)}px`;
+  box.style.padding = `${Math.round(4 * r)}px ${Math.round(6 * r)}px`;
+  box.style.boxSizing = 'border-box';
+
+  const commentEl = box.querySelector('.opinion-box-comment');
+  if (commentEl) {
+    commentEl.style.fontSize = `${(12 * r).toFixed(1)}pt`;
+    commentEl.style.lineHeight = `${Math.max(1.25, 1.55 * r).toFixed(2)}`;
+    commentEl.style.marginBottom = `${Math.round(4 * r)}px`;
+  }
+  const dateEl = box.querySelector('.opinion-box-date');
+  if (dateEl) {
+    dateEl.style.fontSize = `${(12 * r).toFixed(1)}pt`;
+    dateEl.style.margin = `${Math.round(2 * r)}px 0`;
+  }
+  const signerEl = box.querySelector('.opinion-box-signer');
+  if (signerEl) {
+    signerEl.style.fontSize = `${(12 * r).toFixed(1)}pt`;
+    signerEl.style.marginTop = `${Math.round(2 * r)}px`;
+  }
+  const imgEl = box.querySelector('img');
+  if (imgEl) {
+    imgEl.style.height = `${Math.round(60 * r)}px`;
+    imgEl.style.maxHeight = `${Math.round(60 * r)}px`;
+    imgEl.style.maxWidth = `${Math.round(185 * r)}px`;
+  }
+  const sigTextEl = box.querySelector('span[style*="font-family"]');
+  if (sigTextEl) {
+    sigTextEl.style.fontSize = `${Math.round(18 * r)}pt`;
+  }
+};
+
 const createOpinionFlowRow = () => {
   const row = document.createElement('div');
   row.className = 'opinion-boxes-row';
@@ -211,9 +253,9 @@ export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO', opti
     if (row && existingTd) {
       leftCol = document.createElement('td');
       leftCol.className = 'opinion-left-col';
-      leftCol.style.cssText = 'width: 48%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;';
-      existingTd.style.width = '52%';
-      existingTd.style.maxWidth = '52%';
+      leftCol.style.cssText = 'width: 38%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;';
+      existingTd.style.width = '62%';
+      existingTd.style.maxWidth = '62%';
       existingTd.style.paddingLeft = '10px';
       existingTd.style.boxSizing = 'border-box';
       row.insertBefore(leftCol, existingTd);
@@ -564,7 +606,10 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
       } else {
         box.classList.remove('is-locked-box');
         box.style.cursor = 'move';
-        resolveInitialOverlap(box, containerEl);
+        const inGrid = box.closest('.opinion-left-col, .opinion-boxes-row');
+        if (!inGrid && !box.getAttribute('data-offset-x')) {
+          resolveInitialOverlap(box, containerEl);
+        }
         if (canEditContent) {
           box.classList.add('is-editable-box');
           box.setAttribute('title', 'ចុចហើយអូសដើម្បីផ្លាស់ប្តូរទីតាំង, អូសចំណុចដើម្បីពង្រីក-បង្រួម, ឬចុចលើអត្ថបទដើម្បីកែ');
@@ -692,49 +737,15 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
     const dy = (e.clientY - startY) / (sc.y || 1);
 
     if (isResizing) {
+      let newWidth = origWidth;
       if (resizeHandle.includes('r')) {
-        const newWidth = Math.max(160, Math.min(650, origWidth + dx));
-        activeEl.style.width = `${newWidth}px`;
-        activeEl.style.minWidth = `${newWidth}px`;
+        newWidth = Math.max(130, Math.min(320, origWidth + dx));
       } else if (resizeHandle.includes('l')) {
-        const newWidth = Math.max(160, Math.min(650, origWidth - dx));
+        newWidth = Math.max(130, Math.min(320, origWidth - dx));
         const actualDx = origWidth - newWidth;
-        activeEl.style.width = `${newWidth}px`;
-        activeEl.style.minWidth = `${newWidth}px`;
         applyBoxOffset(activeEl, origLeft + actualDx, origTop);
       }
-
-      if (resizeHandle.includes('b')) {
-        const newHeight = Math.max(70, origHeight + dy);
-        activeEl.style.minHeight = `${newHeight}px`;
-      } else if (resizeHandle.includes('t')) {
-        const newHeight = Math.max(70, origHeight - dy);
-        const actualDy = origHeight - newHeight;
-        activeEl.style.minHeight = `${newHeight}px`;
-        applyBoxOffset(activeEl, parseFloat(activeEl.style.left) || origLeft, origTop + actualDy);
-      }
-
-      if (hasBoxCollision(activeEl, containerEl) && lastValidResize) {
-        activeEl.style.width = lastValidResize.width;
-        activeEl.style.minWidth = lastValidResize.minWidth;
-        activeEl.style.minHeight = lastValidResize.minHeight;
-        activeEl.style.left = lastValidResize.left;
-        activeEl.style.top = lastValidResize.top;
-        if (lastValidResize.ox !== null) activeEl.setAttribute('data-offset-x', lastValidResize.ox);
-        if (lastValidResize.oy !== null) activeEl.setAttribute('data-offset-y', lastValidResize.oy);
-        activeEl.classList.add('is-blocked');
-      } else {
-        activeEl.classList.remove('is-blocked');
-        lastValidResize = {
-          width: activeEl.style.width,
-          minWidth: activeEl.style.minWidth,
-          minHeight: activeEl.style.minHeight,
-          left: activeEl.style.left,
-          top: activeEl.style.top,
-          ox: activeEl.getAttribute('data-offset-x'),
-          oy: activeEl.getAttribute('data-offset-y'),
-        };
-      }
+      setBoxScaleRatio(activeEl, newWidth / 205);
       return;
     }
 
@@ -745,7 +756,12 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
     }
 
     if (isDragging) {
-      const candLeft = Math.round(origLeft + dx);
+      const cr = containerEl.getBoundingClientRect();
+      const br = activeEl.getBoundingClientRect();
+      const scX = sc.x || 1;
+      const minLeft = origLeft - (br.left - (cr.left + 8)) / scX;
+      const maxLeft = origLeft + (cr.right - 8 - br.right) / scX;
+      const candLeft = Math.round(Math.max(minLeft, Math.min(maxLeft, origLeft + dx)));
       const candTop = Math.round(origTop + dy);
 
       applyBoxOffset(activeEl, candLeft, candTop);

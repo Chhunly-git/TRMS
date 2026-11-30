@@ -1456,19 +1456,58 @@
 
             <!-- STEP 2: POSITION ON REPORT (DRAGGABLE) -->
             <div class="modal-body p-3 bg-light" v-if="responseReviewStep === 'position'">
-              <!-- Info Alert -->
-              <div class="alert alert-info py-2 px-3 mb-3 d-flex align-items-center justify-content-between shadow-xs">
-                <div class="small">
-                  <i class="fas fa-arrows-alt text-primary mr-2 fa-lg"></i>
-                  <span><strong>ការណែនាំ៖</strong>
-                    • <strong>រំកិល៖</strong> ចុចហើយអូសប្រអប់ទៅទីតាំងសមស្រប |
-                    • <strong>ពង្រីក-បង្រួម៖</strong> ចុចអូសចំណុច Handle ជុំវិញប្រអប់ |
-                    • <strong>កែប្រែមតិ/កាលបរិច្ឆេទ៖</strong> ចុចផ្ទាល់លើអក្សរក្នុងប្រអប់ដើម្បីកែសម្រួល
-                  </span>
+              <!-- Control & Scale Bar -->
+              <div class="card border rounded p-2 mb-3 bg-white shadow-xs">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                  <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="small font-weight-bold text-dark">
+                      <i class="fas fa-expand-alt text-primary mr-1"></i>ទំហំប្រអប់មតិយោបល់៖
+                    </span>
+                    <div class="btn-group btn-group-sm">
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        :class="responseReviewBoxScaleMode === 'normal' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+                        @click="setResponseReviewBoxScale(1.0, 'normal')"
+                        title="ទំហំធម្មតា ១០០% (សម្រាប់មតិ ១-២ នាក់)"
+                      >
+                        ធម្មតា (១០០%)
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        :class="responseReviewBoxScaleMode === 'compact' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+                        @click="setResponseReviewBoxScale(0.88, 'compact')"
+                        title="បង្រួមមធ្យម ៨៨% (សម្រាប់មតិ ៣-៤ នាក់)"
+                      >
+                        បង្រួមមធ្យម (៨៨%)
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        :class="responseReviewBoxScaleMode === 'mini' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+                        @click="setResponseReviewBoxScale(0.78, 'mini')"
+                        title="បង្រួមតូច ៧៨% (សម្រាប់មតិ ៥-៦ នាក់ ឱ្យនៅ ១ទំព័រ)"
+                      >
+                        បង្រួមតូច (៧៨%)
+                      </button>
+                    </div>
+
+                    <div class="btn-group btn-group-sm ml-1">
+                      <button type="button" class="btn btn-outline-secondary btn-xs px-2" @click="adjustResponseReviewBoxScale(-0.05)" title="បង្រួម 5%">
+                        <i class="fas fa-minus"></i>
+                      </button>
+                      <span class="btn btn-xs btn-light disabled px-2 font-weight-bold text-primary">{{ Math.round(responseReviewBoxScaleRatio * 100) }}%</span>
+                      <button type="button" class="btn btn-outline-secondary btn-xs px-2" @click="adjustResponseReviewBoxScale(0.05)" title="ពង្រីក 5%">
+                        <i class="fas fa-plus"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" @click="resetResponseReviewPosition">
+                    <i class="fas fa-undo mr-1"></i> កំណត់ទីតាំងដើម (Reset)
+                  </button>
                 </div>
-                <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold" @click="resetResponseReviewPosition">
-                  <i class="fas fa-undo mr-1"></i> កំណត់ទីតាំងដើម
-                </button>
               </div>
 
               <!-- Document Sheet Scroll Area -->
@@ -2610,6 +2649,7 @@ import {
   embedOpinionBoxIntoHtml,
   getOpinionSlotKeyByLevel,
   setupDraggableOpinionBoxes,
+  setBoxScaleRatio,
 } from '@/utils/opinionBoxHelper';
 import {
   apiGetInboundDocuments,
@@ -5015,7 +5055,26 @@ const goToResponseReviewPositionStep = () => {
   });
 };
 
+const responseReviewBoxScaleRatio = ref(1.0);
+const responseReviewBoxScaleMode = ref('normal');
+
+const setResponseReviewBoxScale = (ratio, mode = 'custom') => {
+  responseReviewBoxScaleRatio.value = Math.max(0.65, Math.min(1.25, Number(ratio) || 1));
+  responseReviewBoxScaleMode.value = mode;
+  if (!responseReviewPositionPaperRef.value) return;
+  const boxes = responseReviewPositionPaperRef.value.querySelectorAll('.draggable-opinion-box');
+  boxes.forEach(box => {
+    setBoxScaleRatio(box, responseReviewBoxScaleRatio.value);
+  });
+};
+
+const adjustResponseReviewBoxScale = (delta) => {
+  setResponseReviewBoxScale(responseReviewBoxScaleRatio.value + delta, 'custom');
+};
+
 const resetResponseReviewPosition = () => {
+  responseReviewBoxScaleRatio.value = 1.0;
+  responseReviewBoxScaleMode.value = 'normal';
   const isDgLeader = isDg.value || reviewActionForm.action === 'DG_APPROVE';
   const reviewerName = userStore.name_kh || userStore.name || '';
   const reviewerSig = userStore.signature_image || '';
@@ -5035,6 +5094,16 @@ const resetResponseReviewPosition = () => {
   responseReviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, leaderBoxHtml, reviewActionForm.placement, { slotKey });
 
   nextTick(() => {
+    if (responseReviewPositionPaperRef.value) {
+      responseReviewPositionPaperRef.value.querySelectorAll('.draggable-opinion-box').forEach(b => {
+        b.style.left = '0px';
+        b.style.top = '0px';
+        b.style.position = 'relative';
+        b.removeAttribute('data-offset-x');
+        b.removeAttribute('data-offset-y');
+        setBoxScaleRatio(b, 1.0);
+      });
+    }
     setupResponseReviewPositionDraggable();
   });
 };

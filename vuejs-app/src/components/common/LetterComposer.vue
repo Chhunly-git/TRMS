@@ -573,9 +573,9 @@ const getReportDrafterHtml = () => {
   return `
     <table class="drafter-signature-table drafter-signature-report" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 10px; margin-bottom: 8px; page-break-inside: avoid; break-inside: avoid; line-height: 1.65; box-sizing: border-box;">
       <tr class="lc-report-drafter-row">
-        <td class="opinion-left-col" style="width: 48%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;"></td>
-        <td class="report-drafter-col" style="width: 52%; max-width: 52%; border: none; vertical-align: top; text-align: center; padding-left: 10px; box-sizing: border-box;">
-          <div class="report-drafter-wrap" style="display: inline-block; text-align: center; width: 100%; max-width: 100%; overflow-wrap: break-word;">
+        <td class="opinion-left-col" style="width: 38%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;"></td>
+        <td class="report-drafter-col" style="width: 62%; max-width: 62%; border: none; vertical-align: top; text-align: center; padding-left: 10px; box-sizing: border-box;">
+          <div class="report-drafter-wrap" style="display: inline-block; text-align: center; width: 100%; max-width: 100%;">
             ${innerHtml}
           </div>
         </td>
@@ -946,23 +946,23 @@ const normalizeReportDrafter = (root) => {
   let rightCol = drafterTable.querySelector('td:last-child');
   const row = drafterTable.querySelector('tr');
 
-  // If table only has 1 column, attach opinion-left-col (48%) so leaders can place opinion side-by-side
+  // If table only has 1 column, attach opinion-left-col (38%) so leaders can place opinion side-by-side
   if (!leftCol && row && rightCol) {
     leftCol = document.createElement('td');
     leftCol.className = 'opinion-left-col';
-    leftCol.style.cssText = 'width: 48%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;';
+    leftCol.style.cssText = 'width: 38%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;';
     rightCol.className = 'report-drafter-col';
-    rightCol.style.width = '52%';
-    rightCol.style.maxWidth = '52%';
+    rightCol.style.width = '62%';
+    rightCol.style.maxWidth = '62%';
     rightCol.style.paddingLeft = '10px';
     rightCol.style.boxSizing = 'border-box';
     row.insertBefore(leftCol, rightCol);
   } else if (leftCol && rightCol && leftCol !== rightCol) {
-    leftCol.style.width = '48%';
+    leftCol.style.width = '38%';
     leftCol.style.boxSizing = 'border-box';
     rightCol.className = 'report-drafter-col';
-    rightCol.style.width = '52%';
-    rightCol.style.maxWidth = '52%';
+    rightCol.style.width = '62%';
+    rightCol.style.maxWidth = '62%';
     rightCol.style.paddingLeft = '10px';
     rightCol.style.boxSizing = 'border-box';
   }
@@ -2036,18 +2036,36 @@ onUnmounted(() => {
   width: 100% !important;
 }
 
-:deep(.drafter-signature-table.drafter-signature-report td) {
-  width: 100% !important;
-  max-width: 100% !important;
-  text-align: right !important;
-  padding: 0 !important;
+:deep(.drafter-signature-table.drafter-signature-report td.opinion-left-col) {
+  width: 38% !important;
+  max-width: 38% !important;
+  text-align: center !important;
+  vertical-align: top !important;
+  padding-right: 10px !important;
+  box-sizing: border-box !important;
+}
+
+:deep(.drafter-signature-table.drafter-signature-report td.report-drafter-col) {
+  width: 62% !important;
+  max-width: 62% !important;
+  text-align: center !important;
+  vertical-align: top !important;
+  padding-left: 10px !important;
+  box-sizing: border-box !important;
 }
 
 :deep(.report-drafter-wrap) {
   display: inline-block !important;
   text-align: center !important;
-  min-width: 320px !important;
+  width: 100% !important;
   max-width: 100% !important;
+}
+
+:deep(.report-drafter-wrap [data-field="date-lunar"]),
+:deep(.report-drafter-wrap [data-field="date-solar"]) {
+  white-space: nowrap !important;
+  font-size: 11.5pt !important;
+  line-height: 1.5 !important;
 }
 
 .word-statusbar {

@@ -910,19 +910,58 @@
 
             <!-- STEP 2: POSITION ON REPORT (DRAGGABLE) -->
             <div class="modal-body p-3 bg-light" v-if="reviewStep === 'position'">
-              <!-- Info Alert -->
-              <div class="alert alert-info py-2 px-3 mb-3 d-flex align-items-center justify-content-between shadow-xs">
-                <div class="small">
-                  <i class="fas fa-arrows-alt text-primary mr-2 fa-lg"></i>
-                  <span><strong>ការណែនាំ៖</strong>
-                    • <strong>រំកិល៖</strong> ចុចហើយអូសប្រអប់ទៅទីតាំងសមស្រប |
-                    • <strong>ពង្រីក-បង្រួម៖</strong> ចុចអូសចំណុច Handle ជុំវិញប្រអប់ |
-                    • <strong>កែប្រែមតិ/កាលបរិច្ឆេទ៖</strong> ចុចផ្ទាល់លើអក្សរក្នុងប្រអប់ដើម្បីកែសម្រួល
-                  </span>
+              <!-- Control & Scale Bar -->
+              <div class="card border rounded p-2 mb-3 bg-white shadow-xs">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                  <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="small font-weight-bold text-dark">
+                      <i class="fas fa-expand-alt text-primary mr-1"></i>ទំហំប្រអប់មតិយោបល់៖
+                    </span>
+                    <div class="btn-group btn-group-sm">
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        :class="reviewBoxScaleMode === 'normal' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+                        @click="setReviewBoxScale(1.0, 'normal')"
+                        title="ទំហំធម្មតា ១០០% (សម្រាប់មតិ ១-២ នាក់)"
+                      >
+                        ធម្មតា (១០០%)
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        :class="reviewBoxScaleMode === 'compact' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+                        @click="setReviewBoxScale(0.88, 'compact')"
+                        title="បង្រួមមធ្យម ៨៨% (សម្រាប់មតិ ៣-៤ នាក់)"
+                      >
+                        បង្រួមមធ្យម (៨៨%)
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-xs"
+                        :class="reviewBoxScaleMode === 'mini' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+                        @click="setReviewBoxScale(0.78, 'mini')"
+                        title="បង្រួមតូច ៧៨% (សម្រាប់មតិ ៥-៦ នាក់ ឱ្យនៅ ១ទំព័រ)"
+                      >
+                        បង្រួមតូច (៧៨%)
+                      </button>
+                    </div>
+
+                    <div class="btn-group btn-group-sm ml-1">
+                      <button type="button" class="btn btn-outline-secondary btn-xs px-2" @click="adjustReviewBoxScale(-0.05)" title="បង្រួម 5%">
+                        <i class="fas fa-minus"></i>
+                      </button>
+                      <span class="btn btn-xs btn-light disabled px-2 font-weight-bold text-primary">{{ Math.round(reviewBoxScaleRatio * 100) }}%</span>
+                      <button type="button" class="btn btn-outline-secondary btn-xs px-2" @click="adjustReviewBoxScale(0.05)" title="ពង្រីក 5%">
+                        <i class="fas fa-plus"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" @click="resetReviewPosition">
+                    <i class="fas fa-undo mr-1"></i> កំណត់ទីតាំងដើម (Reset)
+                  </button>
                 </div>
-                <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold" @click="resetReviewPosition">
-                  <i class="fas fa-undo mr-1"></i> កំណត់ទីតាំងដើម
-                </button>
               </div>
 
               <!-- Document Sheet Scroll Area -->
@@ -1607,6 +1646,7 @@ import {
   getOpinionSlotKeyByLevel,
   setupDraggableOpinionBoxes,
   serializeCleanOpinionHtml,
+  setBoxScaleRatio,
 } from '@/utils/opinionBoxHelper';
 
 const userStore = useUserStore();
@@ -2302,12 +2342,41 @@ const goToReviewPositionStep = () => {
   });
 };
 
+const reviewBoxScaleRatio = ref(1.0);
+const reviewBoxScaleMode = ref('normal');
+
+const setReviewBoxScale = (ratio, mode = 'custom') => {
+  reviewBoxScaleRatio.value = Math.max(0.65, Math.min(1.25, Number(ratio) || 1));
+  reviewBoxScaleMode.value = mode;
+  if (!reviewPositionPaperRef.value) return;
+  const boxes = reviewPositionPaperRef.value.querySelectorAll('.draggable-opinion-box');
+  boxes.forEach(box => {
+    setBoxScaleRatio(box, reviewBoxScaleRatio.value);
+  });
+};
+
+const adjustReviewBoxScale = (delta) => {
+  setReviewBoxScale(reviewBoxScaleRatio.value + delta, 'custom');
+};
+
 const resetReviewPosition = () => {
+  reviewBoxScaleRatio.value = 1.0;
+  reviewBoxScaleMode.value = 'normal';
   const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
   const baseContent = currentReviewDoc.value?.content || '';
   reviewWorkingHtml.value = embedOpinionBoxIntoHtml(baseContent, boxHtml, reviewForm.placement, { slotKey });
 
   nextTick(() => {
+    if (reviewPositionPaperRef.value) {
+      reviewPositionPaperRef.value.querySelectorAll('.draggable-opinion-box').forEach(b => {
+        b.style.left = '0px';
+        b.style.top = '0px';
+        b.style.position = 'relative';
+        b.removeAttribute('data-offset-x');
+        b.removeAttribute('data-offset-y');
+        setBoxScaleRatio(b, 1.0);
+      });
+    }
     setupReviewPositionDraggable();
   });
 };
@@ -3144,17 +3213,35 @@ onUnmounted(() => {
   vertical-align: top !important;
   text-align: center !important;
 }
-:deep(.drafter-signature-table.drafter-signature-report td),
-:deep(.lc-doc .drafter-signature-table.drafter-signature-report td) {
-  width: 100% !important;
-  max-width: 100% !important;
-  text-align: right !important;
+:deep(.drafter-signature-table.drafter-signature-report td.opinion-left-col),
+:deep(.lc-doc .drafter-signature-table.drafter-signature-report td.opinion-left-col) {
+  width: 38% !important;
+  max-width: 38% !important;
+  text-align: center !important;
+  vertical-align: top !important;
+  padding-right: 10px !important;
+  box-sizing: border-box !important;
+}
+:deep(.drafter-signature-table.drafter-signature-report td.report-drafter-col),
+:deep(.lc-doc .drafter-signature-table.drafter-signature-report td.report-drafter-col) {
+  width: 62% !important;
+  max-width: 62% !important;
+  text-align: center !important;
+  vertical-align: top !important;
+  padding-left: 10px !important;
+  box-sizing: border-box !important;
 }
 :deep(.report-drafter-wrap) {
   display: inline-block !important;
   text-align: center !important;
-  min-width: 320px !important;
+  width: 100% !important;
   max-width: 100% !important;
+}
+:deep(.report-drafter-wrap [data-field="date-lunar"]),
+:deep(.report-drafter-wrap [data-field="date-solar"]) {
+  white-space: nowrap !important;
+  font-size: 11.5pt !important;
+  line-height: 1.5 !important;
 }
 .lc-pages-detail {
   display: flex;
