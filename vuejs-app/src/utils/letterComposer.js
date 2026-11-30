@@ -117,18 +117,33 @@ export const DOC_CSS = `
 .lc-body table{border-collapse:collapse;width:100%;margin:6px 0 10px;line-height:1.6;}
 .lc-body td,.lc-body th{border:1px solid #333;padding:4px 8px;vertical-align:top;text-indent:0;}
 .lc-closing{margin-top:6px;}
-.lc-doc .drafter-signature-table{margin-top:10px!important;margin-bottom:8px!important;}
+.lc-doc .drafter-signature-table{margin-top:8px!important;margin-bottom:6px!important;}
 .lc-doc .drafter-signature-report,.lc-doc .drafter-signature-table.drafter-signature-report{width:100%!important;max-width:100%!important;table-layout:fixed!important;}
 .lc-doc .drafter-signature-report td.opinion-left-col{width:38%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-right:10px!important;box-sizing:border-box!important;}
 .lc-doc .drafter-signature-report td.report-drafter-col{width:62%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-left:10px!important;box-sizing:border-box!important;}
-.lc-doc .report-drafter-wrap{display:inline-block!important;text-align:center!important;width:100%!important;max-width:100%!important;line-height:1.65!important;}
-.lc-doc .report-drafter-wrap [data-field="date-lunar"],.lc-doc .report-drafter-wrap [data-field="date-solar"]{white-space:nowrap!important;font-size:11.5pt!important;line-height:1.5!important;}
+.lc-doc .report-drafter-wrap{display:inline-block!important;text-align:center!important;width:100%!important;max-width:100%!important;line-height:1.5!important;}
+.lc-doc .report-drafter-wrap [data-field="date-lunar"],.lc-doc .report-drafter-wrap [data-field="date-solar"]{white-space:nowrap!important;font-size:11.5pt!important;line-height:1.4!important;}
 .lc-doc .report-drafter-wrap>div:not(.digital-signature-placeholder):not([data-field]){font-size:12pt!important;}
 .lc-doc .report-drafter-wrap>div.lc-moul,.lc-doc .report-drafter-wrap>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;}
+.lc-doc .report-drafter-wrap .digital-signature-placeholder img{height:42px!important;max-height:46px!important;}
 .lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;text-align:center!important;padding:2px 4px!important;}
 .lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;justify-content:space-between!important;align-items:flex-start!important;gap:12px!important;width:100%!important;margin-top:6px!important;clear:both!important;box-sizing:border-box!important;}
 .lc-doc .opinion-boxes-row .draggable-opinion-box{flex:1 1 0!important;min-width:0!important;max-width:100%!important;width:auto!important;}
 .lc-doc .opinion-left-col .draggable-opinion-box{width:100%!important;max-width:100%!important;}
+/* Report Single-Page Compact Mode (applied dynamically or when report has leader opinions to guarantee 1 page) */
+.lc-doc.lc-report-single-page .lc-body p{line-height:1.6!important;margin:0 0 2px!important;}
+.lc-doc.lc-report-single-page .lc-subj{margin:2px 0 4px!important;}
+.lc-doc.lc-report-single-page .lc-closing{margin-top:4px!important;}
+.lc-doc.lc-report-single-page .drafter-signature-table{margin-top:4px!important;margin-bottom:2px!important;}
+.lc-doc.lc-report-single-page .report-drafter-wrap{line-height:1.35!important;}
+.lc-doc.lc-report-single-page .report-drafter-wrap .digital-signature-placeholder{min-height:40px!important;}
+.lc-doc.lc-report-single-page .report-drafter-wrap .digital-signature-placeholder img{height:40px!important;max-height:42px!important;}
+.lc-doc.lc-report-single-page .opinion-boxes-row{margin-top:4px!important;gap:8px!important;}
+.lc-doc.lc-report-single-page .draggable-opinion-box .opinion-box-comment{font-size:10.5pt!important;line-height:1.35!important;margin-bottom:1px!important;}
+.lc-doc.lc-report-single-page .draggable-opinion-box .opinion-box-sig{min-height:38px!important;margin:1px 0!important;}
+.lc-doc.lc-report-single-page .draggable-opinion-box img{height:38px!important;max-height:40px!important;}
+.lc-doc.lc-report-single-page .draggable-opinion-box .opinion-box-date{font-size:10.5pt!important;line-height:1.25!important;margin:0!important;}
+.lc-doc.lc-report-single-page .draggable-opinion-box .opinion-box-signer{font-size:10.5pt!important;line-height:1.25!important;margin-top:1px!important;}
 /* Submission Note (កំណត់បង្ហាញ) two-column layout */
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"]{margin:-16px -10px 2px -29px!important;}
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"] .lc-logo{width:94px!important;}
@@ -746,15 +761,37 @@ export function renderPagesHtml(savedHtml, { documentNumber = '', footerHtml = '
   };
   const headerH = header ? outerH(header) : 0;
   const headerOuter = header ? header.outerHTML : '';
-  const r = paginate(flow.map(toItem), keep.map(toItem), headerH, footerH);
+  let r = paginate(flow.map(toItem), keep.map(toItem), headerH, footerH);
+
+  // AUTO 1-PAGE FIT FOR REPORTS:
+  // If the document is a REPORT (has drafter-signature-report or opinion-boxes-row) and
+  // was split into 2 pages where Page 2 contains ONLY keep blocks (signatures/opinions, no body text),
+  // automatically re-measure with compact single-page styles to cleanly pull signatures onto Page 1!
+  const isReport = !!(box.querySelector('.drafter-signature-report') || box.querySelector('.opinion-boxes-row') || headerOuter.includes('data-doc-type="REPORT"'));
+  if (isReport && r.pages.length === 2) {
+    const page2HasFlow = r.pages[1].some((it) => it.html.includes('class="lc-body"'));
+    if (!page2HasFlow) {
+      box.classList.add('lc-report-single-page');
+      const compactHeaderH = header ? outerH(header) : 0;
+      const compactFlow = flow.map(toItem);
+      const compactKeep = keep.map(toItem);
+      const compactR = paginate(compactFlow, compactKeep, compactHeaderH, footerH);
+      if (compactR.pages.length === 1) {
+        r = compactR;
+      }
+    }
+  }
+
+  const isCompactPass = box.classList.contains('lc-report-single-page') && r.pages.length === 1;
   box.remove();
 
   const s = scale || 1;
+  const pageDocClass = isCompactPass ? 'lc-page lc-doc lc-report-single-page' : 'lc-page lc-doc';
   const html = r.pages.map((items, i) => {
     const first = i === 0;
     const numBottom = first && footerH ? FOOT_BOTTOM + footerH + 6 : 18;
     return `<div class="lc-page-wrap" style="width:${PAGE_W * s}px;height:${PAGE_H * s}px">` +
-      `<div class="lc-page lc-doc" style="transform:scale(${s})">` +
+      `<div class="${pageDocClass}" style="transform:scale(${s})">` +
       `<div class="lc-page-inner">${first ? headerOuter : ''}${items.map((it) => `<div class="lc-blk">${it.html}</div>`).join('')}</div>` +
       (r.multi ? `<div class="lc-page-num" style="bottom:${numBottom}px">- ${toKhmerNum(i + 1)} -</div>` : '') +
       (first && footerHtml ? `<div class="lc-page-footer">${footerHtml}</div>` : '') +
@@ -786,7 +823,24 @@ export function computePageBreakTops(rootEl, { footerHtml = '' } = {}) {
     }
     return { el: b.el, h: outerH(b.el) };
   };
-  const r = paginate(flow.map(measureItem), keep.map(measureItem), headerH, footerH);
+  let r = paginate(flow.map(measureItem), keep.map(measureItem), headerH, footerH);
+
+  // Match renderPagesHtml auto 1-page fit so dashed guides don't erroneously show Page 2
+  const isReport = !!(rootEl.querySelector('.drafter-signature-report') || rootEl.querySelector('.opinion-boxes-row') || rootEl.querySelector('[data-doc-type="REPORT"]'));
+  if (isReport && r.pages.length === 2) {
+    const page2HasFlow = r.pages[1].some((it) => it.el && (it.el.classList.contains('lc-body') || it.el.closest('.lc-body')));
+    if (!page2HasFlow) {
+      rootEl.classList.add('lc-report-single-page');
+      const compactHeaderH = header ? outerH(header) : 0;
+      const compactR = paginate(flow.map(measureItem), keep.map(measureItem), compactHeaderH, footerH);
+      if (compactR.pages.length === 1) {
+        r = compactR;
+      } else {
+        rootEl.classList.remove('lc-report-single-page');
+      }
+    }
+  }
+
   const top0 = rootEl.getBoundingClientRect().top;
   return r.pages.slice(1).map((items, i) => ({
     page: i + 2,
