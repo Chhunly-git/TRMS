@@ -108,7 +108,8 @@ export const DOC_CSS = `
 .lc-subj td.lc-lbl{width:100px!important;padding:0 6px 3px 0!important;white-space:nowrap;font-size:12pt;}
 .lc-subj td[data-field],.lc-subj td:last-child{padding:0 0 3px 0!important;text-align:justify;text-justify:inter-word;}
 .lc-ref:only-child::before{content:none!important;}
-.lc-ref:not(:only-child)::before{content:"- "!important;}
+.lc-ref:not(:only-child){position:relative;}
+.lc-ref:not(:only-child)::before{content:"-"!important;position:absolute!important;right:100%!important;margin-right:6px!important;top:0!important;line-height:inherit!important;pointer-events:none;}
 /* body & closing */
 .lc-body p,.lc-closing p{margin:0 0 4px;text-align:justify;text-justify:inter-word;text-indent:100px!important;}
 .lc-body ul,.lc-body ol{margin:0 0 2px;padding-left:100px;}
