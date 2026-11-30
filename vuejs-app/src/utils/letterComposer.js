@@ -125,9 +125,10 @@ export const DOC_CSS = `
 .lc-doc .report-drafter-wrap [data-field="date-lunar"],.lc-doc .report-drafter-wrap [data-field="date-solar"]{white-space:nowrap!important;font-size:11.5pt!important;line-height:1.5!important;}
 .lc-doc .report-drafter-wrap>div:not(.digital-signature-placeholder):not([data-field]){font-size:12pt!important;}
 .lc-doc .report-drafter-wrap>div.lc-moul,.lc-doc .report-drafter-wrap>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;}
-.lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;}
-.lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:flex-start!important;gap:8px 12px!important;width:100%!important;margin-top:6px!important;clear:both!important;box-sizing:border-box!important;}
-.lc-doc .opinion-boxes-row .draggable-opinion-box{flex:0 1 auto!important;max-width:100%!important;}
+.lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;text-align:center!important;padding:2px 4px!important;}
+.lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;justify-content:space-between!important;align-items:flex-start!important;gap:12px!important;width:100%!important;margin-top:6px!important;clear:both!important;box-sizing:border-box!important;}
+.lc-doc .opinion-boxes-row .draggable-opinion-box{flex:1 1 0!important;min-width:0!important;max-width:100%!important;width:auto!important;}
+.lc-doc .opinion-left-col .draggable-opinion-box{width:100%!important;max-width:100%!important;}
 /* Submission Note (កំណត់បង្ហាញ) two-column layout */
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"]{margin:-16px -10px 2px -29px!important;}
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"] .lc-logo{width:94px!important;}
@@ -151,7 +152,11 @@ export const DOC_CSS = `
 .lc-doc .lc-sn-slot-title{font-size:12pt!important;line-height:1.5!important;color:#000!important;}
 .lc-doc .lc-sn-slot-body{margin-top:2px!important;min-height:74px!important;}
 .lc-doc .lc-sn-slot-office .lc-sn-slot-body{min-height:60px!important;}
-.lc-doc .draggable-opinion-box .opinion-box-comment,.lc-doc .draggable-opinion-box .opinion-box-date,.lc-doc .draggable-opinion-box .opinion-box-signer{font-size:12pt!important;line-height:1.55!important;}
+.lc-doc .draggable-opinion-box .opinion-box-comment{font-size:11pt!important;line-height:1.4!important;margin-bottom:2px!important;word-break:break-word!important;}
+.lc-doc .draggable-opinion-box .opinion-box-sig{text-align:center!important;margin:2px 0!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:center!important;}
+.lc-doc .draggable-opinion-box img{height:44px!important;max-height:48px!important;max-width:100%!important;object-fit:contain!important;}
+.lc-doc .draggable-opinion-box .opinion-box-date{font-size:11pt!important;line-height:1.3!important;margin:1px 0!important;}
+.lc-doc .draggable-opinion-box .opinion-box-signer{font-size:11pt!important;line-height:1.3!important;margin-top:1px!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box{width:100%!important;max-width:195px!important;min-width:0!important;left:0!important;padding:2px 4px!important;line-height:1.5!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-comment{font-size:12pt!important;line-height:1.5!important;margin-bottom:2px!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box img{height:52px!important;max-width:170px!important;}

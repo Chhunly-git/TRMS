@@ -2284,8 +2284,24 @@ const setupReviewPositionDraggable = () => {
   if (isReviewWorkingV2.value) {
     ensureLcDocCss();
     const numText = extractDocNumberPrefix(reviewForm.response_number || currentReviewDoc.value?.response_number) || '.......................';
-    reviewPositionPaperRef.value.querySelectorAll('[data-sys="doc-number"]').forEach((el) => {
-      el.textContent = numText;
+    reviewPositionPaperRef.value.querySelectorAll('.opinion-boxes-row').forEach(row => {
+      row.style.display = 'flex';
+      row.style.flexDirection = 'row';
+      row.style.flexWrap = 'nowrap';
+      row.style.justifyContent = 'space-between';
+      row.style.alignItems = 'flex-start';
+      row.style.gap = '12px';
+      row.style.width = '100%';
+      row.style.boxSizing = 'border-box';
+    });
+    reviewPositionPaperRef.value.querySelectorAll('.opinion-boxes-row .draggable-opinion-box').forEach(b => {
+      b.style.flex = '1 1 0';
+      b.style.maxWidth = '100%';
+      b.style.minWidth = '0';
+      b.style.width = 'auto';
+      b.style.position = 'relative';
+      b.style.left = '0px';
+      b.style.top = '0px';
     });
   }
 
@@ -2375,6 +2391,22 @@ const resetReviewPosition = () => {
         b.removeAttribute('data-offset-x');
         b.removeAttribute('data-offset-y');
         setBoxScaleRatio(b, 1.0);
+      });
+      reviewPositionPaperRef.value.querySelectorAll('.opinion-boxes-row').forEach(row => {
+        row.style.display = 'flex';
+        row.style.flexDirection = 'row';
+        row.style.flexWrap = 'nowrap';
+        row.style.justifyContent = 'space-between';
+        row.style.alignItems = 'flex-start';
+        row.style.gap = '12px';
+        row.style.width = '100%';
+        row.style.boxSizing = 'border-box';
+      });
+      reviewPositionPaperRef.value.querySelectorAll('.opinion-boxes-row .draggable-opinion-box').forEach(b => {
+        b.style.flex = '1 1 0';
+        b.style.maxWidth = '100%';
+        b.style.minWidth = '0';
+        b.style.width = 'auto';
       });
     }
     setupReviewPositionDraggable();
