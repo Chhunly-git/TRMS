@@ -453,7 +453,7 @@ import {
 } from '@/utils/opinionBoxHelper';
 import {
   DOC_CSS, DOC_VERSION_MARK, PAGE_W, PAGE_H,
-  buildTemplate, cleanBodyHtml, collectBlocks, paginate, renderPagesHtml, openPrintPagesWindow, toKhmerNum, extractDocNumberPrefix,
+  buildTemplate, cleanBodyHtml, collectBlocks, paginate, renderPagesHtml, computePageBreakTops, openPrintPagesWindow, toKhmerNum, extractDocNumberPrefix,
   DEFAULT_PAGE1_FOOTER_HTML,
 } from '@/utils/letterComposer';
 
@@ -509,8 +509,8 @@ const getOfficialKhmerDateHtml = () => {
   const month = khmerMonths[d.getMonth()] || 'វិច្ឆិកា';
   const year = toKhmerNum(d.getFullYear());
   return `
-    <div data-field="date-lunar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #222; margin-bottom: 2px; white-space: nowrap;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ................... ខែ............. ឆ្នាំ........ ព.ស.២៥......</div>
-    <div data-field="date-solar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 12pt; color: #111; margin-bottom: 4px; white-space: nowrap;" title="កាលបរិច្ឆេទគ្រឹះសករាជ (ចុចដើម្បីកែ)">រាជធានីភ្នំពេញ ថ្ងៃទី${day} ខែ${month} ឆ្នាំ${year}</div>
+    <div data-field="date-lunar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 11.5pt; color: #222; margin-bottom: 2px; white-space: nowrap; line-height: 1.4;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ................... ខែ............. ឆ្នាំ........ ព.ស.២៥......</div>
+    <div data-field="date-solar" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 11.5pt; color: #111; margin-bottom: 3px; white-space: nowrap; line-height: 1.4;" title="កាលបរិច្ឆេទគ្រឹះសករាជ (ចុចដើម្បីកែ)">រាជធានីភ្នំពេញ ថ្ងៃទី${day} ខែ${month} ឆ្នាំ${year}</div>
   `;
 };
 
@@ -542,26 +542,26 @@ const buildDrafterParts = () => {
   const drafterDataAttr = drafterFilePath ? ` data-file-path="${drafterFilePath}"` : '';
 
   const signatureImgHtml = signatureUrl
-    ? `<div style="text-align: center; margin: 4px 0 2px 0;">
-         <img src="${signatureUrl}"${drafterDataAttr} alt="ហត្ថលេខា" style="height: 60px; max-width: 190px; object-fit: contain; display: inline-block;" />
+    ? `<div style="text-align: center; margin: 2px 0;">
+         <img src="${signatureUrl}"${drafterDataAttr} alt="ហត្ថលេខា" style="height: 42px; max-height: 46px; max-width: 190px; object-fit: contain; display: inline-block;" />
        </div>`
-    : `<div class="digital-signature-placeholder" style="text-align: center; margin: 4px 0 2px 0; min-height: 52px; display: flex; align-items: center; justify-content: center;">
-         <span style="font-family: 'Brush Script MT', 'Segoe Script', cursive, serif; font-size: 20pt; color: #002060; font-weight: bold; border-bottom: 1.5px dashed #002060; padding: 2px 20px; letter-spacing: 1px; display: inline-block;">
+    : `<div class="digital-signature-placeholder" style="text-align: center; margin: 2px 0; min-height: 42px; display: flex; align-items: center; justify-content: center;">
+         <span style="font-family: 'Brush Script MT', 'Segoe Script', cursive, serif; font-size: 16pt; color: #002060; font-weight: bold; border-bottom: 1.5px dashed #002060; padding: 1px 16px; letter-spacing: 1px; display: inline-block;">
            ${officer}
          </span>
        </div>`;
 
   const innerHtml = `
     ${getOfficialKhmerDateHtml()}
-    <div class="lc-moul lc-drafter-dept" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 2px; white-space: nowrap;">
+    <div class="lc-moul lc-drafter-dept" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 11.5pt; color: #000; margin-top: 1px; white-space: nowrap;">
       ${dept}
     </div>
-    ${office ? `<div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; white-space: nowrap;">${office}</div>` : ''}
-    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; margin-top: 4px; white-space: nowrap;">
+    ${office ? `<div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 11.5pt; color: #000; white-space: nowrap;">${office}</div>` : ''}
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 11.5pt; color: #000; margin-top: 2px; white-space: nowrap;">
       ${pos}
     </div>
     ${signatureImgHtml}
-    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; color: #000; white-space: nowrap;">
+    <div class="lc-moul" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 11.5pt; color: #000; white-space: nowrap;">
       ${officer}
     </div>`;
 
@@ -571,7 +571,7 @@ const buildDrafterParts = () => {
 const getReportDrafterHtml = () => {
   const { innerHtml } = buildDrafterParts();
   return `
-    <table class="drafter-signature-table drafter-signature-report" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 10px; margin-bottom: 8px; page-break-inside: avoid; break-inside: avoid; line-height: 1.65; box-sizing: border-box;">
+    <table class="drafter-signature-table drafter-signature-report" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 6px; margin-bottom: 4px; page-break-inside: avoid; break-inside: avoid; line-height: 1.5; box-sizing: border-box;">
       <tr class="lc-report-drafter-row">
         <td class="opinion-left-col" style="width: 38%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;"></td>
         <td class="report-drafter-col" style="width: 62%; max-width: 62%; border: none; vertical-align: top; text-align: center; padding-left: 10px; box-sizing: border-box;">
@@ -1502,10 +1502,11 @@ const applySpacingAll = () => {
 
 const fitToSinglePage = () => {
   if (props.readonly || !paperEditor.value) return;
+  const isReport = props.docType === 'REPORT' || !!paperEditor.value.querySelector('.drafter-signature-report');
   const targets = getAllDocumentSpacingBlocks();
   targets.forEach((el) => {
-    el.style.lineHeight = '1.75';
-    el.style.marginBottom = '2px';
+    el.style.lineHeight = isReport ? '1.6' : '1.75';
+    el.style.marginBottom = isReport ? '1px' : '2px';
     el.style.letterSpacing = '-0.15px';
     el.querySelectorAll('span').forEach((sp) => {
       if (sp.style.letterSpacing) sp.style.letterSpacing = '';
@@ -1513,16 +1514,20 @@ const fitToSinglePage = () => {
   });
   const drafter = paperEditor.value.querySelector('.drafter-signature-table');
   if (drafter) {
-    drafter.style.marginTop = '10px';
-    drafter.style.marginBottom = '8px';
-    drafter.style.lineHeight = '1.6';
+    drafter.style.marginTop = isReport ? '6px' : '10px';
+    drafter.style.marginBottom = isReport ? '4px' : '8px';
+    drafter.style.lineHeight = isReport ? '1.4' : '1.6';
+    const sigImg = drafter.querySelector('.digital-signature-placeholder img, img');
+    if (sigImg && isReport) {
+      sigImg.style.height = '42px';
+    }
   }
   const flowRows = paperEditor.value.querySelectorAll('.opinion-boxes-row');
   flowRows.forEach((r) => {
     r.style.marginTop = '4px';
   });
-  currentLineSpacing.value = 1.75;
-  currentParaSpacing.value = '2px';
+  currentLineSpacing.value = isReport ? 1.6 : 1.75;
+  currentParaSpacing.value = isReport ? '1px' : '2px';
   currentCharSpacing.value = -0.15;
   onEditorInput();
   Swal.fire({
@@ -1573,24 +1578,13 @@ const updateGuides = () => {
   const root = paperEditor.value;
   if (!root || mode.value !== 'write') return;
   sheetHeight.value = root.offsetHeight * scale.value;
-  const { header, flow, keep } = collectBlocks(root);
-  const headerH = header ? outerH(header) : 0;
-  const measureItem = (b) => {
-    if (b.kind === 'li') {
-      const lis = b.list.children;
-      const extra = b.index === lis.length - 1 ? parseFloat(getComputedStyle(b.list).marginBottom || 0) : 0;
-      return { el: b.el, h: b.el.offsetHeight + extra };
-    }
-    return { el: b.el, h: outerH(b.el) };
-  };
-  const r = paginate(flow.map(measureItem), keep.map(measureItem), headerH, footerHeight());
-  const top0 = root.getBoundingClientRect().top;
+  const breakGuides = computePageBreakTops(root, { footerHtml: props.footerHtml });
   const s = scale.value || 1;
-  guides.value = r.pages.slice(1).map((items, i) => ({
-    page: i + 2,
-    top: items[0] ? (items[0].el.getBoundingClientRect().top - top0) / s - 6 : 0,
+  guides.value = breakGuides.map(g => ({
+    page: g.page,
+    top: g.top / s,
   }));
-  pageCount.value = r.pages.length;
+  pageCount.value = breakGuides.length + 1;
 };
 
 const renderPages = (forPrint = false) => {
