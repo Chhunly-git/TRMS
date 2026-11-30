@@ -35,7 +35,7 @@ export function extractDocNumberPrefix(value) {
  * លោកអ្នកអាចចូលមកកែសម្រួលព័ត៌មាន (អាសយដ្ឋាន, លេខទូរស័ព្ទ, អ៊ីមែល, គេហទំព័រ...) ក្នុងប្លុកនេះបានតាមតម្រូវការ
  */
 export const DEFAULT_PAGE1_FOOTER_HTML = `
-<div class="lc-official-page1-footer" style="width: 100%; border-top: 3px solid #1a8a3a; padding-top: 5px; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 8.5pt; line-height: 1.45; color: #222; box-sizing: border-box;">
+<div class="lc-official-page1-footer" style="width: 100%; border-top: 2px solid #1a8a3a; padding-top: 5px; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 8.5pt; line-height: 1.45; color: #222; box-sizing: border-box;">
   <table style="width: 100%; border-collapse: collapse; border: none; margin: 0; padding: 0;">
     <tr>
       <!-- ផ្នែកខាងឆ្វេង៖ ព័ត៌មានស្ថាប័ន អាសយដ្ឋាន (ខ្មែរ និងអង់គ្លេស) -->
@@ -94,14 +94,14 @@ export const DOC_CSS = `
 .lc-lh-l{text-align:center;}
 .lc-lh-c{text-align:center;}
 .lc-logo{width:112px;height:auto;display:inline-block;}
-.lc-k1{font-size:12pt;line-height:1.9;}
-.lc-k2{font-size:12pt;line-height:1.8;}
+.lc-k1{font-size:12pt;line-height:1.5;}
+.lc-k2{font-size:12pt;line-height:1.5;}
 .lc-orn{font-family:'Tacteing','Khmer OS Tacteing',sans-serif!important;font-size:13pt;letter-spacing:normal;line-height:1.2;margin:2px 0;}
-.lc-org{font-size:12pt;line-height:1.85;white-space:nowrap;}
+.lc-org{font-size:12pt;line-height:1.5;white-space:nowrap;}
 .lc-num{font-size:12pt;border-bottom:1.5px solid #08a85a;display:inline-block;padding:0 4px;white-space:nowrap;line-height:1.8;}
-.lc-recipient{margin:8px auto 4px;text-align:center;font-size:12pt;line-height:1.95;}
+.lc-recipient{margin:8px auto 4px;text-align:center;font-size:12pt;line-height:1.5;}
 .lc-doc-title{text-align:center;font-size:12pt;margin:6px 0 10px;}
-.lc-letter-to{margin:0 0 12px 45%;line-height:2;}
+.lc-letter-to{margin:0 0 12px 45%;line-height:1;}
 /* subject & references */
 .lc-subj{width:100%!important;border-collapse:collapse;table-layout:fixed!important;margin:2px 0 10px;}
 .lc-subj td{vertical-align:top!important;padding:0 4px 3px 4px!important;border:none!important;}
@@ -114,14 +114,16 @@ export const DOC_CSS = `
 .lc-body table{border-collapse:collapse;width:100%;margin:6px 0 10px;line-height:1.6;}
 .lc-body td,.lc-body th{border:1px solid #333;padding:4px 8px;vertical-align:top;text-indent:0;}
 .lc-closing{margin-top:6px;}
-.lc-doc .drafter-signature-table{margin-top:10px!important;margin-bottom:10px!important;}
-.lc-doc .drafter-signature-report,.lc-doc .drafter-signature-table.drafter-signature-report{width:100%!important;max-width:100%!important;table-layout:auto!important;}
-.lc-doc .drafter-signature-report td.report-drafter-col,.lc-doc .drafter-signature-report .lc-report-drafter-row td{width:100%!important;max-width:100%!important;text-align:right!important;padding:0!important;}
-.lc-doc .report-drafter-wrap{display:inline-block!important;text-align:center!important;min-width:320px!important;max-width:100%!important;}
+.lc-doc .drafter-signature-table{margin-top:10px!important;margin-bottom:8px!important;}
+.lc-doc .drafter-signature-report,.lc-doc .drafter-signature-table.drafter-signature-report{width:100%!important;max-width:100%!important;table-layout:fixed!important;}
+.lc-doc .drafter-signature-report td.opinion-left-col{width:48%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-right:10px!important;box-sizing:border-box!important;}
+.lc-doc .drafter-signature-report td.report-drafter-col{width:52%!important;border:none!important;vertical-align:top!important;text-align:center!important;padding-left:10px!important;box-sizing:border-box!important;}
+.lc-doc .report-drafter-wrap{display:inline-block!important;text-align:center!important;width:100%!important;max-width:100%!important;line-height:1.65!important;}
 .lc-doc .report-drafter-wrap>div:not(.digital-signature-placeholder){font-size:12pt!important;}
 .lc-doc .report-drafter-wrap>div.lc-moul,.lc-doc .report-drafter-wrap>div:not([data-field]):not(.digital-signature-placeholder){font-family:'Khmer OS Muol Light','Moul',serif!important;}
 .lc-doc .draggable-opinion-box,.lc-page .draggable-opinion-box{display:inline-block!important;vertical-align:top!important;box-sizing:border-box!important;}
-.lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:flex-start!important;gap:8px 14px!important;width:100%!important;margin-top:8px!important;clear:both!important;box-sizing:border-box!important;}
+.lc-doc .opinion-boxes-row,.lc-page .opinion-boxes-row,.opinion-boxes-row{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:flex-start!important;gap:8px 12px!important;width:100%!important;margin-top:6px!important;clear:both!important;box-sizing:border-box!important;}
+.lc-doc .opinion-boxes-row .draggable-opinion-box{flex:0 0 205px!important;max-width:210px!important;}
 /* Submission Note (កំណត់បង្ហាញ) two-column layout */
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"]{margin:-16px -10px 2px -29px!important;}
 .lc-doc .lc-header[data-doc-type="SUBMISSION_NOTE"] .lc-logo{width:94px!important;}
@@ -428,14 +430,20 @@ export function collectBlocks(root) {
   let inKeep = false;
   Array.from(root.children).forEach((k) => {
     if (k.matches('[data-region="header"]')) { header = k; return; }
-    if (!inKeep && (k.matches('[data-field="closing"]') || k.matches('.drafter-signature-table') || k.matches('.lc-sn-office-row'))) inKeep = true;
-    if (inKeep) { keep.push({ el: k, kind: 'keep' }); return; }
     if (k.matches('[data-region="body"]')) {
       Array.from(k.children).forEach((c) => {
         if (c.tagName === 'OL' || c.tagName === 'UL') {
           Array.from(c.children).forEach((li, index) => flow.push({ el: li, kind: 'li', list: c, index }));
         } else flow.push({ el: c, kind: 'body' });
       });
+      return;
+    }
+    // Start keep block at drafter signature, submission office row, or opinion boxes flow row
+    if (!inKeep && (k.matches('.drafter-signature-table') || k.matches('.lc-sn-office-row') || k.matches('.opinion-boxes-row'))) {
+      inKeep = true;
+    }
+    if (inKeep) {
+      keep.push({ el: k, kind: 'keep' });
       return;
     }
     flow.push({ el: k, kind: 'flow' });

@@ -229,6 +229,14 @@
             @click="applySpacingAll"
             title="អនុវត្តគម្លាតដែលបានជ្រើសទៅខ្លឹមសារទាំងអស់"
           >ទាំងអស់</button>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-success font-weight-bold ml-1 lc-fit-1page-btn"
+            @click="fitToSinglePage"
+            title="បង្រួមឯកសារឱ្យស្ថិតក្នុង ១ទំព័រស្អាត (Fit to 1 Page)"
+          >
+            <i class="fas fa-compress-arrows-alt mr-1"></i>បង្រួម ១ទំព័រ
+          </button>
         </div>
         <span class="lc-format-hint d-none d-lg-inline-flex align-items-center ml-auto">
           <i class="fas fa-info-circle mr-1 text-primary"></i>កែទម្រង់បានក្នុង «ខ្លឹមសារ» «ឃ្លាបញ្ចប់» និងប្រើ «មូល» ក្នុង «កម្មវត្ថុ» · ផ្ដាច់ទំព័រស្វ័យប្រវត្តិ
@@ -563,10 +571,11 @@ const buildDrafterParts = () => {
 const getReportDrafterHtml = () => {
   const { innerHtml } = buildDrafterParts();
   return `
-    <table class="drafter-signature-table drafter-signature-report" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 30px; margin-bottom: 25px; page-break-inside: avoid; break-inside: avoid; line-height: 2.1; box-sizing: border-box;">
+    <table class="drafter-signature-table drafter-signature-report" data-region="signature" style="width: 100%; max-width: 100%; border: none; border-collapse: collapse; margin-top: 10px; margin-bottom: 8px; page-break-inside: avoid; break-inside: avoid; line-height: 1.65; box-sizing: border-box;">
       <tr class="lc-report-drafter-row">
-        <td class="report-drafter-col" style="width: 100%; max-width: 100%; border: none; vertical-align: top; text-align: right; box-sizing: border-box; padding: 0;">
-          <div class="report-drafter-wrap" style="display: inline-block; text-align: center; min-width: 320px; max-width: 100%; overflow-wrap: break-word;">
+        <td class="opinion-left-col" style="width: 48%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;"></td>
+        <td class="report-drafter-col" style="width: 52%; max-width: 52%; border: none; vertical-align: top; text-align: center; padding-left: 10px; box-sizing: border-box;">
+          <div class="report-drafter-wrap" style="display: inline-block; text-align: center; width: 100%; max-width: 100%; overflow-wrap: break-word;">
             ${innerHtml}
           </div>
         </td>
@@ -931,36 +940,37 @@ const normalizeReportDrafter = (root) => {
 
   const drafterTable = root.querySelector('.drafter-signature-table');
   if (!drafterTable) return;
+  drafterTable.classList.add('drafter-signature-report');
 
-  const leftCol = drafterTable.querySelector('.opinion-left-col');
-  const rightCol = drafterTable.querySelector('td:last-child');
-  if (leftCol && rightCol && leftCol !== rightCol) {
-    if (!leftCol.querySelector('.draggable-opinion-box') && !leftCol.textContent.trim()) {
-      leftCol.remove();
-      drafterTable.classList.add('drafter-signature-report');
-      rightCol.className = 'report-drafter-col';
-      rightCol.style.width = '100%';
-      rightCol.style.maxWidth = '100%';
-      rightCol.style.textAlign = 'right';
-      rightCol.style.paddingLeft = '0';
-      rightCol.style.paddingRight = '0';
-      if (!rightCol.querySelector('.report-drafter-wrap')) {
-        const wrap = document.createElement('div');
-        wrap.className = 'report-drafter-wrap';
-        wrap.style.cssText = 'display: inline-block; text-align: center; min-width: 320px; max-width: 100%;';
-        while (rightCol.firstChild) wrap.appendChild(rightCol.firstChild);
-        rightCol.appendChild(wrap);
-      }
-    }
-  } else if (rightCol && !rightCol.querySelector('.report-drafter-wrap')) {
-    drafterTable.classList.add('drafter-signature-report');
+  let leftCol = drafterTable.querySelector('.opinion-left-col');
+  let rightCol = drafterTable.querySelector('td:last-child');
+  const row = drafterTable.querySelector('tr');
+
+  // If table only has 1 column, attach opinion-left-col (48%) so leaders can place opinion side-by-side
+  if (!leftCol && row && rightCol) {
+    leftCol = document.createElement('td');
+    leftCol.className = 'opinion-left-col';
+    leftCol.style.cssText = 'width: 48%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;';
     rightCol.className = 'report-drafter-col';
-    rightCol.style.width = '100%';
-    rightCol.style.maxWidth = '100%';
-    rightCol.style.textAlign = 'right';
+    rightCol.style.width = '52%';
+    rightCol.style.maxWidth = '52%';
+    rightCol.style.paddingLeft = '10px';
+    rightCol.style.boxSizing = 'border-box';
+    row.insertBefore(leftCol, rightCol);
+  } else if (leftCol && rightCol && leftCol !== rightCol) {
+    leftCol.style.width = '48%';
+    leftCol.style.boxSizing = 'border-box';
+    rightCol.className = 'report-drafter-col';
+    rightCol.style.width = '52%';
+    rightCol.style.maxWidth = '52%';
+    rightCol.style.paddingLeft = '10px';
+    rightCol.style.boxSizing = 'border-box';
+  }
+
+  if (rightCol && !rightCol.querySelector('.report-drafter-wrap')) {
     const wrap = document.createElement('div');
     wrap.className = 'report-drafter-wrap';
-    wrap.style.cssText = 'display: inline-block; text-align: center; min-width: 320px; max-width: 100%;';
+    wrap.style.cssText = 'display: inline-block; text-align: center; width: 100%; max-width: 100%;';
     while (rightCol.firstChild) wrap.appendChild(rightCol.firstChild);
     rightCol.appendChild(wrap);
   }
@@ -1490,6 +1500,41 @@ const applySpacingAll = () => {
   Swal.fire({ toast: true, position: 'bottom', icon: 'success', timer: 1800, showConfirmButton: false, title: 'បានអនុវត្តគម្លាតទៅខ្លឹមសារទាំងអស់' });
 };
 
+const fitToSinglePage = () => {
+  if (props.readonly || !paperEditor.value) return;
+  const targets = getAllDocumentSpacingBlocks();
+  targets.forEach((el) => {
+    el.style.lineHeight = '1.75';
+    el.style.marginBottom = '2px';
+    el.style.letterSpacing = '-0.15px';
+    el.querySelectorAll('span').forEach((sp) => {
+      if (sp.style.letterSpacing) sp.style.letterSpacing = '';
+    });
+  });
+  const drafter = paperEditor.value.querySelector('.drafter-signature-table');
+  if (drafter) {
+    drafter.style.marginTop = '10px';
+    drafter.style.marginBottom = '8px';
+    drafter.style.lineHeight = '1.6';
+  }
+  const flowRows = paperEditor.value.querySelectorAll('.opinion-boxes-row');
+  flowRows.forEach((r) => {
+    r.style.marginTop = '4px';
+  });
+  currentLineSpacing.value = 1.75;
+  currentParaSpacing.value = '2px';
+  currentCharSpacing.value = -0.15;
+  onEditorInput();
+  Swal.fire({
+    toast: true,
+    position: 'bottom',
+    icon: 'success',
+    timer: 2000,
+    showConfirmButton: false,
+    title: 'បានបង្រួមគម្លាតឱ្យស្ថិតក្នុង ១ទំព័រស្អាត!',
+  });
+};
+
 const updateWordCount = () => {
   const body = paperEditor.value?.querySelector('[data-region="body"]');
   const text = (body?.innerText || '').trim();
@@ -1960,6 +2005,14 @@ onUnmounted(() => {
   padding: 2px 7px !important;
   height: 27px !important;
   line-height: 1.2 !important;
+}
+
+.lc-fit-1page-btn {
+  font-size: 11px !important;
+  padding: 2px 8px !important;
+  height: 27px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
 }
 
 .lc-format-hint {

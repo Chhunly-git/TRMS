@@ -201,10 +201,28 @@ export const embedOpinionBoxIntoDom = (rootEl, boxHtml, placement = 'AUTO', opti
 
   const mode = placement || 'AUTO';
   const drafterTable = rootEl.querySelector('.drafter-signature-table');
-  const leftCol = drafterTable?.querySelector('.opinion-left-col') || null;
+  let leftCol = drafterTable?.querySelector('.opinion-left-col') || null;
+
+  // If drafterTable exists but has no left column (e.g. single-column report drafter),
+  // dynamically attach opinion-left-col so Leader 1 sits side-by-side with 0px extra height!
+  if (!leftCol && drafterTable) {
+    const row = drafterTable.querySelector('tr');
+    const existingTd = row?.querySelector('td');
+    if (row && existingTd) {
+      leftCol = document.createElement('td');
+      leftCol.className = 'opinion-left-col';
+      leftCol.style.cssText = 'width: 48%; border: none; vertical-align: top; text-align: center; padding-right: 10px; box-sizing: border-box;';
+      existingTd.style.width = '52%';
+      existingTd.style.maxWidth = '52%';
+      existingTd.style.paddingLeft = '10px';
+      existingTd.style.boxSizing = 'border-box';
+      row.insertBefore(leftCol, existingTd);
+    }
+  }
+
   const leftBoxesCount = leftCol ? leftCol.querySelectorAll('.draggable-opinion-box').length : 0;
 
-  // AUTO (or SIDE_BY_SIDE_LEFT): use leftCol beside drafter for box #1, then compact multi-column row below drafter
+  // AUTO (or SIDE_BY_SIDE_LEFT): use leftCol beside drafter for box #1, then compact 3-column grid row below drafter for remaining leaders
   if (mode === 'AUTO' || mode === 'SIDE_BY_SIDE_LEFT') {
     if (leftCol && leftBoxesCount === 0) {
       leftCol.insertAdjacentHTML('beforeend', boxHtml);
