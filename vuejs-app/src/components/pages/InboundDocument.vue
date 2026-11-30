@@ -4963,26 +4963,35 @@ const openReviewResponseModal = async (doc) => {
 
 const isResponseReviewV2 = computed(() => (responseReviewWorkingHtml.value || '').includes(DOC_VERSION_MARK));
 
-const responseReviewPositionPaperStyle = computed(() => (
-  isResponseReviewV2.value
+const responseReviewPositionPaperStyle = computed(() => {
+  const content = responseReviewWorkingHtml.value || '';
+  const match = content.match(/class=["'][^"']*page-break/g);
+  const count = match ? match.length : 0;
+  const pages = Math.max(1, count + 1);
+  const minH = pages * 1123 + (pages - 1) * 60;
+  return isResponseReviewV2.value
     ? {
         width: '794px',
-        minHeight: '1123px',
+        minHeight: `${minH}px`,
+        height: 'auto',
         padding: '38px 57px 56px 76px',
         boxSizing: 'border-box',
         position: 'relative',
         fontFamily: "'Khmer OS Siemreap', 'Siemreap', sans-serif",
         fontSize: '12pt',
         color: '#111',
+        backgroundColor: '#ffffff',
       }
     : {
         width: '210mm',
-        minHeight: '297mm',
+        minHeight: `${pages * 297}mm`,
+        height: 'auto',
         padding: '25mm 20mm 20mm 25mm',
         boxSizing: 'border-box',
         position: 'relative',
-      }
-));
+        backgroundColor: '#ffffff',
+      };
+});
 
 const setupResponseReviewPositionDraggable = () => {
   if (cleanupResponseReviewDraggable) {

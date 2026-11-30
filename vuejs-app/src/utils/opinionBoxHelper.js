@@ -106,19 +106,19 @@ export const generateDraggableOpinionBoxHtml = ({
       <span class="box-handle handle-bc" data-handle="bc"></span>
       <span class="box-handle handle-br" data-handle="br"></span>
 
-      <!-- 1. Opinion Comment: Khmer OS Siemreap, 11pt -->
-      <div class="opinion-box-comment" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 11pt; color: #000; line-height: 1.4; margin-bottom: 2px; white-space: pre-line; outline: none; word-break: break-word;">${safeComment}</div>
+      <!-- 1. Opinion Comment: Khmer OS Siemreap, 11pt, Blue ink -->
+      <div class="opinion-box-comment" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 11pt; color: #002060; font-weight: 500; line-height: 1.4; margin-bottom: 2px; white-space: pre-line; outline: none; word-break: break-word;">${safeComment}</div>
 
       <!-- 2. Signature image or styled text -->
       <div class="opinion-box-sig" style="text-align: center; margin: 2px 0; min-height: 44px; display: flex; align-items: center; justify-content: center;">
         ${sigHtml}
       </div>
 
-      <!-- 3. Date in Siemreap, 11pt -->
-      <div class="opinion-box-date" style="font-size: 11pt; color: #111; margin: 1px 0; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; outline: none; line-height: 1.3;">${safeDateStr}</div>
+      <!-- 3. Date in Siemreap, 11pt, Blue ink -->
+      <div class="opinion-box-date" style="font-size: 11pt; color: #002060; margin: 1px 0; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; outline: none; line-height: 1.3;">${safeDateStr}</div>
 
-      <!-- 4. Reviewer Name in Siemreap, 11pt -->
-      <div class="opinion-box-signer" style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 11pt; color: #000; margin-top: 1px; line-height: 1.3;">
+      <!-- 4. Reviewer Name in Khmer OS Muol Light -->
+      <div class="opinion-box-signer" style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 11pt; color: #000; margin-top: 2px; line-height: 1.3;">
         ${safeReviewerName}
       </div>
     </div>
@@ -534,28 +534,23 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
       box.style.margin = '0';
 
       const inGrid = box.closest('.opinion-left-col, .opinion-boxes-row');
-      if (inGrid) {
+      const attrX = box.getAttribute('data-offset-x');
+      const attrY = box.getAttribute('data-offset-y');
+      if (attrX !== null || attrY !== null) {
+        const posX = parseFloat(attrX) || 0;
+        const posY = parseFloat(attrY) || 0;
+        box.style.position = 'relative';
+        box.style.left = `${posX}px`;
+        box.style.top = `${posY}px`;
+      } else if (inGrid) {
         box.style.position = 'relative';
         box.style.left = '0px';
         box.style.top = '0px';
-        box.removeAttribute('data-offset-x');
-        box.removeAttribute('data-offset-y');
         if (box.closest('.opinion-boxes-row')) {
           box.style.flex = '1 1 0';
           box.style.maxWidth = '100%';
           box.style.minWidth = '0';
           box.style.width = 'auto';
-        }
-      } else {
-        // Restore position from data-offset-x and data-offset-y
-        const attrX = box.getAttribute('data-offset-x');
-        const attrY = box.getAttribute('data-offset-y');
-        if (attrX !== null || attrY !== null) {
-          const posX = parseFloat(attrX) || 0;
-          const posY = parseFloat(attrY) || 0;
-          box.style.position = 'relative';
-          box.style.left = `${posX}px`;
-          box.style.top = `${posY}px`;
         }
       }
 
@@ -576,17 +571,21 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
       if (commentEl) {
         commentEl.style.fontFamily = "'Khmer OS Siemreap', 'Siemreap', sans-serif";
         commentEl.style.fontSize = "11pt";
+        commentEl.style.color = "#002060";
+        commentEl.style.fontWeight = "500";
         commentEl.style.lineHeight = "1.4";
       }
       const dateEl = box.querySelector('.opinion-box-date');
       if (dateEl) {
         dateEl.style.fontFamily = "'Khmer OS Siemreap', 'Siemreap', sans-serif";
         dateEl.style.fontSize = "11pt";
+        dateEl.style.color = "#002060";
       }
       const signerEl = box.querySelector('.opinion-box-signer');
       if (signerEl) {
-        signerEl.style.fontFamily = "'Khmer OS Siemreap', 'Siemreap', sans-serif";
+        signerEl.style.fontFamily = "'Khmer OS Muol Light', 'Moul', serif";
         signerEl.style.fontSize = "11pt";
+        signerEl.style.marginTop = "2px";
       }
 
       // 4. Ensure handles have data-handle attribute
@@ -768,13 +767,8 @@ export const setupDraggableOpinionBoxes = (containerEl, onDragEnd, options = {})
     }
 
     if (isDragging) {
-      const cr = containerEl.getBoundingClientRect();
-      const br = activeEl.getBoundingClientRect();
-      const scX = sc.x || 1;
-      const minLeft = origLeft - (br.left - (cr.left + 4)) / scX;
-      const maxLeft = origLeft + (cr.right - 4 - br.right) / scX;
-      // Allow free positioning (including intentional overlaps between boxes to save vertical space)
-      const candLeft = Math.round(Math.max(minLeft, Math.min(maxLeft, origLeft + dx)));
+      // Free dragging anywhere across the document page without strict boundary limits
+      const candLeft = Math.round(origLeft + dx);
       const candTop = Math.round(origTop + dy);
 
       applyBoxOffset(activeEl, candLeft, candTop);

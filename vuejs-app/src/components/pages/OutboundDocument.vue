@@ -1097,7 +1097,25 @@
                 </ul>
 
                 <!-- Action button on tab 1: Print & View mode toggle -->
-                <div v-if="viewTab === 'doc'" class="d-flex align-items-center gap-2">
+                <div v-if="viewTab === 'doc'" class="d-flex align-items-center flex-wrap gap-2">
+                  <button
+                    v-if="canEdit(currentViewDoc)"
+                    type="button"
+                    class="btn btn-sm btn-warning font-weight-bold text-dark shadow-xs mr-2"
+                    @click="editFromViewModal"
+                    title="កែសម្រួលឯកសារនេះ"
+                  >
+                    <i class="fas fa-edit mr-1"></i> កែសម្រួល
+                  </button>
+                  <button
+                    v-if="canReview(currentViewDoc)"
+                    type="button"
+                    class="btn btn-sm btn-primary font-weight-bold shadow-xs mr-2"
+                    @click="reviewFromViewModal"
+                    :title="isDg ? 'ពិនិត្យ និងចុះហត្ថលេខាឯកភាព' : 'ពិនិត្យ និងចារឆ្លងបន្ត'"
+                  >
+                    <i class="fas fa-clipboard-check mr-1"></i> បំពេញយោបល់
+                  </button>
                   <button
                     v-if="isViewDocV2 && canEditPositionInDetail"
                     type="button"
@@ -2252,25 +2270,33 @@ const openReviewActionModal = (doc) => {
 const isReviewWorkingV2 = computed(() => (reviewWorkingHtml.value || '').includes('data-doc-v="2"'));
 
 const reviewPositionPaperStyle = computed(() => {
+  const content = reviewWorkingHtml.value || '';
+  const match = content.match(/class=["'][^"']*page-break/g);
+  const count = match ? match.length : 0;
+  const pages = Math.max(1, count + 1);
+  const minH = pages * 1123 + (pages - 1) * 60;
   if (isReviewWorkingV2.value) {
     return {
       width: '794px',
-      minHeight: '1123px',
+      minHeight: `${minH}px`,
+      height: 'auto',
       padding: '38px 57px 56px 76px',
       boxSizing: 'border-box',
       position: 'relative',
       fontFamily: "'Khmer OS Siemreap', 'Siemreap', sans-serif",
       fontSize: '12pt',
-      lineHeight: '1.95',
       color: '#111',
+      backgroundColor: '#ffffff',
     };
   }
   return {
     width: '210mm',
-    minHeight: '297mm',
+    minHeight: `${pages * 297}mm`,
+    height: 'auto',
     padding: '25mm 20mm 20mm 25mm',
     boxSizing: 'border-box',
     position: 'relative',
+    backgroundColor: '#ffffff',
   };
 });
 
@@ -2501,6 +2527,24 @@ const previewPaperStyle = computed(() => {
     backgroundColor: '#ffffff'
   };
 });
+
+const editFromViewModal = (doc) => {
+  const target = doc || currentViewDoc.value;
+  if (!target) return;
+  showViewModal.value = false;
+  nextTick(() => {
+    openEditModal(target);
+  });
+};
+
+const reviewFromViewModal = () => {
+  if (!currentViewDoc.value) return;
+  const docToReview = currentViewDoc.value;
+  showViewModal.value = false;
+  nextTick(() => {
+    openReviewActionModal(docToReview);
+  });
+};
 
 const canEditPositionInDetail = computed(() => {
   if (!currentViewDoc.value) return false;
@@ -2733,7 +2777,10 @@ const activeDisplayDoc = computed(() => {
 });
 
 const openViewModal = async (doc) => {
-  currentViewDoc.value = doc;
+  currentViewDoc.value = { ...doc };
+  if (!currentViewDoc.value.response_number && (doc.document_number || doc.doc_number)) {
+    currentViewDoc.value.response_number = doc.document_number || doc.doc_number;
+  }
   activeViewTab.value = 'ALL';
   originalContentBackup.value = doc.content || '';
   hasMovedOpinionBox.value = false;
@@ -2745,8 +2792,12 @@ const openViewModal = async (doc) => {
   try {
     const res = await apiGetOutboundDocument(doc.id);
     if (res.data?.data) {
-      currentViewDoc.value = res.data.data;
-      originalContentBackup.value = res.data.data.content || '';
+      const full = res.data.data;
+      if (!full.response_number && (doc.response_number || doc.document_number || doc.doc_number)) {
+        full.response_number = doc.response_number || doc.document_number || doc.doc_number;
+      }
+      currentViewDoc.value = full;
+      originalContentBackup.value = full.content || '';
       if (res.data.data.revisions?.length >= 2) {
         const sorted = [...res.data.data.revisions].sort((a, b) => a.revision_number - b.revision_number);
         selectedFromRevId.value = sorted[sorted.length - 2].id;
@@ -2974,11 +3025,6 @@ const deleteAction = async (doc) => {
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចលុបបានឡើយ!' });
   }
-};
-
-const editFromViewModal = (doc) => {
-  showViewModal.value = false;
-  openEditModal(doc);
 };
 
 // Permission Helpers
