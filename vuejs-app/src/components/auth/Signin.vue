@@ -128,7 +128,7 @@ async function signIn() {
     userStore.setState(data.user);
     userStore.setSanctumToken(data.token, rememberMe.value);
     resetAllState();
-    router.replace({ name: "dashboard" });
+    router.replace(userStore.firstAllowedRoute);
     return CloseModal();
   } catch (error) {
     const { response } = error;

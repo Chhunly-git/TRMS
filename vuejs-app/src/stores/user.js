@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { DEFAULT_OFFICER_PERMISSIONS, MENU_ROUTE_PRIORITY } from '@/constants/menuPermissions';
 
 // Dynamic Storage Adapter: ប្តូររវាង localStorage (Remember Me) និង sessionStorage (Auto-logout ពេលបិទ Browser)
 const dynamicStorage = {
@@ -121,7 +122,8 @@ export const useUserStore = defineStore('user',
       disciplinary_actions: [],
       educations: [],
       languages: [],
-      permissions: [],
+      permissions: null,
+      permissions_customized: false,
     }),
     getters: {
       isAuthenticated: (state) => !!state.id,
@@ -131,22 +133,36 @@ export const useUserStore = defineStore('user',
         if (!lvl) return false;
         return String(lvl).trim().toUpperCase() === 'ADMIN';
       },
-      // ពិនិត្យសិទ្ធិលើមុខងារ ឬម៉ឺនុយនីមួយៗ
+      // ពិនិត្យសិទ្ធិលើមុខងារ ឬម៉ឺនុយនីមួយៗ (គោរពការបិទ-បើករបស់ Admin 100%)
       can: (state) => (permissionKey) => {
         const lvl = state.level || localStorage.getItem("user_level") || sessionStorage.getItem("user_level");
         if (lvl && String(lvl).trim().toUpperCase() === 'ADMIN') {
           return true;
         }
-        // សិទ្ធិមូលដ្ឋានដែលមន្ត្រីគ្រប់រូបត្រូវតែអាចប្រើប្រាស់បាន
-        const baseOfficerPerms = ['dashboard', 'profile', 'weekly-reports', 'leave-requests', 'inbound-documents'];
-        if (baseOfficerPerms.includes(permissionKey)) {
+        // null = មិនទាន់បានកំណត់ផ្ទាល់ខ្លួន -> ប្រើឈុតលំនាំដើមមន្ត្រី
+        if (state.permissions === null || state.permissions === undefined) {
+          return DEFAULT_OFFICER_PERMISSIONS.includes(permissionKey);
+        }
+        if (!Array.isArray(state.permissions)) {
+          return false;
+        }
+        if (state.permissions.includes('all')) {
           return true;
         }
-        const defaultPerms = ['dashboard', 'profile', 'my-attendances', 'document-templates', 'work-schedules', 'meeting-rooms', 'weekly-reports', 'leave-requests', 'inbound-documents', 'working-groups'];
-        if (!state.permissions || !Array.isArray(state.permissions) || state.permissions.length === 0) {
-          return defaultPerms.includes(permissionKey);
-        }
+        // Array (រួមទាំង [] = បិទទាំងអស់) -> គោរពតាមការកំណត់ 100%
         return state.permissions.includes(permissionKey);
+      },
+      // ស្វែងរក Route ដំបូងដែល User មានសិទ្ធិចូលប្រើ (ការពារ Redirect Loop)
+      firstAllowedRoute() {
+        if (this.isAdmin) {
+          return { name: 'dashboard' };
+        }
+        for (const item of MENU_ROUTE_PRIORITY) {
+          if (this.can(item.key)) {
+            return { name: item.routeName };
+          }
+        }
+        return { name: 'no-access' };
       },
       // ពិនិត្យថាតើមន្ត្រីមានសិទ្ធិលើម៉ឺនុយគ្រប់គ្រងណាមួយដែរឬទេ
       hasAnyAdminPermission: (state) => {
@@ -155,7 +171,6 @@ export const useUserStore = defineStore('user',
           return true;
         }
         const adminPerms = [
-          'dashboard',
           'manage-document-templates',
           'manage-meeting-rooms',
           'users',
@@ -163,10 +178,11 @@ export const useUserStore = defineStore('user',
           'departments',
           'divisions',
           'positions',
+          'working-groups',
+          'workflow-setup',
           'backups',
           'inbound-documents-receptionist',
           'inbound-documents-assistant',
-          'working-groups'
         ];
         if (!Array.isArray(state.permissions)) return false;
         return adminPerms.some(p => state.permissions.includes(p));
@@ -290,7 +306,8 @@ export const useUserStore = defineStore('user',
         this.disciplinary_actions = user.disciplinary_actions || [];
         this.educations = user.educations || [];
         this.languages = user.languages || [];
-        this.permissions = user.permissions || [];
+        this.permissions = Array.isArray(user.permissions) ? [...user.permissions] : null;
+        this.permissions_customized = Boolean(user.permissions_customized);
       },
 
       resetState() {
@@ -390,7 +407,8 @@ export const useUserStore = defineStore('user',
         this.disciplinary_actions = [];
         this.educations = [];
         this.languages = [];
-        this.permissions = [];
+        this.permissions = null;
+        this.permissions_customized = false;
 
         localStorage.removeItem("user_level");
         sessionStorage.removeItem("user_level");

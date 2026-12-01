@@ -60,9 +60,10 @@ router.beforeEach((to, from) => {
     if (to.name !== 'auth.signin') return { name: 'auth.signin' };
   }
 
-  // ២. បើបាន Login រួចហើយ តែព្យាយាមចូលទំព័រ Public/Signin -> បញ្ជូនទៅ Dashboard
+  // ២. បើបាន Login រួចហើយ តែព្យាយាមចូលទំព័រ Public/Signin -> បញ្ជូនទៅទំព័រដំបូងដែលមានសិទ្ធិ
   if (!guarded && isAuth) {
-    if (to.name !== 'dashboard') return { name: 'dashboard' };
+    const target = userStore.firstAllowedRoute;
+    if (to.name !== target.name) return target;
   }
 
   return true;

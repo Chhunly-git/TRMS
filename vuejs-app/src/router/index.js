@@ -32,6 +32,7 @@ import InboundDocumentRoutingSlip from "@/components/pages/InboundDocumentRoutin
 import OutboundDocument from "@/components/pages/OutboundDocument.vue";
 import WorkingGroup from "@/components/pages/WorkingGroup.vue";
 import WorkflowSetup from "@/components/pages/WorkflowSetup.vue";
+import NoAccess from "@/components/pages/NoAccess.vue";
 
 
 // Layout Components
@@ -95,7 +96,7 @@ const router = createRouter({
         right_sidebar: RightSidebar,
         
       },
-      meta: { guarded: true },
+      meta: { guarded: true, permission: "setting" },
     },
     {
       path: "/my-attendances",
@@ -326,7 +327,7 @@ const router = createRouter({
         left_sidebar: LeftSidebar,
         right_sidebar: RightSidebar,
       },
-      meta: { guarded: true },
+      meta: { guarded: true, permission: "outbound-documents" },
     },
     {
       path: "/working-groups",
@@ -348,7 +349,18 @@ const router = createRouter({
         left_sidebar: LeftSidebar,
         right_sidebar: RightSidebar,
       },
-      meta: { guarded: true, requiresAdminOrDg: true },
+      meta: { guarded: true, permission: "workflow-setup" },
+    },
+    {
+      path: "/no-access",
+      name: "no-access",
+      components: {
+        default: NoAccess,
+        navbar: Navbar,
+        left_sidebar: LeftSidebar,
+        right_sidebar: RightSidebar,
+      },
+      meta: { guarded: true },
     },
     {
       path: "/:pathMatch(.*)*",
@@ -375,32 +387,28 @@ router.beforeEach((to, from) => {
 
   // 2. ប្រសិនបើជា ADMIN មានសិទ្ធិចូលគ្រប់ route ទាំងអស់
   if (userLevel && userLevel.toUpperCase() === "ADMIN") {
-    return true;
-  }
-
-  // 2.1 ពិនិត្យសិទ្ធិសម្រាប់ទំព័រ Workflow Setup (មានតែ Admin និង អគ្គនាយក)
-  if (to.meta.requiresAdminOrDg) {
-    const posLevel = userStore.position?.level ? Number(userStore.position.level) : null;
-    const isDg = posLevel === 1;
-    if (isDg) {
-      return true;
+    if (to.name === "no-access") {
+      return { name: "dashboard" };
     }
-    return { name: "profile" };
+    return true;
   }
 
   // 3. ឆែកមើលថាតើ route នេះត្រូវការសិទ្ធិ (permission) ដែរឬទេ?
   if (to.meta.permission) {
     if (userStore.can(to.meta.permission)) {
       return true;
-    } else {
-      // បើគ្មានសិទ្ធិ បញ្ជូនទៅកាន់ទំព័រ Profile វិញ
-      return { name: "profile" };
     }
+    // បើគ្មានសិទ្ធិ បញ្ជូនទៅទំព័រដំបូងដែលមានសិទ្ធិ (ឬ /no-access បើគ្មានម៉ឺនុយសោះ)
+    const fallback = userStore.firstAllowedRoute;
+    if (fallback.name !== to.name) {
+      return fallback;
+    }
+    return { name: "no-access" };
   }
 
   // 4. ពិនិត្យ fallback សម្រាប់ requiresAdmin
   if (to.meta.requiresAdmin) {
-    return { name: "profile" };
+    return userStore.firstAllowedRoute;
   }
 
   // សម្រាប់ Route ផ្សេងទៀតដែលមិនមានការកំណត់

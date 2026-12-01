@@ -690,7 +690,8 @@ public function getProfile(Request $request)
     {
         $request->validate([
             'permissions' => 'nullable|array',
-            'permissions.*' => 'string'
+            'permissions.*' => 'string',
+            'reset_default' => 'nullable|boolean',
         ]);
 
         $user = User::findOrFail($id);
@@ -712,7 +713,12 @@ public function getProfile(Request $request)
             ], 403);
         }
 
-        $user->permissions = $request->permissions ?? [];
+        if ($request->boolean('reset_default')) {
+            $user->permissions = null;
+        } else {
+            $perms = $request->input('permissions', []);
+            $user->permissions = is_array($perms) ? array_values(array_unique($perms)) : [];
+        }
         $user->save();
 
         return response([
