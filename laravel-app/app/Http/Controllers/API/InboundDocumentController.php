@@ -1196,9 +1196,6 @@ class InboundDocumentController extends Controller
             return $doc->fresh(['registeredByUser', 'assistant']);
         });
 
-        // Telegram Notification for DG
-        $this->telegram->notifySubmittedToDg($doc);
-
         return response()->json([
             'message' => "បានចុះលេខចូល {$doc->dg_inbound_number} និងដាក់ជូនឯកឧត្តមអគ្គនាយករួចរាល់!",
             'document' => $doc,

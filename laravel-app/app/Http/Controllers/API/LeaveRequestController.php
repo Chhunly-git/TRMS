@@ -1284,11 +1284,11 @@ class LeaveRequestController extends Controller
             if ($action === 'FORWARD' && isset($nextApprover)) {
                 $this->telegram->notifyLeaveRequestForwarded($leaveRequest, $viewer, $nextApprover, $remarks);
             } elseif ($action === 'APPROVE') {
-                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, true, $remarks);
+                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, 'APPROVED', $remarks);
             } elseif ($action === 'REJECT') {
-                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, false, $request->rejection_reason ?: $remarks);
+                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, 'REJECTED', $request->rejection_reason ?: $remarks);
             } elseif ($action === 'RETURN') {
-                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, false, 'បញ្ជូនត្រឡប់កែសម្រួល៖ ' . ($remarks ?: 'សូមពិនិត្យ និងកែសម្រួលឡើងវិញ'));
+                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, 'RETURNED', $remarks ?: 'សូមពិនិត្យ និងកែសម្រួលឡើងវិញ');
             }
 
             return response()->json([

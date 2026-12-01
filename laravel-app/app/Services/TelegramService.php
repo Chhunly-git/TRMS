@@ -66,7 +66,7 @@ class TelegramService
         if (empty($this->token)) {
             return [
                 'success' => false,
-                'message' => 'Telegram Bot Token មិនទាន់ត្រូវបានកំណត់ក្នុងប្រព័ន្ធ (.env) ឡើយ!',
+                'message' => 'Telegram Bot Token មិនទាន់ត្រូវបានកំណត់ក្នុងប្រព័ន្ធឡើយ!',
             ];
         }
 
@@ -188,9 +188,9 @@ class TelegramService
             $now = now()->setTimezone('Asia/Phnom_Penh')->format('d/m/Y H:i');
             $welcome = "✅ <b>ភ្ជាប់គណនី Telegram ទទួលបានជោគជ័យ!</b>\n\n"
                 . "👤 <b>គណនី៖</b> " . $this->e($nameKh) . "\n"
-                . "🏛 <b>ប្រព័ន្ធ៖</b> ប្រព័ន្ធគ្រប់គ្រងឯកសារ និយ័តករបរធនបាលកិច្ច (TRMS)\n"
+                . "🏛 <b>ប្រព័ន្ធ៖</b> ប្រព័ន្ធគ្រប់គ្រងផ្ទៃក្នុង ន.ប.ធ. (TRMS)\n"
                 . "📅 <b>កាលបរិច្ឆេទ៖</b> <code>{$now}</code>\n\n"
-                . "🔔 ចាប់ពីពេលនេះតទៅ លោកអ្នកនឹងទទួលបានការជូនដំណឹងផ្ទាល់ខ្លួនភ្លាមៗ រាល់ពេលមានឯកសារចូល ឯកសារត្រូវពិនិត្យ ច្បាប់ឈប់សម្រាក ឬការកក់បន្ទប់ប្រជុំ។";
+                . "🔔 ចាប់ពីពេលនេះតទៅ លោកអ្នកនឹងទទួលបានការជូនដំណឹងភ្លាមៗតាមរយៈ Telegram ពីប្រព័ន្ធ TRMS។\n";
             $this->sendMessage($matchedChatId, $welcome);
 
             return [
@@ -385,7 +385,7 @@ class TelegramService
         if (empty($this->token)) {
             return [
                 'success' => false,
-                'message' => 'Telegram Bot Token មិនទាន់ត្រូវបានកំណត់ក្នុងប្រព័ន្ធ (.env) ឡើយ!',
+                'message' => 'Telegram Bot Token មិនទាន់ត្រូវបានកំណត់ក្នុងប្រព័ន្ធឡើយ!',
             ];
         }
 
@@ -398,7 +398,7 @@ class TelegramService
 
         $now = now()->setTimezone('Asia/Phnom_Penh')->format('d/m/Y H:i:s');
         $text = "🔔 <b>ការតភ្ជាប់ Telegram Bot ទទួលបានជោគជ័យ!</b>\n\n"
-            . "🏛 <b>ប្រព័ន្ធគ្រប់គ្រងឯកសារ និយ័តករបរធនបាលកិច្ច (TRMS)</b>\n"
+            . "🏛 <b>ប្រព័ន្ធគ្រប់គ្រងផ្ទៃក្នុង ន.ប.ធ. (TRMS)</b>\n"
             . "📅 កាលបរិច្ឆេទតេស្ត៖ <code>{$now}</code>\n"
             . "✅ លោកអ្នកនឹងទទួលបានការជូនដំណឹងផ្ទាល់ខ្លួនតាមរយៈគណនី Telegram នេះ។";
 
@@ -418,11 +418,11 @@ class TelegramService
     }
 
     // =========================================================================
-    // 1. INBOUND DOCUMENTS NOTIFICATIONS
+    // 1. INBOUND DOCUMENTS NOTIFICATIONS (ឯកសារចូល)
     // =========================================================================
 
     /**
-     * 1.1 ជូនដំណឹងពេលចុះបញ្ជីឯកសារចូលថ្មី (New Inbound Document)
+     * 1. ឯកសារចូលថ្មី
      */
     public function notifyNewInbound(InboundDocument $doc): void
     {
@@ -436,55 +436,32 @@ class TelegramService
                 default => 'ធម្មតា',
             };
 
-            $msg = "📥 <b>ឯកសារចូលថ្មី (ចុះបញ្ជីទូទៅ)</b>\n\n"
-                . "🔢 <b>លេខចូលទូទៅ៖</b> <code>{$this->e($doc->general_inbound_number)}</code>\n"
-                . "🏢 <b>ស្ថាប័នបញ្ជូន៖</b> {$this->e($doc->sender_organization)}\n"
+            $msg = "📥 <b>ឯកសារចូលថ្មី</b>\n\n"
+                . "🔢 <b>លេខចូល៖</b> <code>{$this->e($doc->general_inbound_number)}</code>\n"
+                . "🏢 <b>ប្រភព៖</b> {$this->e($doc->sender_organization)}\n"
                 . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
                 . "⚡ <b>កម្រិតបន្ទាន់៖</b> {$urgencyKh}\n"
                 . "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>{$deadlineText}</code>\n"
-                . "👤 <b>ចុះបញ្ជីដោយ៖</b> {$this->e($creator)}\n"
-                . "📊 <b>ស្ថានភាព៖</b> " . ($doc->status === 'SUBMITTED_TO_ASSISTANT' ? 'បានបញ្ជូនទៅជំនួយការអគ្គនាយក' : 'ព្រាងនៅកន្លែងទទួល');
+                . "👤 <b>ចុះលេខដោយ៖</b> {$this->e($creator)}\n"
+                . "📊 <b>ស្ថានភាព៖</b> បានបញ្ជូនជូនឯកឧត្តមអគ្គនាយក";
 
-            $assistants = User::where(function ($q) {
-                $q->whereJsonContains('permissions', 'inbound-documents-assistant')
-                    ->orWhere('level', 'ADMIN');
-            })->whereNotNull('telegram_chat_id')->get();
+            // ផ្ញើត្រង់ទៅឯកឧត្តមអគ្គនាយក (level = 1) និងជំនួយការអគ្គនាយក (លើកលែងអ្នកចុះលេខខ្លួនឯង)
+            $recipients = User::where(function ($q) {
+                $q->whereHas('position', fn($pq) => $pq->where('level', 1))
+                    ->orWhereJsonContains('permissions', 'inbound-documents-assistant');
+            })
+                ->whereNotNull('telegram_chat_id')
+                ->when($doc->registered_by, fn($q) => $q->where('id', '!=', $doc->registered_by))
+                ->get();
 
-            $this->sendToUsers($assistants, $msg, true);
+            $this->sendToUsers($recipients, $msg, true);
         } catch (\Throwable $e) {
             Log::warning('TelegramService::notifyNewInbound failed: ' . $e->getMessage());
         }
     }
 
     /**
-     * 1.2 ជំនួយការដាក់ជូនឯកឧត្តមអគ្គនាយក (Submitted to DG)
-     */
-    public function notifySubmittedToDg(InboundDocument $doc): void
-    {
-        try {
-            $doc->loadMissing(['assistant']);
-            $assistantName = $doc->assistant ? ($doc->assistant->name_kh ?? $doc->assistant->name) : 'ជំនួយការ';
-
-            $msg = "📝 <b>ឯកសារចូលដាក់ជូនឯកឧត្តមអគ្គនាយកពិនិត្យ</b>\n\n"
-                . "👑 <b>លេខចូលអគ្គនាយក៖</b> <code>{$this->e($doc->dg_inbound_number)}</code>\n"
-                . "🔢 <b>លេខចូលទូទៅ៖</b> <code>{$this->e($doc->general_inbound_number)}</code>\n"
-                . "🏢 <b>ស្ថាប័នបញ្ជូន៖</b> {$this->e($doc->sender_organization)}\n"
-                . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
-                . "📅 <b>កាលបរិច្ឆេទទទួល៖</b> " . date('d/m/Y', strtotime($doc->dg_received_date ?? now())) . "\n"
-                . "👤 <b>ជំនួយការដាក់ជូន៖</b> {$this->e($assistantName)}";
-
-            $dgUsers = User::whereHas('position', fn($q) => $q->where('level', 1))
-                ->whereNotNull('telegram_chat_id')
-                ->get();
-
-            $this->sendToUsers($dgUsers, $msg, true);
-        } catch (\Throwable $e) {
-            Log::warning('TelegramService::notifySubmittedToDg failed: ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * 1.3 ជំនួយការ Scan ចំណារ និងចែកចាយ (Dispatched after DG annotation — supports ALL Multi-Assignments!)
+     * 2. ឯកឧត្តមអគ្គនាយកចំណាត់ការ (supports ALL Multi-Assignments!)
      */
     public function notifyDispatched(InboundDocument $doc, ?array $assignmentIds = null): void
     {
@@ -514,8 +491,8 @@ class TelegramService
             $responseReqKh = $doc->is_response_required ? '🔴 <b>តម្រូវឱ្យឆ្លើយតប</b>' : '🟢 <b>សម្រាប់ជ្រាប</b>';
             $deadlineText = $doc->deadline ? date('d/m/Y', strtotime($doc->deadline)) : 'គ្មាន';
 
-            $msg = "📋 <b>ឯកសារចូលថ្មីត្រូវបានចែកចាយមកលោកអ្នក</b>\n\n"
-                . "👑 <b>លេខចូលអគ្គនាយក៖</b> <code>{$this->e($doc->dg_inbound_number ?: $doc->general_inbound_number)}</code>\n"
+            $msg = "📋 <b>ឯកឧត្តមអគ្គនាយកចំណាត់ការ</b>\n\n"
+                . "🔢 <b>លេខចូល៖</b> <code>{$this->e($doc->general_inbound_number)}</code>\n"
                 . "🏢 <b>ប្រភព៖</b> {$this->e($doc->sender_organization)}\n"
                 . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
                 . "✍️ <b>ចំណារអគ្គនាយក៖</b> <i>«{$this->e($doc->dg_annotation)}»</i>\n"
@@ -531,7 +508,7 @@ class TelegramService
     }
 
     /**
-     * 1.4 ចាត់ចែង និងបញ្ជូនបន្តតាមឋានានុក្រម (Forwarded Downward — supports ALL Multi-Assignments!)
+     * 3. ចំណារបន្ត (supports ALL Multi-Assignments!)
      */
     public function notifyForwarded(
         InboundDocument $doc,
@@ -543,10 +520,10 @@ class TelegramService
     ): void {
         try {
             $fromName = $fromUser->name_kh ?? $fromUser->name;
-            $docNumber = $doc->dg_inbound_number ?: $doc->general_inbound_number;
+            $docNumber = $doc->general_inbound_number ?: $doc->dg_inbound_number;
 
-            $msg = "🔄 <b>ឯកសារត្រូវបានចាត់ចែងបន្តមកលោកអ្នក</b>\n\n"
-                . "🔢 <b>លេខឯកសារ៖</b> <code>{$this->e($docNumber)}</code>\n"
+            $msg = "🔄 <b>ចំណារបន្ត</b>\n\n"
+                . "🔢 <b>លេខចូល៖</b> <code>{$this->e($docNumber)}</code>\n"
                 . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
                 . "👤 <b>ចាត់ចែងដោយ៖</b> {$this->e($fromName)}\n"
                 . "🎯 <b>បញ្ជូនបន្តទៅកាន់៖</b> <b>{$this->e($targetDesc)}</b>\n"
@@ -563,8 +540,40 @@ class TelegramService
         }
     }
 
+    /**
+     * 4. ឯកសារជិតផុតកាលកំណត់ (<= 3 ថ្ងៃ)
+     */
+    public function notifyDeadlineAlert(InboundDocument $doc, int $daysRemaining, User $recipient): void
+    {
+        try {
+            $docNumber = $doc->general_inbound_number ?: $doc->dg_inbound_number;
+            $deadlineText = $doc->deadline ? date('d/m/Y', strtotime($doc->deadline)) : 'N/A';
+
+            if ($daysRemaining < 0) {
+                $absDays = abs($daysRemaining);
+                $headline = "🚨 <b>ឯកសារហួសកាលកំណត់ ({$absDays} ថ្ងៃ)</b>";
+            } elseif ($daysRemaining === 0) {
+                $headline = "⚠️ <b>ឯកសារផុតកាលកំណត់ថ្ងៃនេះ</b>";
+            } else {
+                $headline = "⏳ <b>ឯកសារជិតផុតកាលកំណត់ (នៅសល់ {$daysRemaining} ថ្ងៃ)</b>";
+            }
+
+            $msg = "{$headline}\n\n"
+                . "🔢 <b>លេខចូល៖</b> <code>{$this->e($docNumber)}</code>\n"
+                . "🏢 <b>ប្រភព៖</b> {$this->e($doc->sender_organization)}\n"
+                . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
+                . "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>{$deadlineText}</code>\n"
+                . "👤 <b>ទទួលបន្ទុក៖</b> {$this->e($recipient->name_kh ?? $recipient->name)}\n"
+                . "📌 <i>សូមមេត្តាពន្លឿនការអនុវត្តឱ្យបានទាន់ពេលវេលា។</i>";
+
+            $this->sendToUsers([$recipient], $msg, false);
+        } catch (\Throwable $e) {
+            Log::warning('TelegramService::notifyDeadlineAlert failed: ' . $e->getMessage());
+        }
+    }
+
     // =========================================================================
-    // 2. OUTBOUND DOCUMENTS / RESPONSES NOTIFICATIONS
+    // 2. OUTBOUND DOCUMENTS NOTIFICATIONS (ឯកសារចេញ)
     // =========================================================================
 
     protected function formatOutboundMeta(InboundDocumentResponse $response, ?InboundDocument $doc = null): array
@@ -578,14 +587,14 @@ class TelegramService
         $respNumber = $response->response_number ? "<code>{$this->e($response->response_number)}</code>" : '<i>មិនទាន់ចុះលេខ</i>';
         $refDoc = $doc ?? $response->inboundDocument ?? $response->document;
         $refLine = $refDoc
-            ? "🔗 <b>ឯកសារចូលយោង៖</b> <code>{$this->e($refDoc->dg_inbound_number ?: $refDoc->general_inbound_number)}</code>\n"
+            ? "🔗 <b>ឯកសារចូលយោង៖</b> <code>{$this->e($refDoc->general_inbound_number ?: $refDoc->dg_inbound_number)}</code>\n"
             : '';
 
         return [$typeKh, $stageKh, $respNumber, $refLine];
     }
 
     /**
-     * 2.1 ដាក់ស្នើឯកសារចេញ/របាយការណ៍/លិខិតឆ្លើយតប ដើម្បីពិនិត្យ
+     * 5. ស្នើសុំពិនិត្យ (របាយការណ៍ / កំណត់បង្ហាញ / លិខិត)
      */
     public function notifyResponseSubmitted(InboundDocumentResponse $response, User $drafter, User $targetApprover): void
     {
@@ -595,14 +604,13 @@ class TelegramService
             $drafterName = $drafter->name_kh ?? $drafter->name;
             $approverName = $targetApprover->name_kh ?? $targetApprover->name;
 
-            $msg = "📑 <b>មាន{$typeKh}ថ្មីដាក់ជូនលោកអ្នកពិនិត្យ</b>\n\n"
+            $msg = "📑 <b>ស្នើសុំពិនិត្យ ({$typeKh})</b>\n\n"
                 . "🔢 <b>លេខ{$typeKh}៖</b> {$respNumber}\n"
                 . $refLine
                 . "📝 <b>កម្មវត្ថុ៖</b> {$this->e($response->title)}\n"
                 . "👤 <b>អ្នករៀបចំ៖</b> {$this->e($drafterName)}\n"
                 . "🎯 <b>ដាក់ជូនពិនិត្យ៖</b> {$this->e($approverName)}\n"
-                . "📊 <b>ដំណាក់កាល៖</b> {$this->e($stageKh)}\n"
-                . "📌 <i>សូមចូលក្នុងប្រព័ន្ធ TRMS ដើម្បីពិនិត្យ និងផ្តល់មតិយោបល់។</i>";
+                . "📊 <b>ដំណាក់កាល៖</b> {$this->e($stageKh)}";
 
             $this->sendToUsers([$targetApprover], $msg, false);
         } catch (\Throwable $e) {
@@ -611,7 +619,7 @@ class TelegramService
     }
 
     /**
-     * 2.2 ចារឆ្លងបញ្ជូនបន្តឡើងលើ (Response Forwarded to Next Reviewer)
+     * 6. បញ្ជូនបន្ត (ឯកសារចេញ)
      */
     public function notifyResponseForwarded(InboundDocumentResponse $response, User $sender, User $nextApprover, ?string $comment = null): void
     {
@@ -621,7 +629,7 @@ class TelegramService
             $senderName = $sender->name_kh ?? $sender->name;
             $nextName = $nextApprover->name_kh ?? $nextApprover->name;
 
-            $msg = "📑 <b>មាន{$typeKh}ត្រូវបានចារឆ្លងបញ្ជូនមកលោកអ្នក</b>\n\n"
+            $msg = "📑 <b>បញ្ជូនបន្ត ({$typeKh})</b>\n\n"
                 . "🔢 <b>លេខ{$typeKh}៖</b> {$respNumber}\n"
                 . $refLine
                 . "📝 <b>កម្មវត្ថុ៖</b> {$this->e($response->title)}\n"
@@ -637,7 +645,7 @@ class TelegramService
     }
 
     /**
-     * 2.3 បញ្ជូនត្រឡប់ទៅកែសម្រួល (Response Returned to Drafter)
+     * 7. បញ្ជូនត្រឡប់ (ឯកសារចេញ)
      */
     public function notifyResponseReturned(InboundDocumentResponse $response, User $reviewer, User $drafter, ?string $comment = null): void
     {
@@ -646,13 +654,12 @@ class TelegramService
             [$typeKh, , $respNumber, $refLine] = $this->formatOutboundMeta($response);
             $reviewerName = $reviewer->name_kh ?? $reviewer->name;
 
-            $msg = "⚠️ <b>{$typeKh}ត្រូវបានបញ្ជូនត្រឡប់មកលោកអ្នកដើម្បីកែសម្រួល</b>\n\n"
+            $msg = "⚠️ <b>បញ្ជូនត្រឡប់ ({$typeKh})</b>\n\n"
                 . "🔢 <b>លេខ{$typeKh}៖</b> {$respNumber}\n"
                 . $refLine
                 . "📝 <b>កម្មវត្ថុ៖</b> {$this->e($response->title)}\n"
                 . "👤 <b>ពិនិត្យដោយ៖</b> {$this->e($reviewerName)}\n"
-                . "💬 <b>មូលហេតុ/ចំណុចកែសម្រួល៖</b> <i>«{$this->e($comment, 'ត្រូវកែសម្រួលបន្ថែម')}»</i>\n"
-                . "📌 <b>សូមចូលទៅកែសម្រួល និងដាក់ស្នើឡើងវិញ។</b>";
+                . "💬 <b>មូលហេតុ/ចំណុចកែសម្រួល៖</b> <i>«{$this->e($comment, 'ត្រូវកែសម្រួលបន្ថែម')}»</i>";
 
             $this->sendToUsers([$drafter], $msg, false);
         } catch (\Throwable $e) {
@@ -661,7 +668,7 @@ class TelegramService
     }
 
     /**
-     * 2.4 អគ្គនាយកឯកភាពលើឯកសារចេញ/លិខិតឆ្លើយតប (DG Approved — works for BOTH linked & standalone!)
+     * 8. ឯកឧត្តមអគ្គនាយកឯកភាព (ឯកសារចេញ — works for BOTH linked & standalone!)
      */
     public function notifyResponseApproved(InboundDocumentResponse $response, User $approver, ?InboundDocument $doc = null): void
     {
@@ -671,12 +678,11 @@ class TelegramService
             [$typeKh, , $respNumber, $refLine] = $this->formatOutboundMeta($response, $doc);
             $approverName = $approver->name_kh ?? $approver->name;
 
-            $msg = "🎉 <b>ឯកឧត្តមអគ្គនាយកបានឯកភាពលើ{$typeKh}របស់លោកអ្នក</b>\n\n"
+            $msg = "🎉 <b>ឯកឧត្តមអគ្គនាយកឯកភាព ({$typeKh})</b>\n\n"
                 . "🔢 <b>លេខ{$typeKh}៖</b> {$respNumber}\n"
                 . $refLine
                 . "📝 <b>កម្មវត្ថុ៖</b> {$this->e($response->title)}\n"
                 . "👑 <b>ឯកភាពដោយ៖</b> {$this->e($approverName)}\n"
-                . "✅ <b>ស្ថានភាព៖</b> បានឯកភាព និងបញ្ចប់ដំណើរការពេញលេញ\n"
                 . "📅 <b>កាលបរិច្ឆេទឯកភាព៖</b> " . now()->setTimezone('Asia/Phnom_Penh')->format('d/m/Y H:i');
 
             $this->sendToUsers($drafter ? [$drafter] : [], $msg, true);
@@ -685,42 +691,13 @@ class TelegramService
         }
     }
 
+    // =========================================================================
+    // 3. LEAVE REQUESTS NOTIFICATIONS (ច្បាប់ឈប់សម្រាក)
+    // =========================================================================
+
     /**
-     * 2.5 ការដាស់តឿនផុតកំណត់ឯកសារចូល (Deadline Alert)
+     * 9. សំណើសុំច្បាប់ថ្មី
      */
-    public function notifyDeadlineAlert(InboundDocument $doc, int $daysRemaining, User $recipient): void
-    {
-        try {
-            $docNumber = $doc->dg_inbound_number ?: $doc->general_inbound_number;
-            $deadlineText = $doc->deadline ? date('d/m/Y', strtotime($doc->deadline)) : 'N/A';
-
-            if ($daysRemaining < 0) {
-                $absDays = abs($daysRemaining);
-                $headline = "🚨 <b>ហួសកាលកំណត់ចំនួន {$absDays} ថ្ងៃ! (Overdue Alert)</b>";
-            } elseif ($daysRemaining === 0) {
-                $headline = "⚠️ <b>ឯកសារផុតកំណត់នៅថ្ងៃនេះ! (Due Today)</b>";
-            } else {
-                $headline = "⏳ <b>ឯកសារជិតដល់កាលកំណត់ (នៅសល់ {$daysRemaining} ថ្ងៃ)</b>";
-            }
-
-            $msg = "{$headline}\n\n"
-                . "🔢 <b>លេខឯកសារ៖</b> <code>{$this->e($docNumber)}</code>\n"
-                . "🏢 <b>ប្រភព៖</b> {$this->e($doc->sender_organization)}\n"
-                . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
-                . "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>{$deadlineText}</code>\n"
-                . "👤 <b>ទទួលបន្ទុក៖</b> {$this->e($recipient->name_kh ?? $recipient->name)}\n"
-                . "📌 <b>សូមមេត្តាពន្លឿនការអនុវត្ត ឬរៀបចំលិខិតឆ្លើយតបឱ្យបានទាន់ពេលវេលា!</b>";
-
-            $this->sendToUsers([$recipient], $msg, false);
-        } catch (\Throwable $e) {
-            Log::warning('TelegramService::notifyDeadlineAlert failed: ' . $e->getMessage());
-        }
-    }
-
-    // =========================================================================
-    // 3. LEAVE REQUESTS NOTIFICATIONS
-    // =========================================================================
-
     public function notifyLeaveRequestSubmitted(LeaveRequest $leave, User $applicant, User $approver): void
     {
         try {
@@ -728,12 +705,11 @@ class TelegramService
             $start = $leave->start_date ? $leave->start_date->format('d/m/Y') : '---';
             $end = $leave->end_date ? $leave->end_date->format('d/m/Y') : '---';
 
-            $msg = "🗓 <b>មានសំណើសុំច្បាប់ឈប់សម្រាកថ្មីដាក់ជូនលោកអ្នកពិនិត្យ</b>\n\n"
+            $msg = "🗓 <b>សំណើសុំច្បាប់ថ្មី</b>\n\n"
                 . "👤 <b>អ្នកស្នើសុំ៖</b> {$this->e($applicantName)}\n"
                 . "📌 <b>ប្រភេទច្បាប់៖</b> {$this->e($leave->leave_type_kh)}\n"
                 . "📅 <b>កាលបរិច្ឆេទ៖</b> <code>{$start}</code> ដល់ <code>{$end}</code> ({$leave->duration_days} ថ្ងៃ)\n"
-                . "💬 <b>មូលហេតុ៖</b> <i>«{$this->e($leave->reason)}»</i>\n"
-                . "📊 <b>សូមចូលប្រព័ន្ធ TRMS ដើម្បីពិនិត្យ និងសម្រេច។</b>";
+                . "💬 <b>មូលហេតុ៖</b> <i>«{$this->e($leave->reason)}»</i>";
 
             $this->sendToUsers([$approver], $msg, false);
         } catch (\Throwable $e) {
@@ -741,6 +717,9 @@ class TelegramService
         }
     }
 
+    /**
+     * 10. បញ្ជូនបន្ត (សំណើសុំច្បាប់)
+     */
     public function notifyLeaveRequestForwarded(LeaveRequest $leave, User $sender, User $nextApprover, ?string $comment = null): void
     {
         try {
@@ -750,7 +729,7 @@ class TelegramService
             $start = $leave->start_date ? $leave->start_date->format('d/m/Y') : '---';
             $end = $leave->end_date ? $leave->end_date->format('d/m/Y') : '---';
 
-            $msg = "🗓 <b>សំណើច្បាប់ឈប់សម្រាកត្រូវបានបញ្ជូនបន្តមកលោកអ្នក</b>\n\n"
+            $msg = "🗓 <b>បញ្ជូនបន្ត (សំណើសុំច្បាប់)</b>\n\n"
                 . "👤 <b>អ្នកស្នើសុំ៖</b> {$this->e($applicantName)}\n"
                 . "📌 <b>ប្រភេទច្បាប់៖</b> {$this->e($leave->leave_type_kh)}\n"
                 . "📅 <b>កាលបរិច្ឆេទ៖</b> <code>{$start}</code> ដល់ <code>{$end}</code> ({$leave->duration_days} ថ្ងៃ)\n"
@@ -763,7 +742,11 @@ class TelegramService
         }
     }
 
-    public function notifyLeaveRequestDecision(LeaveRequest $leave, User $reviewer, bool $approved, ?string $comment = null): void
+    /**
+     * 11. ឯកភាព / បដិសេធ / បញ្ជូនត្រឡប់ (សំណើសុំច្បាប់)
+     * $decision: 'APPROVED' | 'REJECTED' | 'RETURNED' (also accepts bool for backward compatibility)
+     */
+    public function notifyLeaveRequestDecision(LeaveRequest $leave, User $reviewer, string|bool $decision, ?string $comment = null): void
     {
         try {
             $leave->loadMissing(['user']);
@@ -773,9 +756,13 @@ class TelegramService
             $reviewerName = $reviewer->name_kh ?? $reviewer->name;
             $start = $leave->start_date ? $leave->start_date->format('d/m/Y') : '---';
             $end = $leave->end_date ? $leave->end_date->format('d/m/Y') : '---';
-            $header = $approved
-                ? "✅ <b>សំណើសុំច្បាប់ឈប់សម្រាករបស់លោកអ្នកត្រូវបានអនុម័ត!</b>"
-                : "❌ <b>សំណើសុំច្បាប់ឈប់សម្រាករបស់លោកអ្នកត្រូវបានបដិសេធ</b>";
+
+            $state = is_bool($decision) ? ($decision ? 'APPROVED' : 'REJECTED') : strtoupper($decision);
+            $header = match ($state) {
+                'APPROVED' => "✅ <b>ឯកភាព (សំណើសុំច្បាប់)</b>",
+                'RETURNED' => "⚠️ <b>បញ្ជូនត្រឡប់ (សំណើសុំច្បាប់)</b>",
+                default => "❌ <b>បដិសេធ (សំណើសុំច្បាប់)</b>",
+            };
 
             $msg = "{$header}\n\n"
                 . "📌 <b>ប្រភេទច្បាប់៖</b> {$this->e($leave->leave_type_kh)}\n"
@@ -790,9 +777,12 @@ class TelegramService
     }
 
     // =========================================================================
-    // 4. MEETING ROOM BOOKING NOTIFICATIONS
+    // 4. MEETING ROOM BOOKING NOTIFICATIONS (បន្ទប់ប្រជុំ)
     // =========================================================================
 
+    /**
+     * 12. សំណើសុំកក់បន្ទប់ប្រជុំថ្មី
+     */
     public function notifyRoomBookingRequested(RoomBooking $booking, User $requester): void
     {
         try {
@@ -803,12 +793,11 @@ class TelegramService
             $dateStr = $booking->booking_date ? $booking->booking_date->format('d/m/Y') : '---';
             $timeRange = $booking->formatted_time_range ?: "{$booking->start_time} - {$booking->end_time}";
 
-            $msg = "🏢 <b>មានសំណើសុំកក់បន្ទប់ប្រជុំថ្មីរង់ចាំការអនុម័ត</b>\n\n"
+            $msg = "🏢 <b>សំណើសុំកក់បន្ទប់ប្រជុំថ្មី</b>\n\n"
                 . "📝 <b>កម្មវត្ថុប្រជុំ៖</b> {$this->e($booking->title)}\n"
                 . "🚪 <b>បន្ទប់ប្រជុំ៖</b> {$this->e($roomName)}\n"
                 . "📅 <b>កាលបរិច្ឆេទ៖</b> <code>{$dateStr}</code> ({$this->e($timeRange)})\n"
-                . "👤 <b>អ្នកស្នើសុំ៖</b> {$this->e($reqName)}\n"
-                . "📌 <i>សូមចូលប្រព័ន្ធ TRMS ដើម្បីពិនិត្យ និងអនុម័តការកក់។</i>";
+                . "👤 <b>អ្នកស្នើសុំ៖</b> {$this->e($reqName)}";
 
             $managers = collect();
             if ($room && $room->manager) {
@@ -828,6 +817,9 @@ class TelegramService
         }
     }
 
+    /**
+     * 13. ឯកភាព / បដិសេធការកក់
+     */
     public function notifyRoomBookingDecision(RoomBooking $booking, User $reviewer, bool $approved, ?string $note = null): void
     {
         try {
@@ -841,8 +833,8 @@ class TelegramService
             $dateStr = $booking->booking_date ? $booking->booking_date->format('d/m/Y') : '---';
             $timeRange = $booking->formatted_time_range ?: "{$booking->start_time} - {$booking->end_time}";
             $header = $approved
-                ? "✅ <b>ការកក់បន្ទប់ប្រជុំរបស់លោកអ្នកត្រូវបានអនុម័ត!</b>"
-                : "❌ <b>ការកក់បន្ទប់ប្រជុំរបស់លោកអ្នកត្រូវបានបដិសេធ</b>";
+                ? "✅ <b>ឯកភាពការកក់បន្ទប់ប្រជុំ</b>"
+                : "❌ <b>បដិសេធការកក់បន្ទប់ប្រជុំ</b>";
 
             $msg = "{$header}\n\n"
                 . "📝 <b>កម្មវត្ថុប្រជុំ៖</b> {$this->e($booking->title)}\n"

@@ -114,7 +114,7 @@
 
         <div v-if="!botConfigured && statusLoaded" class="alert alert-warning small mb-0 mt-2 py-2">
           <i class="fas fa-exclamation-triangle mr-1"></i>
-          Telegram Bot Token មិនទាន់ត្រូវបានកំណត់នៅលើ Server (<code>.env</code>) ឡើយ។
+          Telegram Bot Token មិនទាន់ត្រូវបានកំណត់នៅក្នុងប្រព័ន្ធឡើយ។
         </div>
       </div>
     </div>
