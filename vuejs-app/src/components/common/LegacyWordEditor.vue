@@ -1913,7 +1913,7 @@ onUnmounted(() => {
   border: 1px solid #ced4da;
   border-radius: 6px;
   overflow: hidden;
-  font-family: 'Battambang', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .fullscreen-mode {

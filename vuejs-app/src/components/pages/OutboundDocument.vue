@@ -3353,7 +3353,7 @@ onUnmounted(() => {
   top: -13px;
   background: #2457c5;
   color: #fff;
-  font: 12px/1.6 'Battambang', system-ui, sans-serif;
+  font: 12px/1.6 'Khmer OS Siemreap', 'Siemreap', system-ui, sans-serif;
   padding: 1px 8px;
   border-radius: 999px;
 }

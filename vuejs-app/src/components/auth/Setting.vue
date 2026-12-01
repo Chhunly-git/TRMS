@@ -313,10 +313,8 @@ async function saveProfileImage() {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&display=swap');
-
 .content-wrapper {
-  font-family: 'Battambang', sans-serif !important;
+  font-family: var(--font-khmer) !important;
   background-color: #f4f6f9;
 }
 

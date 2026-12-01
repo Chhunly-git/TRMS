@@ -1304,10 +1304,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&display=swap');
-
 .khmer-layout, .font-khmer {
-  font-family: 'Battambang', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .content-wrapper {

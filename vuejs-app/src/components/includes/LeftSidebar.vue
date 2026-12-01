@@ -424,7 +424,7 @@ const onImageError = (event) => {
 <style scoped>
 .custom-officer-sidebar {
   background-color: #112d26 !important;
-  font-family: 'Kantumruy Pro', 'Battambang', cursive, sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .custom-officer-sidebar .brand-link,

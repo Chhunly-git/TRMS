@@ -619,7 +619,7 @@ onMounted(() => {
 
 <style scoped>
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Hanuman', 'Siemreap', sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 .font-weight-500 {
   font-weight: 500;

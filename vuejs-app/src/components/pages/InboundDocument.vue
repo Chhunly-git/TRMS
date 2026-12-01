@@ -5515,11 +5515,11 @@ onMounted(() => {
 
 <style scoped>
 .khmer-layout {
-  font-family: 'Kantumruy Pro', 'Battambang', 'Hanuman', 'Siemreap', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Battambang', 'Hanuman', 'Siemreap', sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .khmer-page-title {

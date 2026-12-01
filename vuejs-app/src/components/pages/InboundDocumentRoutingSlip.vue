@@ -483,7 +483,7 @@ onMounted(() => {
 
 <style scoped>
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Khmer OS Battambang', 'Segoe UI', sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .tr-logo {

@@ -1558,8 +1558,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&display=swap');
-.attendance-page, .modal, .card, table, button, input, textarea { font-family: 'Battambang', sans-serif !important; }
+.attendance-page, .modal, .card, table, button, input, textarea { font-family: var(--font-khmer) !important; }
 .custom-checkbox { width: 20px; height: 20px; cursor: pointer; }
 .checkbox-danger { accent-color: #dc3545; }
 .checkbox-info { accent-color: #17a2b8; }

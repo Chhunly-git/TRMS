@@ -1145,7 +1145,7 @@ const calculateServiceDuration = (startDate, endDate) => {
 
 <style scoped>
 .content-wrapper {
-  font-family: 'Battambang', sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .profile-cover-banner {

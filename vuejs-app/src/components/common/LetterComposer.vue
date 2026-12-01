@@ -1888,7 +1888,7 @@ onUnmounted(() => {
   border: 1px solid #ced4da;
   border-radius: 6px;
   overflow: hidden;
-  font-family: 'Battambang', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .fullscreen-mode {
@@ -2122,7 +2122,7 @@ onUnmounted(() => {
 .lc-sheet-wrap { position: relative; flex: none; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .35); }
 .lc-guides { position: absolute; left: 0; top: 0; width: 794px; height: 0; transform-origin: top left; pointer-events: none; }
 .lc-guide { position: absolute; left: 0; right: 0; border-top: 2px dashed #2457c5; opacity: .8; }
-.lc-guide span { position: absolute; right: 10px; top: -13px; background: #2457c5; color: #fff; font: 12px/1.6 'Battambang', system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; }
+.lc-guide span { position: absolute; right: 10px; top: -13px; background: #2457c5; color: #fff; font: 12px/1.6 'Khmer OS Siemreap', 'Siemreap', system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; }
 .lc-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .lc-pages .box-handle, .lc-pages .opinion-box-actions { display: none !important; }
 .lc-pages .draggable-opinion-box { outline: none !important; box-shadow: none !important; cursor: default !important; }

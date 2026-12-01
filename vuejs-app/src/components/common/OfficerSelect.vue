@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .officer-select-component {
-  font-family: 'Kantumruy Pro', 'Battambang', system-ui, sans-serif;
+  font-family: var(--font-khmer);
   user-select: none;
 }
 

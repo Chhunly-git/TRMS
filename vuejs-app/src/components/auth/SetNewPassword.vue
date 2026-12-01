@@ -137,14 +137,12 @@ async function setNewPassword() {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
-
 .login-wrapper {
   display: flex;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  font-family: 'Kantumruy Pro', 'Inter', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 /* ផ្នែកខាងឆ្វេង */
