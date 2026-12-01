@@ -17,6 +17,8 @@
     "axios": "^1.19.0",
     "bootstrap": "^4.6.2",
     "icheck-bootstrap": "^3.0.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "pinia": "^4.0.2",
     "pinia-plugin-persistedstate": "^4.7.1",
     "qrcode": "^1.5.4",

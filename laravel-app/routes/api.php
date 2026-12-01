@@ -146,6 +146,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::get('/generate-number', [InboundDocumentController::class, 'generateNextNumber']);
         Route::get('/recipients-options', [InboundDocumentController::class, 'recipientsOptions']);
         Route::get('/stats', [InboundDocumentController::class, 'stats']);
+        Route::get('/deleted-history', [InboundDocumentController::class, 'deletedHistory']);
+        Route::get('/my-signature', [InboundDocumentController::class, 'mySignatureImage']);
         Route::post('/telegram-settings', [InboundDocumentController::class, 'updateTelegramSettings']);
         Route::post('/test-telegram', [InboundDocumentController::class, 'testTelegram']);
         Route::get('/sender-organizations', [InboundDocumentController::class, 'getSenderOrganizations']);

@@ -56,7 +56,10 @@ class InboundDocumentController extends Controller
 
         if ($type === 'general') {
             // ទម្រង់អ្នកទទួលឯកសារ: 001/26, 002/26, ...
-            $maxSeq = InboundDocument::where('general_inbound_year', $yy)->max('general_inbound_seq') ?? 0;
+            // ប្រើ withTrashed() ដើម្បីកុំឱ្យប្រើលេខចាស់ដែលបានលុបឡើងវិញ (លើកលែងលេខចុងក្រោយដែលមិនទាន់ចំណាត់ការដែលត្រូវបានកំណត់ general_inbound_seq = null)
+            $maxSeq = InboundDocument::withTrashed()
+                ->where('general_inbound_year', $yy)
+                ->max('general_inbound_seq') ?? 0;
             $nextSeq = (int) $maxSeq + 1;
             $formatted = sprintf('%03d/%s', $nextSeq, $yy);
 
@@ -1018,7 +1021,9 @@ class InboundDocumentController extends Controller
 
         $doc = DB::transaction(function () use ($request, $viewer, $sendImmediately) {
             $yy = date('y');
-            $maxSeq = InboundDocument::where('general_inbound_year', $yy)->max('general_inbound_seq') ?? 0;
+            $maxSeq = InboundDocument::withTrashed()
+                ->where('general_inbound_year', $yy)
+                ->max('general_inbound_seq') ?? 0;
             $nextSeq = (int) $maxSeq + 1;
             $generalNumber = sprintf('%03d/%s', $nextSeq, $yy);
 
@@ -1833,6 +1838,7 @@ class InboundDocumentController extends Controller
             'target_working_group_id' => 'nullable|exists:working_groups,id',
             'working_group_id' => 'nullable|exists:working_groups,id',
             'forwarding_notes' => 'nullable|string',
+            'annotated_file' => 'nullable|file|max:25600',
         ]);
 
         if ($validator->fails()) {
@@ -2141,6 +2147,21 @@ class InboundDocumentController extends Controller
             // Mark parent assignment status as IN_PROGRESS
             if ($parentAssignment && $parentAssignment->status === 'PENDING') {
                 $parentAssignment->update(['status' => 'IN_PROGRESS']);
+            }
+
+            // Optional: Save cumulative annotated PDF when leader annotates directly on PDF
+            if ($request->hasFile('annotated_file')) {
+                $oldAnnotatedPath = $doc->annotated_file_path;
+                $file = $request->file('annotated_file');
+                $annotatedName = $file->getClientOriginalName();
+                $annotatedPath = StorageService::store($file, 'inbound_documents/annotated');
+                if ($oldAnnotatedPath && StorageService::exists($oldAnnotatedPath)) {
+                    StorageService::delete($oldAnnotatedPath);
+                }
+                $doc->update([
+                    'annotated_file_path' => $annotatedPath,
+                    'annotated_file_name' => $annotatedName,
+                ]);
             }
 
             $targetSummary = !empty($forwardedLabels) ? implode(', ', $forwardedLabels) : 'មន្ត្រីក្រោមឱវាទ';
@@ -3073,10 +3094,12 @@ class InboundDocumentController extends Controller
         if ($isAdmin || $isDg) {
             // DG or Admin can edit anytime
         } elseif ($isReceptionist || $isAssistant || $doc->registered_by === $viewer->id) {
-            $notYetSubmittedToDg = in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT']);
-            if (!$notYetSubmittedToDg) {
+            $notYetProcessedByDg = !$doc->dg_annotated_at
+                && !$doc->dispatched_at
+                && in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG']);
+            if (!$notYetProcessedByDg) {
                 return response()->json([
-                    'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅអគ្គនាយករួចហើយ មិនអាចកែប្រែបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចកែប្រែបាន។'
+                    'message' => 'ឯកសារនេះត្រូវបានឯកឧត្តមអគ្គនាយកចំណាត់ការរួចហើយ មិនអាចកែប្រែបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចកែប្រែបាន។'
                 ], 403);
             }
         } else {
@@ -3152,9 +3175,11 @@ class InboundDocumentController extends Controller
     }
 
     /**
-     * 18. លុបឯកសារចូល (Delete Inbound Document)
-     * - អគ្គនាយក ឬ Admin អាចលុបបាន
-     * - អ្នកទទួល ឬជំនួយការ ករណីមិនទាន់បញ្ជូនទៅអគ្គនាយក អាចលុបចេញបាន
+     * 18. លុបឯកសារចូល (Delete Inbound Document — Soft Delete with Audit Trail & Sequence Protection)
+     * - អគ្គនាយក ឬ Admin អាចលុបបានគ្រប់ដំណាក់កាល (លើកលែងឯកសារដែលមានលិខិតឆ្លើយតបភ្ជាប់)
+     * - អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី អាចលុបបានដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ
+     * - បង្ខំឱ្យបញ្ជាក់មូលហេតុលុប + រក្សាប្រវត្តិលំហូរ (movements) មិនលុបចោល
+     * - លេខរៀងចាស់មិនត្រូវបានប្រើឡើងវិញឡើយ (លើកលែងលេខចុងក្រោយបំផុតក្នុងឆ្នាំដែលមិនទាន់ចំណាត់ការ)
      */
     public function destroy($id, Request $request)
     {
@@ -3171,42 +3196,150 @@ class InboundDocumentController extends Controller
         if ($isAdmin || $isDg) {
             // Authorized
         }
-        // 2. អ្នកទទួល (Receptionist) ឬ ជំនួយការ (Assistant) ឬអ្នកចុះបញ្ជី ករណីមិនទាន់បញ្ជូនទៅអគ្គនាយក អាចលុបចេញបាន
-        elseif ($isReceptionist || $isAssistant || $doc->registered_by === $viewer->id) {
-            $notYetSubmittedToDg = in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT']);
-            if (!$notYetSubmittedToDg) {
+        // 2. អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី អាចលុបបានដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ
+        elseif ($isReceptionist || $isAssistant || (int) $doc->registered_by === (int) $viewer->id) {
+            $notYetProcessedByDg = !$doc->dg_annotated_at
+                && !$doc->dispatched_at
+                && in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG']);
+            if (!$notYetProcessedByDg) {
                 return response()->json([
-                    'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅអគ្គនាយករួចហើយ មិនអាចលុបបានឡើយ! មានតែឯកឧត្តមអគ្គនាយកទេទើបអាចលុបបាន។'
+                    'message' => 'ឯកសារនេះត្រូវបានឯកឧត្តមអគ្គនាយកចំណាត់ការរួចហើយ មិនអាចលុបបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចលុបបាន។'
                 ], 403);
             }
-            // Authorized
         } else {
             return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិលុបឯកសារនេះឡើយ!'], 403);
         }
 
-        // មិនអនុញ្ញាតឱ្យលុបឯកសារចូលណាដែលមានលិខិតឆ្លើយតបឡើយ (ការពារសុចរិតភាពទិន្នន័យឯកសារ)
-        if ($doc->responses()->exists()) {
+        // តម្រូវឱ្យបញ្ជាក់មូលហេតុនៃការលុបសម្រាប់សវនកម្ម
+        $validator = Validator::make($request->all(), [
+            'delete_reason' => 'required|string|min:3|max:1000',
+        ], [
+            'delete_reason.required' => 'សូមបញ្ជាក់មូលហេតុនៃការលុបឯកសារចូល!',
+            'delete_reason.min' => 'សូមបញ្ចូលមូលហេតុយ៉ាងតិច ៣ តួអក្សរ!',
+        ]);
+        if ($validator->fails()) {
             return response()->json([
                 'success' => false,
-                'message' => 'មិនអាចលុបឯកសារចូលនេះបានទេ ដោយសារមានលិខិតឆ្លើយតបរួចហើយ!'
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        // មិនអនុញ្ញាតឱ្យលុបឯកសារចូលណាដែលមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់ឡើយ
+        if ($doc->responses()->exists() || $doc->outboundDocuments()->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'មិនអាចលុបឯកសារចូលនេះបានទេ ដោយសារមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ!'
             ], 409);
         }
 
-        return DB::transaction(function () use ($doc) {
-            // Soft delete assignments & responses
-            $doc->assignments()->delete();
-            foreach ($doc->responses as $resp) {
-                $resp->approvals()->delete();
-                $resp->delete();
+        $reason = trim($request->input('delete_reason'));
+
+        return DB::transaction(function () use ($doc, $viewer, $reason) {
+            $docNumber = $doc->general_inbound_number;
+            $numberReusable = false;
+
+            // អនុញ្ញាតឱ្យប្រើលេខចូលឡើងវិញ តែករណីជាលេខចុងក្រោយបំផុតក្នុងឆ្នាំនោះ និងមិនទាន់មានចំណារ/ចំណាត់ការពីអគ្គនាយក
+            if (!$doc->dg_annotated_at && !$doc->dispatched_at && $doc->general_inbound_seq && $doc->general_inbound_year) {
+                $maxSeqInYear = InboundDocument::withTrashed()
+                    ->where('general_inbound_year', $doc->general_inbound_year)
+                    ->max('general_inbound_seq') ?? 0;
+
+                if ((int) $doc->general_inbound_seq === (int) $maxSeqInYear) {
+                    $numberReusable = true;
+                }
             }
-            $doc->movements()->delete();
+
+            // រក្សាទុកប្រវត្តិចលនា (movements) សម្រាប់សវនកម្ម និងបន្ថែមកំណត់ត្រា DELETED
+            InboundDocumentMovement::create([
+                'inbound_document_id' => $doc->id,
+                'user_id' => $viewer->id,
+                'action' => 'DELETED',
+                'from_status' => $doc->status,
+                'to_status' => 'CANCELLED',
+                'comment' => "បានលុបឯកសារលេខ {$docNumber} ដោយ {$viewer->name_kh} — មូលហេតុ៖ {$reason}",
+                'meta' => [
+                    'general_inbound_number' => $docNumber,
+                    'delete_reason' => $reason,
+                    'number_reusable' => $numberReusable,
+                ],
+            ]);
+
+            $updatePayload = [
+                'deleted_by' => $viewer->id,
+                'delete_reason' => $reason,
+            ];
+            if ($numberReusable) {
+                // កំណត់ seq = null ដើម្បីឱ្យការចុះឯកសារថ្មីបន្ទាប់អាចប្រើលេខចុងក្រោយនេះឡើងវិញបាន
+                $updatePayload['general_inbound_seq'] = null;
+            }
+            $doc->update($updatePayload);
+
+            // Soft-delete assignments and document (រក្សា movements ទុកក្នុងប្រវត្តិសវនកម្ម)
+            $doc->assignments()->delete();
             $doc->delete();
 
             return response()->json([
                 'success' => true,
-                'message' => 'បានលុបឯកសារចូលដោយជោគជ័យ!'
+                'number_reusable' => $numberReusable,
+                'message' => $numberReusable
+                    ? "បានលុបឯកសារលេខ {$docNumber} រួចរាល់! (លេខចុងក្រោយនេះអាចប្រើឡើងវិញបានសម្រាប់ឯកសារថ្មីបន្ទាប់)"
+                    : "បានលុបឯកសារលេខ {$docNumber} រួចរាល់ និងបានរក្សាទុកក្នុងប្រវត្តិសវនកម្ម! (លេខចូលចាស់នឹងមិនត្រូវបានប្រើឡើងវិញឡើយ)",
             ]);
         });
+    }
+
+    /**
+     * 18B. ប្រវត្តិឯកសារចូលដែលបានលុប (Deleted Inbound Documents Audit Log)
+     */
+    public function deletedHistory(Request $request)
+    {
+        $viewer = $request->user();
+        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isDg = ($viewerPosLevel === 1);
+        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
+        $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
+
+        if (!$isAdmin && !$isDg && !$isAssistant && !$isReceptionist) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិមើលប្រវត្តិឯកសារដែលបានលុបឡើយ!'], 403);
+        }
+
+        $query = InboundDocument::onlyTrashed()
+            ->with([
+                'registeredByUser:id,name,name_kh',
+                'deletedByUser:id,name,name_kh',
+            ])
+            ->orderByDesc('deleted_at');
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('general_inbound_number', 'like', "%{$search}%")
+                    ->orWhere('title', 'like', "%{$search}%")
+                    ->orWhere('sender_organization', 'like', "%{$search}%")
+                    ->orWhere('delete_reason', 'like', "%{$search}%");
+            });
+        }
+
+        return response()->json($query->paginate(min((int) $request->input('per_page', 15), 100)));
+    }
+
+    /**
+     * 18C. ទាញរូបភាពហត្ថលេខាផ្ទាល់ខ្លួនសម្រាប់ដាក់លើ PDF Annotator (CORS-safe binary stream)
+     */
+    public function mySignatureImage(Request $request)
+    {
+        $viewer = $request->user();
+        if (!$viewer) {
+            return response()->json(['message' => 'សូមចូលប្រព័ន្ធជាមុនសិន!'], 401);
+        }
+
+        $sigPath = $viewer->getRawOriginal('signature_image');
+        if (empty($sigPath) || !StorageService::exists($sigPath)) {
+            return response()->json(['message' => 'មិនទាន់មានរូបភាពហត្ថលេខានៅក្នុងគណនីរបស់លោកអ្នកឡើយ!'], 404);
+        }
+
+        return StorageService::response($sigPath, basename($sigPath));
     }
 
     /**

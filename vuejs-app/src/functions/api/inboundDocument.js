@@ -70,6 +70,11 @@ export function apiAssistantDispatch(id, formData) {
 
 // 10B. ចាត់ចែង និងបញ្ជូនបន្តតាមឋានានុក្រម (Cascading Forward / Re-assign Downward)
 export function apiForwardInboundDocument(id, data) {
+  if (data instanceof FormData) {
+    return axios.post(`${APP_API_URL}/inbound-documents/${id}/forward`, data, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+  }
   return axios.post(`${APP_API_URL}/inbound-documents/${id}/forward`, data);
 }
 
@@ -133,9 +138,23 @@ export function getViewResponseUrl(responseId) {
   return `${APP_API_URL}/inbound-documents/responses/${responseId}/view${getAuthTokenQuery()}`;
 }
 
-// 18. លុបឯកសារចូល
-export function apiDeleteInboundDocument(id) {
-  return axios.delete(`${APP_API_URL}/inbound-documents/${id}`);
+// 18. លុបឯកសារចូល (មានមូលហេតុសវនកម្ម)
+export function apiDeleteInboundDocument(id, deleteReason = '') {
+  return axios.delete(`${APP_API_URL}/inbound-documents/${id}`, {
+    data: { delete_reason: deleteReason }
+  });
+}
+
+// 18B. ទាញប្រវត្តិឯកសារចូលដែលបានលុប (Audit Log)
+export function apiGetDeletedInboundDocuments(params = {}) {
+  return axios.get(`${APP_API_URL}/inbound-documents/deleted-history`, { params });
+}
+
+// 18C. ទាញរូបភាពហត្ថលេខាផ្ទាល់ខ្លួនជា Blob (CORS-safe សម្រាប់ PDF Annotator)
+export function apiGetMySignatureBlob() {
+  return axios.get(`${APP_API_URL}/inbound-documents/my-signature`, {
+    responseType: 'blob'
+  });
 }
 
 // 19. ទាញយកទិន្នន័យសម្រាប់បោះពុម្ពសន្លឹកតាមដានឯកសារ (Routing Slip Data)
