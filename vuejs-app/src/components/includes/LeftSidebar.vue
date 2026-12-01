@@ -58,7 +58,7 @@
             >
               <i class="nav-icon fas fa-user-tie text-success"></i>
               <p>
-                ១. គ្រប់គ្រងទិន្នន័យមន្រ្តី
+                គ្រប់គ្រងទិន្នន័យមន្រ្តី
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.officers }"></i>
               </p>
             </a>
@@ -131,7 +131,7 @@
             >
               <i class="nav-icon fas fa-folder-open text-warning"></i>
               <p>
-                ២. ការគ្រប់គ្រងឯកសារ
+                ការគ្រប់គ្រងឯកសារ
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.documents }"></i>
               </p>
             </a>
@@ -180,7 +180,7 @@
             >
               <i class="nav-icon fas fa-door-open text-primary"></i>
               <p>
-                ៣. បន្ទប់ប្រជុំ & ការកក់
+                បន្ទប់ប្រជុំ & ការកក់
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.meeting_rooms }"></i>
               </p>
             </a>
@@ -213,7 +213,7 @@
             >
               <i class="nav-icon fas fa-cogs text-info"></i>
               <p>
-                ៤. ការកំណត់
+                ការកំណត់
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.settings }"></i>
               </p>
             </a>
