@@ -22,6 +22,7 @@ use App\Http\Controllers\API\HikvisionAttendanceController;
 use App\Http\Controllers\API\WorkflowConfigController;
 use App\Http\Controllers\API\FileAccessController;
 use App\Http\Controllers\API\OutboundDocumentController;
+use App\Http\Controllers\API\TelegramController;
 
 use Illuminate\Support\Facades\Route;
 
@@ -65,6 +66,15 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
     Route::get('/manage/profile', [AuthController::class, 'getProfile']);
     Route::get('/my-profile', [AuthController::class, 'getProfile']);
     Route::get('/document-templates', [DocumentTemplateController::class, 'index']);
+
+    // ការកំណត់ Telegram ផ្ទាល់ខ្លួន (អនុញ្ញាតគ្រប់ User ទាំងអស់)
+    Route::prefix('telegram')->group(function () {
+        Route::get('/status', [TelegramController::class, 'status']);
+        Route::post('/link-token', [TelegramController::class, 'createLinkToken']);
+        Route::post('/verify-link', [TelegramController::class, 'verifyLink']);
+        Route::post('/settings', [TelegramController::class, 'updateSettings']);
+        Route::post('/test', [TelegramController::class, 'test']);
+    });
     
     // កាលវិភាគការងារ និងកិច្ចប្រជុំ (Work Schedules & Meetings)
     Route::prefix('work-schedules')->group(function () {

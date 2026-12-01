@@ -1355,26 +1355,28 @@ class OutboundDocumentController extends Controller
                 ]);
 
                 // IF LINKED TO INBOUND DOCUMENT: AUTO COMPLETE THE INBOUND DOCUMENT
+                $linkedDoc = null;
                 if ($response->inbound_document_id) {
-                    $doc = InboundDocument::find($response->inbound_document_id);
-                    if ($doc && $doc->status !== 'COMPLETED') {
-                        $doc->update([
+                    $linkedDoc = InboundDocument::find($response->inbound_document_id);
+                    if ($linkedDoc && $linkedDoc->status !== 'COMPLETED') {
+                        $linkedDoc->update([
                             'status' => 'COMPLETED',
                             'completed_at' => Carbon::now(),
                         ]);
 
                         InboundDocumentMovement::create([
-                            'inbound_document_id' => $doc->id,
+                            'inbound_document_id' => $linkedDoc->id,
                             'user_id' => $viewer->id,
                             'action' => 'COMPLETED',
-                            'from_status' => $doc->status,
+                            'from_status' => $linkedDoc->status,
                             'to_status' => 'COMPLETED',
                             'comment' => "ឯកឧត្តមអគ្គនាយកបានឯកភាពលើលិខិតឆ្លើយតប" . ($responseNumber ? " លេខ {$responseNumber}" : "") . "។ ឯកសារត្រូវបានបញ្ចប់ជាស្ថាពរ។",
                         ]);
-
-                        $this->telegram->notifyResponseApproved($response, $viewer, $doc);
                     }
                 }
+
+                // Always notify drafter on DG approval (works for BOTH linked & standalone outbound documents!)
+                $this->telegram->notifyResponseApproved($response, $viewer, $linkedDoc);
             } elseif ($action === 'HOLD') {
                 $response->update([
                     'status' => 'UNDER_REVIEW',

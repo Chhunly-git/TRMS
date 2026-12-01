@@ -162,18 +162,30 @@
                 </div>
 
                 <!-- Telegram Information -->
-                <div class="row">
+                <div class="row align-items-center">
                   <div class="col-md-6 mb-3">
                     <span class="text-muted small d-block mb-1">
                       <i class="fab fa-telegram text-info mr-1"></i> Telegram Chat ID (ទទួលការជូនដំណឹង)
                     </span>
-                    <strong class="text-dark font-monospace">{{ userStore.telegram_chat_id || userStore.user?.telegram_chat_id || 'មិនទាន់ភ្ជាប់' }}</strong>
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                      <strong v-if="userStore.telegram_chat_id" class="text-success font-monospace">
+                        <i class="fas fa-check-circle mr-1"></i>{{ userStore.telegram_chat_id }}
+                      </strong>
+                      <span v-else class="badge badge-warning">មិនទាន់ភ្ជាប់</span>
+                      <router-link
+                        v-if="userStore.can('setting')"
+                        :to="{ name: 'setting' }"
+                        class="btn btn-xs btn-outline-info py-0"
+                      >
+                        <i class="fab fa-telegram-plane mr-1"></i>{{ userStore.telegram_chat_id ? 'កំណត់ Telegram' : 'ភ្ជាប់ Telegram' }}
+                      </router-link>
+                    </div>
                   </div>
                   <div class="col-md-6 mb-3">
                     <span class="text-muted small d-block mb-1">
                       <i class="fab fa-telegram-plane text-info mr-1"></i> Telegram Username
                     </span>
-                    <strong class="text-dark">{{ (userStore.telegram_username || userStore.user?.telegram_username) ? ('@' + (userStore.telegram_username || userStore.user?.telegram_username).replace('@', '')) : '---' }}</strong>
+                    <strong class="text-dark">{{ userStore.telegram_username ? ('@' + userStore.telegram_username.replace(/^@/, '')) : '---' }}</strong>
                   </div>
                 </div>
 

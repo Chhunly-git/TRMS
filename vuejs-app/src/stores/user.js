@@ -30,6 +30,8 @@ export const useUserStore = defineStore('user',
       name_kh: null,
       name_en: null,
       email: null,
+      telegram_chat_id: null,
+      telegram_username: null,
       profile_image: null,
       profile_thumbnail: null,
       signature_image: null,
@@ -196,6 +198,12 @@ export const useUserStore = defineStore('user',
         this.name_kh = user.name_kh;
         this.name_en = user.name_en;
         this.email = user.email;
+        if (user.telegram_chat_id !== undefined) {
+          this.telegram_chat_id = user.telegram_chat_id || null;
+        }
+        if (user.telegram_username !== undefined) {
+          this.telegram_username = user.telegram_username || null;
+        }
         this.profile_image = user.profile_image;
         this.profile_thumbnail = user.profile_thumbnail;
         this.signature_image = user.signature_image || null;
@@ -316,6 +324,8 @@ export const useUserStore = defineStore('user',
         this.name_kh = null;
         this.name_en = null;
         this.email = null;
+        this.telegram_chat_id = null;
+        this.telegram_username = null;
         this.profile_image = null;
         this.profile_thumbnail = null;
         this.signature_image = null;

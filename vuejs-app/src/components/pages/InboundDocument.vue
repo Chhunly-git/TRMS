@@ -2227,8 +2227,9 @@
         tabindex="-1"
         v-if="showTelegramModal"
         style="background: rgba(0, 0, 0, 0.6); z-index: 1060;"
+        @click.self="showTelegramModal = false"
       >
-        <div class="modal-dialog modal-md modal-dialog-centered my-auto" style="width: 100%; max-width: 600px;">
+        <div class="modal-dialog modal-lg modal-dialog-centered my-auto" style="width: 100%; max-width: 680px;">
           <div class="modal-content border-0 shadow-2xl rounded-lg overflow-hidden">
             <div class="modal-header bg-info text-white py-3">
               <h5 class="modal-title font-weight-bold">
@@ -2239,96 +2240,15 @@
               </button>
             </div>
 
-            <form @submit.prevent="saveTelegramSettings">
-              <div class="modal-body p-4">
-                <!-- Telegram Bot Info Banner -->
-                <div class="alert alert-light border border-info p-3 rounded mb-3">
-                  <div class="d-flex align-items-center mb-2">
-                    <i class="fab fa-telegram fa-2x text-info mr-2"></i>
-                    <div>
-                      <strong class="text-dark d-block">TRMS Official Telegram Bot</strong>
-                      <a href="https://t.me/trms_regulator_bot" target="_blank" class="text-primary font-weight-bold">
-                        @trms_regulator_bot <i class="fas fa-external-link-alt font-11"></i>
-                      </a>
-                    </div>
-                  </div>
-                  <div class="small text-muted" style="line-height: 1.5;">
-                    របៀបភ្ជាប់៖
-                    <ol class="pl-3 mb-0 mt-1">
-                      <li>ចុច link <b>@trms_regulator_bot</b> រួចចុច <b>Start</b> ក្នុង Telegram</li>
-                      <li>ស្វែងរក Chat ID របស់អ្នក (តាមរយៈ bot <code>@userinfobot</code>)</li>
-                      <li>ចម្លង Chat ID មកដាក់ក្នុងប្រអប់ខាងក្រោម រួចចុច <b>សាកល្បងផ្ញើសារ</b></li>
-                    </ol>
-                  </div>
-                </div>
+            <div class="modal-body p-4">
+              <TelegramSettingsCard />
+            </div>
 
-                <!-- Chat ID Input -->
-                <div class="form-group mb-3">
-                  <label class="font-weight-bold text-dark">
-                    Telegram Chat ID <span class="text-danger">*</span>
-                  </label>
-                  <div class="input-group">
-                    <div class="input-group-prepend">
-                      <span class="input-group-text"><i class="fas fa-id-badge"></i></span>
-                    </div>
-                    <input
-                      type="text"
-                      class="form-control font-monospace"
-                      v-model="telegramForm.chat_id"
-                      placeholder="ឧ. 123456789"
-                      required
-                    />
-                  </div>
-                  <small class="form-text text-muted">Telegram Chat ID គឺជាលេខសម្គាល់គណនី Telegram របស់អ្នក។</small>
-                </div>
-
-                <!-- Username Input -->
-                <div class="form-group mb-3">
-                  <label class="font-weight-bold text-dark">
-                    Telegram Username (បើមាន)
-                  </label>
-                  <div class="input-group">
-                    <div class="input-group-prepend">
-                      <span class="input-group-text">@</span>
-                    </div>
-                    <input
-                      type="text"
-                      class="form-control"
-                      v-model="telegramForm.username"
-                      placeholder="ឧ. username"
-                    />
-                  </div>
-                </div>
-
-                <!-- Test Button & Status Message -->
-                <div class="d-flex align-items-center justify-content-between p-2 bg-light rounded mb-2">
-                  <span class="small text-muted">
-                    <i class="fas fa-info-circle mr-1"></i>សាកល្បងមុនពេលរក្សាទុក
-                  </span>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-info"
-                    :disabled="testingTelegram || !telegramForm.chat_id"
-                    @click="testTelegramConnection"
-                  >
-                    <i class="fas fa-spinner fa-spin mr-1" v-if="testingTelegram"></i>
-                    <i class="fas fa-paper-plane mr-1" v-else></i>
-                    សាកល្បងផ្ញើសារ (Test)
-                  </button>
-                </div>
-              </div>
-
-              <div class="modal-footer font-khmer bg-light">
-                <button type="button" class="btn btn-secondary" @click="showTelegramModal = false">
-                  បោះបង់
-                </button>
-                <button type="submit" class="btn btn-primary px-4" :disabled="savingTelegram">
-                  <i class="fas fa-spinner fa-spin mr-1" v-if="savingTelegram"></i>
-                  <i class="fas fa-save mr-1" v-else></i>
-                  រក្សាទុក
-                </button>
-              </div>
-            </form>
+            <div class="modal-footer font-khmer bg-light py-2">
+              <button type="button" class="btn btn-secondary px-4" @click="showTelegramModal = false">
+                បិទ
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -2633,6 +2553,7 @@ import Swal from 'sweetalert2';
 import axios from 'axios';
 import { useUserStore } from '@/stores/user';
 import SignatureModal from '@/components/common/SignatureModal.vue';
+import TelegramSettingsCard from '@/components/common/TelegramSettingsCard.vue';
 import WordEditor from '@/components/common/WordEditor.vue';
 import { DOC_CSS, DOC_VERSION_MARK, extractDocNumberPrefix } from '@/utils/letterComposer';
 import DocumentTrackingFlowModal from '@/components/common/DocumentTrackingFlowModal.vue';

@@ -2035,6 +2035,7 @@ class InboundDocumentController extends Controller
 
             $forwardedLabels = [];
 
+            $createdAssignmentIds = [];
             if (!empty($userIds)) {
                 $wgIdForAssignment = ($targetType === 'WG_MEMBER' || $isWgLeader)
                     ? ($parentAssignment?->working_group_id ?? (!empty($assignedWgIds) ? $assignedWgIds[0] : null))
@@ -2042,7 +2043,7 @@ class InboundDocumentController extends Controller
 
                 foreach ($userIds as $uId) {
                     $usr = User::find($uId);
-                    InboundDocumentAssignment::create([
+                    $created = InboundDocumentAssignment::create([
                         'inbound_document_id' => $doc->id,
                         'assigned_by' => $viewer->id,
                         'parent_assignment_id' => $parentAssignment?->id,
@@ -2054,6 +2055,7 @@ class InboundDocumentController extends Controller
                         'instruction' => $forwardingNotes,
                         'status' => 'PENDING',
                     ]);
+                    $createdAssignmentIds[] = $created->id;
                     if ($usr) $forwardedLabels[] = "មន្ត្រី៖ " . ($usr->name_kh ?? $usr->name);
                 }
 
@@ -2072,7 +2074,7 @@ class InboundDocumentController extends Controller
                 }
             } elseif ($newOfficeId) {
                 $off = \App\Models\Office::find($newOfficeId);
-                InboundDocumentAssignment::create([
+                $created = InboundDocumentAssignment::create([
                     'inbound_document_id' => $doc->id,
                     'assigned_by' => $viewer->id,
                     'parent_assignment_id' => $parentAssignment?->id,
@@ -2082,6 +2084,7 @@ class InboundDocumentController extends Controller
                     'instruction' => $forwardingNotes,
                     'status' => 'PENDING',
                 ]);
+                $createdAssignmentIds[] = $created->id;
                 if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
 
                 $doc->update([
@@ -2095,7 +2098,7 @@ class InboundDocumentController extends Controller
                 ]);
             } elseif ($newDeptId) {
                 $dept = \App\Models\Department::find($newDeptId);
-                InboundDocumentAssignment::create([
+                $created = InboundDocumentAssignment::create([
                     'inbound_document_id' => $doc->id,
                     'assigned_by' => $viewer->id,
                     'parent_assignment_id' => $parentAssignment?->id,
@@ -2104,6 +2107,7 @@ class InboundDocumentController extends Controller
                     'instruction' => $forwardingNotes,
                     'status' => 'PENDING',
                 ]);
+                $createdAssignmentIds[] = $created->id;
                 if ($dept) $forwardedLabels[] = "នាយកដ្ឋាន៖ {$dept->name_kh}";
 
                 $doc->update([
@@ -2117,7 +2121,7 @@ class InboundDocumentController extends Controller
                 ]);
             } elseif ($newWgId) {
                 $wg = \App\Models\WorkingGroup::find($newWgId);
-                InboundDocumentAssignment::create([
+                $created = InboundDocumentAssignment::create([
                     'inbound_document_id' => $doc->id,
                     'assigned_by' => $viewer->id,
                     'parent_assignment_id' => $parentAssignment?->id,
@@ -2126,6 +2130,7 @@ class InboundDocumentController extends Controller
                     'instruction' => $forwardingNotes,
                     'status' => 'PENDING',
                 ]);
+                $createdAssignmentIds[] = $created->id;
                 if ($wg) $forwardedLabels[] = "ក្រុមការងារ៖ {$wg->name_kh}";
 
                 $doc->update([
@@ -2162,12 +2167,13 @@ class InboundDocumentController extends Controller
 
             return [
                 $doc->fresh(['targetDepartment', 'targetOffice', 'targetUser', 'assignments.department', 'assignments.office', 'assignments.user', 'assignments.workingGroup', 'movements.user']),
-                $targetSummary
+                $targetSummary,
+                $createdAssignmentIds
             ];
         });
 
-        [$freshDoc, $targetDesc] = $result;
-        $this->telegram->notifyForwarded($freshDoc, $viewer, $targetDesc, $request->input('forwarding_notes'), $freshDoc->targetUser);
+        [$freshDoc, $targetDesc, $createdAssignmentIds] = $result;
+        $this->telegram->notifyForwarded($freshDoc, $viewer, $targetDesc, $request->input('forwarding_notes'), $freshDoc->targetUser, $createdAssignmentIds);
 
         return response()->json([
             'success' => true,

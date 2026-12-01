@@ -251,7 +251,15 @@
                   </td>
                   <td>
                     <div><i class="fas fa-phone-volume" style="font-size: small;"></i> {{ item.phone || '---' }}</div>
-                    <small class="text-muted"><i class="fas fa-envelope mr-1 small"></i>{{ item.email }}</small>
+                    <small class="text-muted d-block"><i class="fas fa-envelope mr-1 small"></i>{{ item.email }}</small>
+                    <div class="mt-1">
+                      <span v-if="item.telegram_chat_id" class="badge badge-info" :title="'Chat ID: ' + item.telegram_chat_id">
+                        <i class="fab fa-telegram-plane mr-1"></i>{{ item.telegram_username ? '@' + item.telegram_username.replace(/^@/, '') : 'បានភ្ជាប់ Telegram' }}
+                      </span>
+                      <span v-else class="badge badge-light border text-muted" title="មិនទាន់ភ្ជាប់ Telegram">
+                        <i class="fab fa-telegram-plane mr-1"></i>មិនទាន់ភ្ជាប់
+                      </span>
+                    </div>
                   </td>
                   <td class="text-center">
                     <!-- ស្ថានភាពមន្ត្រី (Officer Status) -->
@@ -492,10 +500,24 @@
                     placeholder="ផ្ទះលេខ, ផ្លូវ, ភូមិ/ឃុំ, ស្រុក/ខណ្ឌ, ខេត្ត/រាជធានី..."></textarea>
                 </div>
               </div>
-              <div class="col-md-4 form-group">
+              <div class="row mb-3">
+                <div class="col-md-4 form-group">
                   <label class="form-label font-weight-bold">លេខទូរស័ព្ទ</label>
                   <input type="text" class="form-control" v-model="form.phone" placeholder="012 345 678" />
                 </div>
+                <div class="col-md-4 form-group">
+                  <label class="form-label font-weight-bold">
+                    <i class="fab fa-telegram-plane text-info mr-1"></i>Telegram Chat ID
+                  </label>
+                  <input type="text" class="form-control font-monospace" v-model="form.telegram_chat_id" placeholder="ឧ. 123456789" />
+                </div>
+                <div class="col-md-4 form-group">
+                  <label class="form-label font-weight-bold">
+                    <i class="fab fa-telegram text-info mr-1"></i>Telegram Username
+                  </label>
+                  <input type="text" class="form-control" v-model="form.telegram_username" placeholder="ឧ. username" />
+                </div>
+              </div>
               <div class="row mb-3">
                 <div class="col-md-3 form-group">
                   <label class="form-label font-weight-bold">លេខអត្តសញ្ញាណប័ណ្ណ</label>
@@ -2300,6 +2322,8 @@ const defaultFormData = {
   birth_place: '',
   current_address: '',
   phone: '',
+  telegram_chat_id: '',
+  telegram_username: '',
   national_id_number: '',
   national_id_expired_date: '',
   national_id_file: null,
@@ -2636,6 +2660,8 @@ const openEditModal = async (user) => {
       birth_place: u.birth_place || '',
       current_address: u.current_address || '',
       phone: u.phone || '',
+      telegram_chat_id: u.telegram_chat_id || '',
+      telegram_username: u.telegram_username || '',
       national_id_number: u.national_id_number || '',
       national_id_expired_date: u.national_id_expired_date ? String(u.national_id_expired_date).split('T')[0] : '',
       national_id_file: null,

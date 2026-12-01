@@ -5,11 +5,18 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use App\Models\MeetingRoom;
 use App\Models\RoomBooking;
+use App\Services\TelegramService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class RoomBookingController extends Controller
 {
+    protected TelegramService $telegram;
+
+    public function __construct(TelegramService $telegram)
+    {
+        $this->telegram = $telegram;
+    }
     /**
      * ទាញយកបញ្ជីការកក់បន្ទប់ប្រជុំ (មាន Filter)
      */
@@ -263,6 +270,10 @@ class RoomBookingController extends Controller
 
         $booking = RoomBooking::create($data);
 
+        if ($booking->status === 'PENDING') {
+            $this->telegram->notifyRoomBookingRequested($booking, $user);
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'បានដាក់ពាក្យស្នើសុំកក់បន្ទប់ដោយជោគជ័យ! សូមរង់ចាំការពិនិត្យ និងចាត់ចែងបន្ទប់ពីអ្នកគ្រប់គ្រង។',
@@ -475,6 +486,8 @@ class RoomBookingController extends Controller
         $booking->rejection_reason = null;
         $booking->save();
 
+        $this->telegram->notifyRoomBookingDecision($booking, $user, true, $request->manager_note);
+
         return response()->json([
             'success' => true,
             'message' => 'បានអនុម័ត និងចាត់តាំងបន្ទប់ប្រជុំដោយជោគជ័យ!',
@@ -510,6 +523,8 @@ class RoomBookingController extends Controller
         $booking->approved_by = $user->id;
         $booking->approved_at = now();
         $booking->save();
+
+        $this->telegram->notifyRoomBookingDecision($booking, $user, false, $request->rejection_reason);
 
         return response()->json([
             'success' => true,
