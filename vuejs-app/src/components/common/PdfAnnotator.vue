@@ -26,6 +26,7 @@
         </div>
 
         <button
+          v-if="mode !== 'sign_only'"
           type="button"
           class="btn btn-sm btn-outline-primary font-weight-bold mr-1"
           @click="placeOrFocusSyncedStamp"
@@ -34,6 +35,18 @@
         >
           <i class="fas fa-stamp mr-1"></i>
           {{ hasSyncedStampOnCurrentPage ? 'តម្រង់ប្រអប់ចំណារ' : '+ ដាក់ចំណារលើ PDF' }}
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-sm font-weight-bold mr-1"
+          :class="mode === 'sign_only' ? 'btn-primary' : 'btn-outline-success'"
+          @click="placeSignatureOnlyStamp"
+          :disabled="!pdfLoaded"
+          title="ដាក់តែរូបហត្ថលេខាឌីជីថលរបស់លោកអ្នកលើទំព័រ PDF នេះ (គ្មានអក្សរ ឬឈ្មោះស្ទួន)"
+        >
+          <i class="fas fa-signature mr-1"></i>
+          {{ mode === 'sign_only' ? '+ ដាក់ហត្ថលេខារបស់ខ្ញុំ' : '+ ដាក់តែហត្ថលេខា' }}
         </button>
 
         <!-- Ink Color Picker -->
@@ -50,7 +63,7 @@
           ></button>
         </div>
 
-        <!-- Pen Size (Pen Mode) OR Font Size (Select Mode) -->
+        <!-- Pen Size (Pen Mode) OR Font Size (Select Mode in annotate) -->
         <div v-if="toolMode === 'pen'" class="btn-group btn-group-sm mr-1">
           <button
             v-for="w in [2, 3.5, 5.5]"
@@ -64,14 +77,15 @@
             <span class="d-inline-block rounded-circle bg-dark" :style="{ width: (w * 2) + 'px', height: (w * 2) + 'px' }"></span>
           </button>
         </div>
-        <div v-else class="btn-group btn-group-sm mr-1" title="ទំហំអក្សរចំណារ">
+        <div v-else-if="mode !== 'sign_only'" class="btn-group btn-group-sm mr-1" title="ទំហំអក្សរចំណារ">
           <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(-1)" :disabled="stampFontSize <= 11">A-</button>
           <span class="btn btn-light border disabled px-2 font-12">{{ stampFontSize }}</span>
           <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(1)" :disabled="stampFontSize >= 24">A+</button>
         </div>
 
-        <!-- Signature Toggle -->
+        <!-- Signature Toggle (for text stamp box in annotate mode) -->
         <label
+          v-if="mode !== 'sign_only'"
           class="btn btn-sm mb-0 mr-1 cursor-pointer"
           :class="includeSignature ? 'btn-info text-white' : 'btn-outline-info'"
           title="ភ្ជាប់ហត្ថលេខា និងកាលបរិច្ឆេទនៅក្រោមអក្សរចំណារ"
@@ -130,9 +144,13 @@
     <!-- Subtle Help Strip -->
     <div class="bg-light border-bottom px-3 py-1 d-flex align-items-center justify-content-between font-khmer font-11 text-muted">
       <div>
-        <span v-if="toolMode === 'select'">
+        <span v-if="mode === 'sign_only' && toolMode === 'select'">
+          <i class="fas fa-signature text-primary mr-1"></i>
+          ចុច <strong>«+ ដាក់ហត្ថលេខារបស់ខ្ញុំ»</strong> ឬចុចផ្ទាល់លើកន្លែងហត្ថលេខាក្នុង PDF ដើម្បីដាក់រូបហត្ថលេខា រួចអូសតម្រង់ទីតាំង និងពង្រីក/បង្រួមតាមចិត្ត។
+        </span>
+        <span v-else-if="toolMode === 'select'">
           <i class="fas fa-info-circle text-primary mr-1"></i>
-          ចុច <strong>«+ ដាក់ចំណារលើ PDF»</strong> ឬចុចផ្ទាល់លើកន្លែងទំនេរក្នុងទំព័រ PDF ដើម្បីដាក់ប្រអប់ចំណារពណ៌ខៀវ រួចអូសតម្រង់ទីតាំងតាមចិត្ត។
+          ចុច <strong>«+ ដាក់ចំណារលើ PDF»</strong> ឬ <strong>«+ ដាក់តែហត្ថលេខា»</strong> រួចអូសតម្រង់ទីតាំងតាមចិត្ត។
         </span>
         <span v-else>
           <i class="fas fa-pen-nib text-primary mr-1"></i>
@@ -140,7 +158,7 @@
         </span>
       </div>
       <div v-if="totalAnnotationCount > 0" class="text-primary font-weight-bold text-nowrap ml-2">
-        <i class="fas fa-check-circle mr-1"></i>បានដាក់ចំណារលើ PDF ({{ totalAnnotationCount }})
+        <i class="fas fa-check-circle mr-1"></i>{{ mode === 'sign_only' ? 'បានដាក់ហត្ថលេខាលើ PDF' : 'បានដាក់ចំណារលើ PDF' }} ({{ totalAnnotationCount }})
       </div>
     </div>
 
@@ -157,10 +175,12 @@
       </div>
 
       <!-- No File / Error State -->
-      <div v-else-if="loadError || !fileUrl" class="text-center text-white my-auto py-5 px-4 font-khmer">
+      <div v-else-if="loadError || (!fileUrl && !fileObject)" class="text-center text-white my-auto py-5 px-4 font-khmer">
         <i class="fas fa-file-pdf fa-3x text-warning mb-3 opacity-75"></i>
         <p class="mb-1 font-weight-bold">{{ loadError || 'ឯកសារនេះមិនទាន់មាន File Scan (PDF) ភ្ជាប់មកជាមួយឡើយ' }}</p>
-        <small class="text-light opacity-75">លោកអ្នកនៅតែអាចកត់ត្រាចំណារជាអត្ថបទ និងចាត់ចែងនៅផ្នែកខាងស្តាំបានតាមធម្មតា។</small>
+        <small class="text-light opacity-75">
+          {{ mode === 'sign_only' ? 'សូមជ្រើសរើសឯកសារ PDF ដើម្បីមើល និងដាក់ហត្ថលេខារបស់លោកអ្នក។' : 'លោកអ្នកនៅតែអាចកត់ត្រាចំណារជាអត្ថបទ និងចាត់ចែងនៅផ្នែកខាងស្តាំបានតាមធម្មតា។' }}
+        </small>
       </div>
 
       <!-- Rendered PDF Page + Interactive Overlay -->
@@ -220,56 +240,73 @@
             </button>
           </div>
 
-          <!-- Annotation Text Content (Centered) -->
-          <div
-            class="stamp-text-body text-center"
-            :style="{
-              color: box.color,
-              fontSize: (box.fontSize * zoomScale) + 'px',
-              lineHeight: 1.45,
-            }"
-          >
-            {{ getBoxDisplayText(box) || '(សូមជ្រើសអ្នកទទួល ឬវាយចំណារនៅខាងស្តាំ...)' }}
-          </div>
-
-          <!-- Optional Signature + Date (no 'ថ្ងៃទី') + Signer Name (Khmer Moul font) -->
-          <div
-            v-if="box.includeSignature"
-            class="stamp-signature-block text-center"
-            :style="{ color: box.color, marginTop: (4 * zoomScale) + 'px' }"
-          >
-            <div
-              :style="{
-                fontSize: (Math.max(9, box.fontSize - 3) * zoomScale) + 'px',
-                lineHeight: 1.45,
-                marginBottom: (2 * zoomScale) + 'px',
-              }"
-            >
-              {{ todayFormattedKh }}
-            </div>
+          <!-- KIND A: Signature-Only Image Stamp (គ្មានអក្សរ/ថ្ងៃខែ/ឈ្មោះស្ទួន) -->
+          <template v-if="box.kind === 'signature'">
             <img
               v-if="signatureBlobUrl"
               :src="signatureBlobUrl"
               alt="ហត្ថលេខា"
-              class="d-block mx-auto"
-              :style="{
-                maxHeight: (46 * zoomScale) + 'px',
-                maxWidth: (130 * zoomScale) + 'px',
-                objectFit: 'contain',
-                marginBottom: (4 * zoomScale) + 'px',
-              }"
+              class="d-block w-100 h-auto"
+              style="object-fit: contain; pointer-events: none;"
             />
+            <div v-else class="text-center text-danger font-11 py-2">
+              <i class="fas fa-exclamation-circle mr-1"></i>មិនទាន់មានរូបហត្ថលេខា
+            </div>
+          </template>
+
+          <!-- KIND B: Full Annotation Stamp Box (Text + Optional Date/Signature/Moul Name) -->
+          <template v-else>
+            <!-- Annotation Text Content (Centered) -->
             <div
-              v-if="signerName"
-              class="stamp-signer-moul"
+              class="stamp-text-body text-center"
               :style="{
-                fontSize: (Math.max(10, box.fontSize - 1) * zoomScale) + 'px',
+                color: box.color,
+                fontSize: (box.fontSize * zoomScale) + 'px',
                 lineHeight: 1.45,
               }"
             >
-              {{ signerName }}
+              {{ getBoxDisplayText(box) || '(សូមជ្រើសអ្នកទទួល ឬវាយចំណារនៅខាងស្តាំ...)' }}
             </div>
-          </div>
+
+            <!-- Optional Signature + Date (no 'ថ្ងៃទី') + Signer Name (Khmer Moul font) -->
+            <div
+              v-if="box.includeSignature"
+              class="stamp-signature-block text-center"
+              :style="{ color: box.color, marginTop: (4 * zoomScale) + 'px' }"
+            >
+              <div
+                :style="{
+                  fontSize: (Math.max(9, box.fontSize - 3) * zoomScale) + 'px',
+                  lineHeight: 1.45,
+                  marginBottom: (2 * zoomScale) + 'px',
+                }"
+              >
+                {{ todayFormattedKh }}
+              </div>
+              <img
+                v-if="signatureBlobUrl"
+                :src="signatureBlobUrl"
+                alt="ហត្ថលេខា"
+                class="d-block mx-auto"
+                :style="{
+                  maxHeight: (46 * zoomScale) + 'px',
+                  maxWidth: (130 * zoomScale) + 'px',
+                  objectFit: 'contain',
+                  marginBottom: (4 * zoomScale) + 'px',
+                }"
+              />
+              <div
+                v-if="signerName"
+                class="stamp-signer-moul"
+                :style="{
+                  fontSize: (Math.max(10, box.fontSize - 1) * zoomScale) + 'px',
+                  lineHeight: 1.45,
+                }"
+              >
+                {{ signerName }}
+              </div>
+            </div>
+          </template>
 
           <!-- Resize Width Handle (Bottom-Right) -->
           <div
@@ -293,8 +330,12 @@ import { apiGetMySignatureBlob } from '../../functions/api/inboundDocument';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
+const emit = defineEmits(['request-signature']);
+
 const props = defineProps({
   fileUrl: { type: String, default: '' },
+  fileObject: { type: Object, default: null },
+  mode: { type: String, default: 'annotate' }, // 'annotate' | 'sign_only'
   isAnnotated: { type: Boolean, default: false },
   annotationText: { type: String, default: '' },
   signerName: { type: String, default: '' },
@@ -391,22 +432,40 @@ const getBoxStyle = (box) => ({
   boxSizing: 'border-box',
 });
 
-const ensureSignatureLoaded = async () => {
-  if (signatureLoadedAttempted) return;
+const ensureSignatureLoaded = async (force = false) => {
+  if (signatureLoadedAttempted && !force) return;
   signatureLoadedAttempted = true;
-  if (!props.hasSignatureImage) return;
+  if (!props.hasSignatureImage) {
+    if (signatureBlobUrl.value) {
+      URL.revokeObjectURL(signatureBlobUrl.value);
+    }
+    signatureBlobUrl.value = '';
+    signatureImgEl = null;
+    return;
+  }
   try {
     const res = await apiGetMySignatureBlob();
     if (res?.data && res.data.size > 0) {
+      if (signatureBlobUrl.value) {
+        URL.revokeObjectURL(signatureBlobUrl.value);
+      }
       const url = URL.createObjectURL(res.data);
       signatureBlobUrl.value = url;
-      const img = new Image();
-      img.onload = () => { signatureImgEl = img; };
-      img.src = url;
+      await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { signatureImgEl = img; resolve(); };
+        img.onerror = () => resolve();
+        img.src = url;
+      });
     }
   } catch (e) {
     // User may not have uploaded a signature image yet — gracefully ignore
   }
+};
+
+const reloadSignature = async () => {
+  await nextTick();
+  await ensureSignatureLoaded(true);
 };
 
 const onToggleSignature = async () => {
@@ -466,15 +525,23 @@ const loadPdfDocument = async () => {
     pdfJsDoc = null;
   }
 
-  if (!props.fileUrl) {
+  if (!props.fileObject && !props.fileUrl) {
     return;
   }
 
   loading.value = true;
   try {
-    const response = await axios.get(props.fileUrl, { responseType: 'arraybuffer' });
-    const contentType = response.headers?.['content-type'] || '';
-    const rawBytes = new Uint8Array(response.data);
+    let arrayBuffer;
+    let contentType = '';
+    if (props.fileObject) {
+      arrayBuffer = await props.fileObject.arrayBuffer();
+      contentType = props.fileObject.type || '';
+    } else {
+      const response = await axios.get(props.fileUrl, { responseType: 'arraybuffer' });
+      arrayBuffer = response.data;
+      contentType = response.headers?.['content-type'] || '';
+    }
+    const rawBytes = new Uint8Array(arrayBuffer);
 
     // Detect PDF header (%PDF)
     const isPdf = rawBytes.length >= 4
@@ -484,7 +551,7 @@ const loadPdfDocument = async () => {
     if (isPdf) {
       originalPdfBytes = rawBytes;
     } else if (contentType.startsWith('image/')) {
-      originalPdfBytes = await wrapImageBytesAsPdf(response.data, contentType);
+      originalPdfBytes = await wrapImageBytesAsPdf(arrayBuffer, contentType);
     } else {
       loadError.value = 'ឯកសារនេះមិនមែនជាប្រភេទ PDF ឬរូបភាពដែលអាចសរសេរចំណារផ្ទាល់បានឡើយ។';
       loading.value = false;
@@ -696,13 +763,55 @@ const placeOrFocusSyncedStamp = () => {
   placeStampAt(0.06, 0.08);
 };
 
+const placeSignatureAt = async (xPct = 0.62, yPct = 0.72) => {
+  if (!pdfLoaded.value) return;
+  toolMode.value = 'select';
+  if (!props.hasSignatureImage) {
+    emit('request-signature');
+    return;
+  }
+  await ensureSignatureLoaded();
+  if (!signatureBlobUrl.value) {
+    emit('request-signature');
+    return;
+  }
+  if (!boxesByPage.value[currentPage.value]) {
+    boxesByPage.value[currentPage.value] = [];
+  }
+  boxesByPage.value[currentPage.value].push({
+    id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: 'signature',
+    isSynced: false,
+    customText: '',
+    xPct: Math.min(0.75, Math.max(0.02, xPct)),
+    yPct: Math.min(0.84, Math.max(0.02, yPct)),
+    widthPct: 0.24,
+    fontSize: stampFontSize.value,
+    color: inkColor.value,
+    includeSignature: false,
+  });
+};
+
+const placeSignatureOnlyStamp = () => {
+  placeSignatureAt(0.62, 0.72);
+};
+
 const onStageClick = (e) => {
-  if (toolMode.value !== 'select' || !pdfLoaded.value) return;
+  if (toolMode.value !== 'select' || !pdfLoaded.value || !stageRef.value) return;
+  const rect = stageRef.value.getBoundingClientRect();
+  const xPct = (e.clientX - rect.left) / rect.width;
+  const yPct = (e.clientY - rect.top) / rect.height;
+
+  if (props.mode === 'sign_only') {
+    const hasSigOnPage = currentPageBoxes.value.some(b => b.kind === 'signature');
+    if (!hasSigOnPage) {
+      placeSignatureAt(Math.max(0.02, xPct - 0.10), Math.max(0.02, yPct - 0.04));
+    }
+    return;
+  }
+
   // Clicking blank space on PDF places the synced stamp right where the user clicked (if not already placed)
-  if (!hasSyncedStampOnCurrentPage.value && stageRef.value) {
-    const rect = stageRef.value.getBoundingClientRect();
-    const xPct = (e.clientX - rect.left) / rect.width;
-    const yPct = (e.clientY - rect.top) / rect.height;
+  if (!hasSyncedStampOnCurrentPage.value) {
     placeStampAt(Math.max(0.02, xPct - 0.05), Math.max(0.02, yPct - 0.03));
   }
 };
@@ -834,7 +943,11 @@ const wrapCanvasText = (ctx, text, maxWidth) => {
 // Export flattened PDF with crisp High-DPI Khmer Unicode annotations + freehand strokes
 const hasAnnotations = () => {
   const hasBoxes = Object.values(boxesByPage.value).some(arr =>
-    (arr || []).some(b => getBoxDisplayText(b).trim().length > 0 || b.includeSignature)
+    (arr || []).some(b =>
+      b.kind === 'signature'
+      || getBoxDisplayText(b).trim().length > 0
+      || b.includeSignature
+    )
   );
   const hasStrokes = Object.values(strokesByPage.value).some(arr => (arr || []).length > 0);
   return hasBoxes || hasStrokes;
@@ -865,7 +978,7 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
   for (let i = 0; i < pages.length; i++) {
     const pageNum = i + 1;
     const boxes = (boxesByPage.value[pageNum] || []).filter(
-      b => getBoxDisplayText(b).trim().length > 0 || b.includeSignature
+      b => b.kind === 'signature' || getBoxDisplayText(b).trim().length > 0 || b.includeSignature
     );
     const strokes = strokesByPage.value[pageNum] || [];
     if (boxes.length === 0 && strokes.length === 0) continue;
@@ -929,7 +1042,7 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
       ctx.restore();
     });
 
-    // 3. Draw Centered Khmer Blue-Ink Text Stamp Boxes + Date (without 'ថ្ងៃទី') + Signature + Signer Name (Moul)
+    // 3. Draw Signature-Only Boxes AND Centered Khmer Blue-Ink Text Stamp Boxes
     boxes.forEach(box => {
       const boxX = box.xPct * cw;
       const boxY = box.yPct * ch;
@@ -937,6 +1050,17 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
       const centerX = boxX + boxW / 2;
       const padY = 6 * EXPORT_SCALE;
       const padX = 8 * EXPORT_SCALE;
+
+      // KIND A: Signature-Only Image Box (1:1 aspect-ratio match with CSS width: 100%; height: auto)
+      if (box.kind === 'signature') {
+        if (signatureImgEl && signatureImgEl.naturalWidth > 0) {
+          const drawW = Math.max(20, boxW - padX * 2);
+          const drawH = drawW * (signatureImgEl.naturalHeight / signatureImgEl.naturalWidth);
+          ctx.drawImage(signatureImgEl, boxX + padX, boxY + padY, drawW, drawH);
+        }
+        return;
+      }
+
       const fontPx = box.fontSize * EXPORT_SCALE;
       const lineHeight = fontPx * 1.45;
 
@@ -1015,12 +1139,18 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
   return new File([finalBytes], safeName, { type: 'application/pdf' });
 };
 
-watch(() => props.fileUrl, () => {
+watch(() => [props.fileObject, props.fileUrl], () => {
   loadPdfDocument();
 });
 
+watch(() => props.hasSignatureImage, (hasSig) => {
+  if (hasSig) {
+    reloadSignature();
+  }
+});
+
 onMounted(() => {
-  if (props.fileUrl) {
+  if (props.fileObject || props.fileUrl) {
     loadPdfDocument();
   }
 });
@@ -1040,6 +1170,8 @@ defineExpose({
   hasAnnotations,
   exportAnnotatedPdfFile,
   placeStampOnCurrentPage: placeOrFocusSyncedStamp,
+  placeSignatureOnCurrentPage: placeSignatureOnlyStamp,
+  reloadSignature,
   reload: loadPdfDocument,
 });
 </script>

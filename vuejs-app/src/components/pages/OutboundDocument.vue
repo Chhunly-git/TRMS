@@ -550,9 +550,20 @@
                     <i class="fas fa-file-pdf text-danger mr-2"></i>
                     បង្ហោះឯកសារ PDF (រៀបចំពី Word) <span class="text-danger" v-if="!isEditing">*</span>
                   </label>
-                  <span v-if="selectedFileName || form.file_name" class="badge badge-success font-12 px-2 py-1">
-                    <i class="fas fa-check-circle mr-1"></i>{{ selectedFileName || form.file_name }}
-                  </span>
+                  <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                    <span v-if="selectedFileName || form.file_name" class="badge badge-success font-12 px-2 py-1">
+                      <i class="fas fa-check-circle mr-1"></i>{{ selectedFileName || form.file_name }}
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-outline-primary font-khmer font-weight-bold"
+                      @click="showReviewSignatureModal = true"
+                      title="គូស ឬបង្ហោះរូបហត្ថលេខាផ្ទាល់ខ្លួនសម្រាប់ដាក់លើ PDF"
+                    >
+                      <i class="fas fa-signature mr-1"></i>
+                      {{ userStore.signature_image ? 'ប្តូរហត្ថលេខា' : '+ គូស/បង្ហោះហត្ថលេខា' }}
+                    </button>
+                  </div>
                 </div>
 
                 <div class="custom-file mb-2">
@@ -568,16 +579,25 @@
                   </label>
                 </div>
                 <small class="text-muted d-block mb-2">
-                  * គាំទ្រឯកសារ PDF (ឬរូបភាព JPG/PNG) — ថ្នាក់ដឹកនាំគ្រប់ជាន់ថ្នាក់នឹងអាចដាក់មតិយោបល់ ហត្ថលេខា និងគូសប៊ិចផ្ទាល់លើ PDF នេះ។
+                  * គាំទ្រឯកសារ PDF (ឬរូបភាព JPG/PNG) — អ្នករៀបចំអាចចុះហត្ថលេខាផ្ទាល់លើ PDF ខាងក្រោមមុនបញ្ជូន ហើយថ្នាក់ដឹកនាំគ្រប់ជាន់ថ្នាក់នឹងអាចដាក់មតិយោបល់ ហត្ថលេខា និងគូសប៊ិចបន្តផ្ទាល់លើ PDF នេះ។
                 </small>
 
-                <!-- Live Inline PDF Preview -->
-                <div v-if="selectedFilePreviewUrl" class="border rounded overflow-hidden bg-dark" style="height: 460px;">
-                  <iframe
-                    :src="selectedFilePreviewUrl"
-                    class="w-100 h-100 border-0"
-                    title="មើលឯកសារ PDF មុនបញ្ជូន"
-                  ></iframe>
+                <!-- Interactive PDF Viewer & Drafter Signature Placement (Sign-Only Mode) -->
+                <div
+                  v-if="selectedFile || (isEditing && form.file_name)"
+                  class="border rounded overflow-hidden mt-2"
+                  style="height: 520px;"
+                >
+                  <PdfAnnotator
+                    ref="createPdfAnnotatorRef"
+                    mode="sign_only"
+                    :file-object="selectedFile"
+                    :file-url="!selectedFile && isEditing && form.file_name ? getOutboundFileViewUrl(editingDocId) : ''"
+                    :signer-name="userStore.name_kh || userStore.name || ''"
+                    :signer-title="userStore.position?.title_kh || ''"
+                    :has-signature-image="Boolean(userStore.signature_image)"
+                    @request-signature="showReviewSignatureModal = true"
+                  />
                 </div>
               </div>
 
@@ -835,6 +855,7 @@
                       :signer-name="userStore.name_kh || userStore.name || ''"
                       :signer-title="userStore.position?.title_kh || ''"
                       :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showReviewSignatureModal = true"
                     />
                   </div>
 
@@ -1893,8 +1914,10 @@
       </div>
     </Teleport>
 
-    <!-- Reviewer Signature Modal -->
-    <SignatureModal v-model:show="showReviewSignatureModal" />
+    <!-- Reviewer / Drafter Signature Modal -->
+    <Teleport to="body">
+      <SignatureModal v-model:show="showReviewSignatureModal" @saved="onSignatureSaved" />
+    </Teleport>
   </div>
 </template>
 
@@ -1984,9 +2007,15 @@ const selectedFile = ref(null);
 const selectedFileName = ref('');
 const createMode = ref('PDF_UPLOAD'); // 'PDF_UPLOAD' (default) | 'EDITOR'
 const selectedFilePreviewUrl = ref('');
+const createPdfAnnotatorRef = ref(null);
 const reviewPdfAnnotatorRef = ref(null);
 const viewPdfBlobUrl = ref('');
 const loadingViewPdf = ref(false);
+
+const onSignatureSaved = () => {
+  createPdfAnnotatorRef.value?.reloadSignature?.();
+  reviewPdfAnnotatorRef.value?.reloadSignature?.();
+};
 
 const isPdfOutboundDoc = (doc) => {
   if (!doc) return false;
@@ -2468,9 +2497,6 @@ const openEditModal = async (doc) => {
   selectedFile.value = null;
   selectedFileName.value = '';
   clearSelectedFilePreviewUrl();
-  if (createMode.value === 'PDF_UPLOAD' && doc.file_path) {
-    loadViewPdfBlob(doc.id, 'edit');
-  }
 
   showCreateModal.value = true;
 
@@ -2543,7 +2569,12 @@ const submitForm = async (isDraft, willForward = true) => {
       fd.append('attached_letters', JSON.stringify([]));
     }
     fd.append('is_draft', isDraft ? '1' : '0');
-    if (selectedFile.value) {
+    if (createMode.value === 'PDF_UPLOAD' && createPdfAnnotatorRef.value?.hasAnnotations?.()) {
+      const signedPdfFile = await createPdfAnnotatorRef.value.exportAnnotatedPdfFile(
+        selectedFileName.value || form.file_name || 'document.pdf'
+      );
+      fd.append('response_file', signedPdfFile);
+    } else if (selectedFile.value) {
       fd.append('response_file', selectedFile.value);
     }
 
@@ -2571,7 +2602,7 @@ const submitForm = async (isDraft, willForward = true) => {
     showCreateModal.value = false;
     loadDocuments();
   } catch (err) {
-    const errorMsg = err.response?.data?.message || 'មិនអាចរក្សាទុកបានឡើយ!';
+    const errorMsg = err.response?.data?.message || err.message || 'មិនអាចរក្សាទុកបានឡើយ!';
     Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: errorMsg });
   } finally {
     submitting.value = false;
