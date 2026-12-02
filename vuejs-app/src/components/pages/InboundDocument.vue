@@ -3925,7 +3925,19 @@ const deleteResponseAction = async (resp) => {
 const canRecallInbound = (doc) => {
   if (!doc || doc.status === 'COMPLETED' || doc.status === 'CANCELLED') return false;
   const userId = Number(userStore.id);
-  if (isDg.value && doc.dispatched_by === userId) return true;
+  if (isDg.value || isAdmin.value) {
+    // អគ្គនាយក/Admin អាច Recall បាននៅពេលបានចារ ឬចាត់ចែងរួចហើយ និងមិនទាន់ត្រឡប់ទៅស្ថានភាពដើម
+    const isDgActioned = doc.status !== 'SUBMITTED_TO_DG' && (
+      Number(doc.dispatched_by) === userId || isAdmin.value || doc.status === 'DG_ANNOTATED'
+    );
+    if (isDgActioned) {
+      // លាក់បើអ្នកទទួលបានចាត់ការបន្ត ឬទទួលជ្រាបរួចហើយ
+      const hasProgressed = doc.assignments?.some(
+        a => a.status !== 'RECALLED' && (a.parent_assignment_id || ['IN_PROGRESS', 'ACKNOWLEDGED', 'COMPLETED'].includes(a.status))
+      );
+      if (!hasProgressed) return true;
+    }
+  }
   return doc.assignments?.some(a => Number(a.assigned_by || a.assigned_by_user_id) === userId && a.status === 'PENDING');
 };
 
@@ -3962,8 +3974,8 @@ const recallInboundAction = async (doc) => {
   });
   if (result.isConfirmed) {
     try {
-      await apiRecallInboundDocument(doc.id);
-      Swal.fire('ជោគជ័យ', 'បានទាញយកមកវិញដោយជោគជ័យ!', 'success');
+      const res = await apiRecallInboundDocument(doc.id);
+      Swal.fire('ជោគជ័យ', res.data?.message || 'បានទាញយកមកវិញដោយជោគជ័យ!', 'success');
       loadDocuments();
       loadStats();
     } catch (err) {
@@ -4016,36 +4028,16 @@ const canForward = (doc) => {
   return false;
 };
 
-// សិទ្ធិលុបឯកសារចូល (ករណីបញ្ចូលខុស)
-// - អគ្គនាយក ឬ Admin អាចលុបបានគ្រប់ពេល (លើកលែងមានលិខិតឆ្លើយតបភ្ជាប់)
-// - អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី អាចលុបបានដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ
+// សិទ្ធិលុបឯកសារចូល៖ ក្រោយចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះ
 const canDeleteDocument = (doc) => {
   if (!doc) return false;
-  // 1. អគ្គនាយក ឬ Admin
-  if (isAdmin.value || isDg.value) return true;
-
-  // 2. អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី (ដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ)
-  const notYetProcessedByDg = !doc.dg_annotated_at
-    && !doc.dispatched_at
-    && ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG'].includes(doc.status);
-  const isReceptionOrAssistant = canRegister.value || canAssist.value || (Number(doc.registered_by) === Number(userStore.id));
-
-  return notYetProcessedByDg && isReceptionOrAssistant;
+  return isAdmin.value || isDg.value;
 };
 
-// សិទ្ធិកែប្រែព័ត៌មានឯកសារចូល (ករណីបញ្ចូលខុស)
-// - អគ្គនាយក ឬ Admin អាចកែប្រែបានគ្រប់ពេល
-// - អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី អាចកែប្រែបានដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ
+// សិទ្ធិកែប្រែព័ត៌មានឯកសារចូល៖ ក្រោយចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះ
 const canEditDocument = (doc) => {
   if (!doc) return false;
-  if (isAdmin.value || isDg.value) return true;
-
-  const notYetProcessedByDg = !doc.dg_annotated_at
-    && !doc.dispatched_at
-    && ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG'].includes(doc.status);
-  const isReceptionOrAssistant = canRegister.value || canAssist.value || (Number(doc.registered_by) === Number(userStore.id));
-
-  return notYetProcessedByDg && isReceptionOrAssistant;
+  return isAdmin.value || isDg.value;
 };
 
 // កំណត់ទីតាំងឯកសារ និងអ្នកកាន់បច្ចុប្បន្ន (Current Custodian & Desk)

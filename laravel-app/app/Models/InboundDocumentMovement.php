@@ -59,6 +59,7 @@ class InboundDocumentMovement extends Model
                     'RESPONSE_APPROVED' => 'ឯកឧត្តមអគ្គនាយកបានឯកភាព',
                     'COMPLETED' => 'បញ្ចប់ដំណើរការឯកសារជាស្ថាពរ',
                     'DOCUMENT_UPDATED' => 'បានកែប្រែព័ត៌មានលម្អិតឯកសារ',
+                    'RECALLED' => 'ទាញយកការចាត់ចែងមកវិញ (Recall)',
                     'DELETED' => 'បានលុបឯកសារចូល',
                     'CANCELLED' => 'បានបោះបង់ឯកសារ',
                     default => $this->action,

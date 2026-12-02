@@ -1252,40 +1252,91 @@ class InboundDocumentController extends Controller
     {
         $viewer = $request->user();
         $doc = InboundDocument::with('assignments')->findOrFail($id);
-        $isDg = ($viewer->position && (int)$viewer->position->level === 1) || strtoupper($viewer->level ?? '') === 'ADMIN';
+        $isAdmin = strtoupper($viewer->level ?? '') === 'ADMIN';
+        $isDg = $viewer->position && (int) $viewer->position->level === 1;
 
-        if ($isDg && $doc->dispatched_by === $viewer->id) {
-            // DG recall
-            $pendingAssignments = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
-                ->where('assigned_by', $viewer->id)
-                ->where('status', 'PENDING')
-                ->get();
+        if (in_array($doc->status, ['COMPLETED', 'CANCELLED'])) {
+            return response()->json(['message' => 'ឯកសារនេះបានបញ្ចប់ ឬបោះបង់រួចហើយ មិនអាចទាញយកមកវិញបានឡើយ!'], 400);
+        }
 
-            if ($pendingAssignments->isEmpty()) {
-                return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលប្រហែលជាបានចាត់ការបន្តរួចហើយ!'], 400);
+        if (($isDg || $isAdmin) && ((int) $doc->dispatched_by === (int) $viewer->id || $isAdmin || $doc->status === 'DG_ANNOTATED')) {
+            if ($doc->status === 'SUBMITTED_TO_DG' && !$doc->dispatched_at && !$doc->dg_annotated_at) {
+                return response()->json(['message' => 'ឯកសារនេះស្ថិតនៅស្ថានភាពដើមរួចហើយ!'], 400);
             }
 
-            foreach ($pendingAssignments as $pa) {
-                $pa->update(['status' => 'RECALLED']);
+            // ការពារករណីមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ
+            if ($doc->responses()->exists() || $doc->outboundDocuments()->exists()) {
+                return response()->json([
+                    'message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ!'
+                ], 400);
             }
 
-            $doc->update([
-                'dispatched_at' => null,
-                'dispatched_by' => null,
-                'recalled_at' => Carbon::now(),
-                'recalled_by' => $viewer->id,
-            ]);
+            // ការពារករណីអ្នកទទួលបានចាត់ការបន្ត ឬទទួលជ្រាបរួចហើយ
+            $hasProgressed = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->where('status', '!=', 'RECALLED')
+                ->where(function ($q) {
+                    $q->whereNotNull('parent_assignment_id')
+                        ->orWhereIn('status', ['IN_PROGRESS', 'ACKNOWLEDGED', 'COMPLETED']);
+                })
+                ->exists();
 
-            InboundDocumentMovement::create([
-                'inbound_document_id' => $doc->id,
-                'user_id' => $viewer->id,
-                'action' => 'RECALLED',
-                'comment' => 'ឯកឧត្តមអគ្គនាយកបានទាញយកឯកសារមកវិញ (Recall)',
-            ]);
+            if ($hasProgressed) {
+                return response()->json([
+                    'message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលបានចាត់ការបន្ត ឬទទួលជ្រាបរួចហើយ!'
+                ], 400);
+            }
+
+            $freshDoc = DB::transaction(function () use ($doc, $viewer) {
+                $oldStatus = $doc->status;
+
+                // Mark & soft-delete all pending top-level assignments so document returns cleanly to initial state
+                $activeAssignments = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                    ->where('status', '!=', 'RECALLED')
+                    ->get();
+                foreach ($activeAssignments as $pa) {
+                    $pa->update(['status' => 'RECALLED']);
+                    $pa->delete();
+                }
+
+                // លុបឯកសារ PDF មានចំណារចាស់ចេញ (រក្សា original_file_path ដើមទុកដដែល) ដើម្បីអគ្គនាយកអាចចារថ្មីបានស្អាត
+                if ($doc->annotated_file_path && StorageService::exists($doc->annotated_file_path)) {
+                    StorageService::delete($doc->annotated_file_path);
+                }
+
+                // ត្រឡប់ស្ថានភាពឯកសារដូចដើមពេលចូលមកដំបូង (SUBMITTED_TO_DG)
+                $doc->update([
+                    'status' => 'SUBMITTED_TO_DG',
+                    'dg_annotation' => null,
+                    'dg_annotated_at' => null,
+                    'is_response_required' => false,
+                    'annotated_file_path' => null,
+                    'annotated_file_name' => null,
+                    'dispatched_at' => null,
+                    'dispatched_by' => null,
+                    'target_type' => null,
+                    'target_department_id' => null,
+                    'target_office_id' => null,
+                    'target_user_id' => null,
+                    'dispatch_notes' => null,
+                    'recalled_at' => Carbon::now(),
+                    'recalled_by' => $viewer->id,
+                ]);
+
+                InboundDocumentMovement::create([
+                    'inbound_document_id' => $doc->id,
+                    'user_id' => $viewer->id,
+                    'action' => 'RECALLED',
+                    'from_status' => $oldStatus,
+                    'to_status' => 'SUBMITTED_TO_DG',
+                    'comment' => 'ឯកឧត្តមអគ្គនាយកបានទាញយកឯកសារមកវិញ (Recall) ដើម្បីកែតម្រូវចំណារឡើងវិញ',
+                ]);
+
+                return $doc->fresh(['registeredByUser', 'assistant', 'assignments']);
+            });
 
             return response()->json([
-                'message' => 'បានទាញយកឯកសារមកវិញជោគជ័យ',
-                'document' => $doc->fresh(),
+                'message' => 'បានទាញយកឯកសារត្រឡប់មកស្ថានភាពដើមជោគជ័យ! លោកអ្នកអាចចូលធ្វើចំណារឡើងវិញបាន។',
+                'document' => $freshDoc,
             ]);
         }
 
@@ -1305,6 +1356,8 @@ class InboundDocumentController extends Controller
             'inbound_document_id' => $doc->id,
             'user_id' => $viewer->id,
             'action' => 'RECALLED',
+            'from_status' => $doc->status,
+            'to_status' => $doc->status,
             'comment' => 'បានទាញយកការចាត់ចែងមកវិញ (Recall)',
         ]);
 
@@ -3086,24 +3139,14 @@ class InboundDocumentController extends Controller
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel === 1);
-        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
-        $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
 
         $doc = InboundDocument::findOrFail($id);
 
-        if ($isAdmin || $isDg) {
-            // DG or Admin can edit anytime
-        } elseif ($isReceptionist || $isAssistant || $doc->registered_by === $viewer->id) {
-            $notYetProcessedByDg = !$doc->dg_annotated_at
-                && !$doc->dispatched_at
-                && in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG']);
-            if (!$notYetProcessedByDg) {
-                return response()->json([
-                    'message' => 'ឯកសារនេះត្រូវបានឯកឧត្តមអគ្គនាយកចំណាត់ការរួចហើយ មិនអាចកែប្រែបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចកែប្រែបាន។'
-                ], 403);
-            }
-        } else {
-            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិកែប្រែឯកសារនេះឡើយ!'], 403);
+        // ក្រោយពេលចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក (DG) ឬ Admin ប៉ុណ្ណោះដែលអាចកែប្រែបាន
+        if (!$isAdmin && !$isDg) {
+            return response()->json([
+                'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅឯកឧត្តមអគ្គនាយករួចហើយ មិនអាចកែប្រែបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចកែប្រែបាន។'
+            ], 403);
         }
 
         $validator = Validator::make($request->all(), [
@@ -3176,8 +3219,7 @@ class InboundDocumentController extends Controller
 
     /**
      * 18. លុបឯកសារចូល (Delete Inbound Document — Soft Delete with Audit Trail & Sequence Protection)
-     * - អគ្គនាយក ឬ Admin អាចលុបបានគ្រប់ដំណាក់កាល (លើកលែងឯកសារដែលមានលិខិតឆ្លើយតបភ្ជាប់)
-     * - អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី អាចលុបបានដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ
+     * - ក្រោយបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះដែលអាចលុបបាន (លើកលែងឯកសារដែលមានលិខិតឆ្លើយតបភ្ជាប់)
      * - បង្ខំឱ្យបញ្ជាក់មូលហេតុលុប + រក្សាប្រវត្តិលំហូរ (movements) មិនលុបចោល
      * - លេខរៀងចាស់មិនត្រូវបានប្រើឡើងវិញឡើយ (លើកលែងលេខចុងក្រោយបំផុតក្នុងឆ្នាំដែលមិនទាន់ចំណាត់ការ)
      */
@@ -3187,27 +3229,14 @@ class InboundDocumentController extends Controller
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel === 1);
-        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
-        $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
 
         $doc = InboundDocument::findOrFail($id);
 
-        // 1. អគ្គនាយក (DG) ឬ Admin អាចលុបឯកសារបានគ្រប់ដំណាក់កាល
-        if ($isAdmin || $isDg) {
-            // Authorized
-        }
-        // 2. អ្នកទទួល ជំនួយការ ឬអ្នកចុះបញ្ជី អាចលុបបានដរាបណាអគ្គនាយកមិនទាន់ចំណារ ឬចំណាត់ការ
-        elseif ($isReceptionist || $isAssistant || (int) $doc->registered_by === (int) $viewer->id) {
-            $notYetProcessedByDg = !$doc->dg_annotated_at
-                && !$doc->dispatched_at
-                && in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG']);
-            if (!$notYetProcessedByDg) {
-                return response()->json([
-                    'message' => 'ឯកសារនេះត្រូវបានឯកឧត្តមអគ្គនាយកចំណាត់ការរួចហើយ មិនអាចលុបបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចលុបបាន។'
-                ], 403);
-            }
-        } else {
-            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិលុបឯកសារនេះឡើយ!'], 403);
+        // មានតែឯកឧត្តមអគ្គនាយក (DG) ឬ Admin ប៉ុណ្ណោះដែលអាចលុបឯកសារចូលបាន
+        if (!$isAdmin && !$isDg) {
+            return response()->json([
+                'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅឯកឧត្តមអគ្គនាយករួចហើយ មិនអាចលុបបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចលុបបាន។'
+            ], 403);
         }
 
         // តម្រូវឱ្យបញ្ជាក់មូលហេតុនៃការលុបសម្រាប់សវនកម្ម

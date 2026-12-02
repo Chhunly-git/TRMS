@@ -147,7 +147,7 @@
     <!-- Canvas Viewport -->
     <div
       ref="viewportRef"
-      class="pdf-viewport flex-grow-1 position-relative d-flex justify-content-center align-items-start p-3"
+      class="pdf-viewport flex-grow-1 position-relative p-3"
       style="overflow: auto; background: #4b5563; min-height: 460px;"
     >
       <!-- Loading State -->
@@ -167,8 +167,14 @@
       <div
         v-show="pdfLoaded && !loading && !loadError"
         ref="stageRef"
-        class="pdf-page-stage position-relative bg-white shadow-lg"
-        :style="{ width: stageWidth + 'px', height: stageHeight + 'px' }"
+        class="pdf-page-stage position-relative bg-white shadow-lg mx-auto"
+        :style="{
+          width: stageWidth + 'px',
+          height: stageHeight + 'px',
+          minWidth: stageWidth + 'px',
+          minHeight: stageHeight + 'px',
+          flexShrink: 0,
+        }"
         @click="onStageClick"
       >
         <!-- Layer 1: Rendered PDF Canvas -->
@@ -197,14 +203,14 @@
           @pointerdown.stop="startDragBox($event, box)"
           @click.stop
         >
-          <!-- Box Mini Handle Bar -->
+          <!-- Floating Box Mini Handle Bar (positioned outside above box so box.yPct aligns 1:1 with exported text) -->
           <div class="stamp-box-actions d-flex align-items-center justify-content-between">
-            <span class="badge badge-primary font-10 px-1" style="cursor: move;">
+            <span class="badge badge-primary font-10 px-1 shadow-xs" style="cursor: move;">
               <i class="fas fa-arrows-alt mr-1"></i>អូសផ្លាស់ទី
             </span>
             <button
               type="button"
-              class="btn btn-xs btn-danger py-0 px-1 line-height-1"
+              class="btn btn-xs btn-danger py-0 px-1 line-height-1 shadow-xs"
               style="font-size: 10px;"
               title="លុបប្រអប់ចំណារនេះ"
               @pointerdown.stop
@@ -214,38 +220,52 @@
             </button>
           </div>
 
-          <!-- Annotation Text Content -->
+          <!-- Annotation Text Content (Centered) -->
           <div
-            class="stamp-text-body"
+            class="stamp-text-body text-center"
             :style="{
               color: box.color,
-              fontSize: Math.round(box.fontSize * zoomScale) + 'px',
+              fontSize: (box.fontSize * zoomScale) + 'px',
               lineHeight: 1.45,
             }"
           >
             {{ getBoxDisplayText(box) || '(សូមជ្រើសអ្នកទទួល ឬវាយចំណារនៅខាងស្តាំ...)' }}
           </div>
 
-          <!-- Optional Signature + Date + Signer Name -->
+          <!-- Optional Signature + Date (no 'ថ្ងៃទី') + Signer Name (Khmer Moul font) -->
           <div
             v-if="box.includeSignature"
-            class="stamp-signature-block mt-1 text-center"
-            :style="{ color: box.color }"
+            class="stamp-signature-block text-center"
+            :style="{ color: box.color, marginTop: (4 * zoomScale) + 'px' }"
           >
-            <div class="font-10 mb-1" :style="{ fontSize: Math.max(9, Math.round((box.fontSize - 3) * zoomScale)) + 'px' }">
-              ថ្ងៃទី {{ todayFormattedKh }}
+            <div
+              :style="{
+                fontSize: (Math.max(9, box.fontSize - 3) * zoomScale) + 'px',
+                lineHeight: 1.45,
+                marginBottom: (2 * zoomScale) + 'px',
+              }"
+            >
+              {{ todayFormattedKh }}
             </div>
             <img
               v-if="signatureBlobUrl"
               :src="signatureBlobUrl"
               alt="ហត្ថលេខា"
               class="d-block mx-auto"
-              :style="{ maxHeight: Math.round(46 * zoomScale) + 'px', maxWidth: Math.round(130 * zoomScale) + 'px', objectFit: 'contain' }"
+              :style="{
+                maxHeight: (46 * zoomScale) + 'px',
+                maxWidth: (130 * zoomScale) + 'px',
+                objectFit: 'contain',
+                marginBottom: (4 * zoomScale) + 'px',
+              }"
             />
             <div
               v-if="signerName"
-              class="font-weight-bold mt-1"
-              :style="{ fontSize: Math.max(10, Math.round((box.fontSize - 1) * zoomScale)) + 'px' }"
+              class="stamp-signer-moul"
+              :style="{
+                fontSize: (Math.max(10, box.fontSize - 1) * zoomScale) + 'px',
+                lineHeight: 1.45,
+              }"
             >
               {{ signerName }}
             </div>
@@ -268,7 +288,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import axios from 'axios';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, degrees } from 'pdf-lib';
 import { apiGetMySignatureBlob } from '../../functions/api/inboundDocument';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -367,6 +387,8 @@ const getBoxStyle = (box) => ({
   left: `${box.xPct * 100}%`,
   top: `${box.yPct * 100}%`,
   width: `${box.widthPct * 100}%`,
+  padding: `${6 * zoomScale.value}px ${8 * zoomScale.value}px`,
+  boxSizing: 'border-box',
 });
 
 const ensureSignatureLoaded = async () => {
@@ -823,9 +845,17 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
     return null;
   }
 
-  // Ensure fonts are loaded so Canvas renders Khmer OS Siemreap sharply
-  if (document.fonts && document.fonts.ready) {
-    await document.fonts.ready;
+  // Ensure Siemreap & Moul fonts are fully loaded so Canvas renders Khmer script sharply
+  if (document.fonts) {
+    try {
+      await Promise.all([
+        document.fonts.load('400 20px "Moul"'),
+        document.fonts.load('400 20px "Khmer OS Muol Light"'),
+        document.fonts.load('400 20px "Siemreap"'),
+        document.fonts.load('400 20px "Khmer OS Siemreap"'),
+        document.fonts.ready,
+      ]);
+    } catch (_) {}
   }
 
   const pdfDoc = await PDFDocument.load(originalPdfBytes.slice());
@@ -841,16 +871,32 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
     if (boxes.length === 0 && strokes.length === 0) continue;
 
     const page = pages[i];
-    const { width: pdfW, height: pdfH } = page.getSize();
-    const cw = Math.round(pdfW * EXPORT_SCALE);
-    const ch = Math.round(pdfH * EXPORT_SCALE);
+
+    // 1. Compute exact visible CropBox (clamped inside MediaBox) & page /Rotate angle
+    // This guarantees 1:1 coordinate parity with pdfjs-dist's rendered viewport!
+    const media = page.getMediaBox();
+    const rawCrop = page.getCropBox() || media;
+    const cx = Math.max(media.x, rawCrop.x);
+    const cy = Math.max(media.y, rawCrop.y);
+    const cx2 = Math.min(media.x + media.width, rawCrop.x + rawCrop.width);
+    const cy2 = Math.min(media.y + media.height, rawCrop.y + rawCrop.height);
+    const cropW = Math.max(1, cx2 - cx);
+    const cropH = Math.max(1, cy2 - cy);
+
+    const rot = ((page.getRotation().angle % 360) + 360) % 360;
+    const isRotated90 = rot === 90 || rot === 270;
+    const visW = isRotated90 ? cropH : cropW;
+    const visH = isRotated90 ? cropW : cropH;
+
+    const cw = Math.round(visW * EXPORT_SCALE);
+    const ch = Math.round(visH * EXPORT_SCALE);
 
     const offscreen = document.createElement('canvas');
     offscreen.width = cw;
     offscreen.height = ch;
     const ctx = offscreen.getContext('2d');
 
-    // 1. Draw Freehand Strokes
+    // 2. Draw Freehand Strokes
     strokes.forEach(stroke => {
       if (!stroke.points || stroke.points.length === 0) return;
       ctx.save();
@@ -883,40 +929,41 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
       ctx.restore();
     });
 
-    // 2. Draw Khmer Blue-Ink Text Stamp Boxes + Signature
+    // 3. Draw Centered Khmer Blue-Ink Text Stamp Boxes + Date (without 'ថ្ងៃទី') + Signature + Signer Name (Moul)
     boxes.forEach(box => {
       const boxX = box.xPct * cw;
       const boxY = box.yPct * ch;
       const boxW = box.widthPct * cw;
-      const pad = 6 * EXPORT_SCALE;
+      const centerX = boxX + boxW / 2;
+      const padY = 6 * EXPORT_SCALE;
+      const padX = 8 * EXPORT_SCALE;
       const fontPx = box.fontSize * EXPORT_SCALE;
-      const lineHeight = fontPx * 1.48;
+      const lineHeight = fontPx * 1.45;
 
       ctx.save();
       ctx.fillStyle = box.color || '#003399';
-      ctx.font = `500 ${fontPx}px "Khmer OS Siemreap", "Battambang", sans-serif`;
+      ctx.font = `500 ${fontPx}px "Khmer OS Siemreap", "Siemreap", "Battambang", sans-serif`;
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
 
-      let cursorY = boxY + pad;
+      let cursorY = boxY + padY;
       const text = getBoxDisplayText(box).trim();
       if (text) {
-        const lines = wrapCanvasText(ctx, text, Math.max(40, boxW - pad * 2));
+        const lines = wrapCanvasText(ctx, text, Math.max(40, boxW - padX * 2));
         for (const line of lines) {
-          ctx.fillText(line, boxX + pad, cursorY);
+          ctx.fillText(line, centerX, cursorY);
           cursorY += lineHeight;
         }
       }
 
       if (box.includeSignature) {
         cursorY += 4 * EXPORT_SCALE;
-        const centerX = boxX + boxW / 2;
 
-        // Date line
+        // Date line (without 'ថ្ងៃទី')
         const dateFontPx = Math.max(9, box.fontSize - 3) * EXPORT_SCALE;
-        ctx.font = `400 ${dateFontPx}px "Khmer OS Siemreap", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText(`ថ្ងៃទី ${todayFormattedKh.value}`, centerX, cursorY);
-        cursorY += dateFontPx * 1.45;
+        ctx.font = `400 ${dateFontPx}px "Khmer OS Siemreap", "Siemreap", sans-serif`;
+        ctx.fillText(todayFormattedKh.value, centerX, cursorY);
+        cursorY += dateFontPx * 1.45 + 2 * EXPORT_SCALE;
 
         // Signature image
         if (signatureImgEl && signatureImgEl.naturalWidth > 0) {
@@ -929,10 +976,10 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
           cursorY += drawH + 4 * EXPORT_SCALE;
         }
 
-        // Signer Name
+        // Signer Name in Khmer Moul font
         if (props.signerName) {
           const nameFontPx = Math.max(10, box.fontSize - 1) * EXPORT_SCALE;
-          ctx.font = `700 ${nameFontPx}px "Khmer OS Siemreap", sans-serif`;
+          ctx.font = `400 ${nameFontPx}px "Khmer OS Muol Light", "Moul", serif`;
           ctx.fillText(props.signerName, centerX, cursorY);
         }
       }
@@ -943,7 +990,23 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
     if (pngBlob) {
       const pngBytes = await pngBlob.arrayBuffer();
       const pngImage = await pdfDoc.embedPng(pngBytes);
-      page.drawImage(pngImage, { x: 0, y: 0, width: pdfW, height: pdfH });
+
+      // Wrap existing page content streams in q...Q so any leftover CTM matrix in scanned PDFs cannot shift our overlay!
+      page.translateContent(0, 0);
+
+      // Draw overlay mapped precisely to CropBox & page /Rotate angle
+      let drawOpts;
+      if (rot === 90) {
+        drawOpts = { x: cx + cropW, y: cy, width: visW, height: visH, rotate: degrees(90) };
+      } else if (rot === 180) {
+        drawOpts = { x: cx + cropW, y: cy + cropH, width: visW, height: visH, rotate: degrees(180) };
+      } else if (rot === 270) {
+        drawOpts = { x: cx, y: cy + cropH, width: visW, height: visH, rotate: degrees(270) };
+      } else {
+        drawOpts = { x: cx, y: cy, width: visW, height: visH, rotate: degrees(0) };
+      }
+
+      page.drawImage(pngImage, drawOpts);
     }
   }
 
@@ -1003,7 +1066,6 @@ defineExpose({
   border: 1.5px dashed rgba(0, 51, 153, 0.65);
   background: rgba(255, 255, 255, 0.72);
   border-radius: 4px;
-  padding: 6px 8px 10px 8px;
   cursor: move;
   z-index: 10;
   min-width: 120px;
@@ -1020,13 +1082,22 @@ defineExpose({
   opacity: 0.9;
 }
 .stamp-box-actions {
-  margin-bottom: 3px;
-  opacity: 0.9;
+  position: absolute;
+  top: -23px;
+  left: -1px;
+  right: -1px;
+  opacity: 0.95;
+  pointer-events: auto;
 }
 .stamp-text-body {
   white-space: pre-wrap;
   word-break: break-word;
   font-weight: 500;
+  text-align: center;
+}
+.stamp-signer-moul {
+  font-family: 'Khmer OS Muol Light', 'Moul', serif !important;
+  font-weight: 400 !important;
 }
 .stamp-resize-handle {
   position: absolute;
