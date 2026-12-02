@@ -216,6 +216,13 @@
                       ></i>
                       {{ doc.response_type_kh || (doc.response_type === 'SUBMISSION_NOTE' ? 'កំណត់បង្ហាញ' : (doc.response_type === 'LETTER' ? 'លិខិត' : 'របាយការណ៍')) }}
                     </span>
+                    <span
+                      v-if="isPdfOutboundDoc(doc)"
+                      class="badge badge-danger font-10 px-1 py-1 ml-1"
+                      title="ឯកសារបង្ហោះជា PDF (រៀបចំពី Word)"
+                    >
+                      <i class="fas fa-file-pdf mr-1"></i>PDF
+                    </span>
                   </td>
                   <td>
                     <div class="font-weight-bold text-dark font-14">{{ doc.title }}</div>
@@ -390,6 +397,37 @@
             </div>
 
             <div class="modal-body p-4 flex-grow-1" style="overflow-y: auto; background-color: #f8f9fa;">
+              <!-- Mode Switcher: Upload PDF (from Word) vs Built-in Editor -->
+              <div class="card border-0 rounded-lg p-2 bg-white mb-3 shadow-xs">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <div class="btn-group btn-group-sm" role="group">
+                    <button
+                      type="button"
+                      class="btn font-khmer font-weight-bold px-3"
+                      :class="createMode === 'PDF_UPLOAD' ? 'btn-danger shadow-xs' : 'btn-outline-secondary'"
+                      :disabled="isEditing && createMode !== 'PDF_UPLOAD'"
+                      @click="createMode = 'PDF_UPLOAD'"
+                    >
+                      <i class="fas fa-file-pdf mr-1"></i> បង្ហោះឯកសារ PDF (រៀបចំពី Word)
+                    </button>
+                    <button
+                      type="button"
+                      class="btn font-khmer font-weight-bold px-3"
+                      :class="createMode === 'EDITOR' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
+                      :disabled="isEditing && createMode !== 'EDITOR'"
+                      @click="createMode = 'EDITOR'"
+                    >
+                      <i class="fas fa-edit mr-1"></i> សរសេរផ្ទាល់លើប្រព័ន្ធ (Editor)
+                    </button>
+                  </div>
+                  <small class="text-muted font-12">
+                    <i class="fas fa-info-circle text-info mr-1"></i>
+                    <span v-if="createMode === 'PDF_UPLOAD'">រៀបចំក្នុង Microsoft Word រួច Export ជា PDF ហើយបង្ហោះចូលប្រព័ន្ធ ដើម្បីឆ្លងតាមឋានានុក្រម</span>
+                    <span v-else>សរសេរខ្លឹមសារផ្ទាល់លើកម្មវិធី WordEditor ក្នុងប្រព័ន្ធ</span>
+                  </small>
+                </div>
+              </div>
+
               <!-- Superior Editing Notice Banner -->
               <div class="alert alert-warning border-warning shadow-xs py-2 px-3 mb-3 d-flex align-items-center rounded-lg" v-if="isApproverEditing">
                 <i class="fas fa-user-edit fa-2x text-warning mr-3"></i>
@@ -505,104 +543,145 @@
                 </div>
               </div>
 
-              <!-- 3. Document Tabs (Main vs Attached Letters) -->
-              <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
-                <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+              <!-- 3A. PDF UPLOAD MODE (រៀបចំពី Word -> Upload PDF) -->
+              <div v-if="createMode === 'PDF_UPLOAD'" class="card border border-danger-subtle rounded-lg p-3 bg-white mb-3 shadow-xs">
+                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                  <label class="form-label font-weight-bold text-dark mb-0 font-15">
+                    <i class="fas fa-file-pdf text-danger mr-2"></i>
+                    បង្ហោះឯកសារ PDF (រៀបចំពី Word) <span class="text-danger" v-if="!isEditing">*</span>
+                  </label>
+                  <span v-if="selectedFileName || form.file_name" class="badge badge-success font-12 px-2 py-1">
+                    <i class="fas fa-check-circle mr-1"></i>{{ selectedFileName || form.file_name }}
+                  </span>
+                </div>
+
+                <div class="custom-file mb-2">
+                  <input
+                    type="file"
+                    class="custom-file-input"
+                    id="outboundPdfUploadInput"
+                    @change="handleFileChange"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                  />
+                  <label class="custom-file-label font-khmer" for="outboundPdfUploadInput">
+                    {{ selectedFileName || (form.file_name ? `ឯកសារបច្ចុប្បន្ន៖ ${form.file_name} (ចុចដើម្បីបង្ហោះកំណែថ្មីជំនួស)` : 'ជ្រើសរើសឯកសារ PDF (អតិបរមា 25MB)...') }}
+                  </label>
+                </div>
+                <small class="text-muted d-block mb-2">
+                  * គាំទ្រឯកសារ PDF (ឬរូបភាព JPG/PNG) — ថ្នាក់ដឹកនាំគ្រប់ជាន់ថ្នាក់នឹងអាចដាក់មតិយោបល់ ហត្ថលេខា និងគូសប៊ិចផ្ទាល់លើ PDF នេះ។
+                </small>
+
+                <!-- Live Inline PDF Preview -->
+                <div v-if="selectedFilePreviewUrl" class="border rounded overflow-hidden bg-dark" style="height: 460px;">
+                  <iframe
+                    :src="selectedFilePreviewUrl"
+                    class="w-100 h-100 border-0"
+                    title="មើលឯកសារ PDF មុនបញ្ជូន"
+                  ></iframe>
+                </div>
+              </div>
+
+              <!-- 3B. BUILT-IN EDITOR MODE (Existing WordEditor Workflow) -->
+              <template v-else>
+                <!-- 3. Document Tabs (Main vs Attached Letters) -->
+                <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+                  <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      :class="activeDocTab === 'MAIN' ? 'btn-primary font-weight-bold shadow-sm' : 'btn-light border text-dark'"
+                      @click="activeDocTab = 'MAIN'"
+                    >
+                      <i class="fas fa-file-alt mr-1"></i>
+                      {{ form.response_type === 'SUBMISSION_NOTE' ? 'កំណត់បង្ហាញ (មេ)' : (form.response_type === 'LETTER' ? 'លិខិតផ្លូវការ (មេ)' : 'របាយការណ៍ (មេ)') }}
+                    </button>
+                    <div
+                      v-for="(att, idx) in form.attached_letters"
+                      :key="idx"
+                      class="btn-group btn-group-sm shadow-xs"
+                    >
+                      <button
+                        type="button"
+                        class="btn"
+                        :class="activeDocTab === 'ATTACHED_' + idx ? 'btn-info font-weight-bold text-white' : 'btn-light border text-dark'"
+                        @click="activeDocTab = 'ATTACHED_' + idx"
+                      >
+                        <i class="fas fa-paperclip mr-1"></i>
+                        <span>{{ att.title || ('លិខិតភ្ជាប់ទី ' + toKhmerNum(idx + 1)) }}</span>
+                      </button>
+                      <button
+                        v-if="!isApproverEditing"
+                        type="button"
+                        class="btn btn-outline-danger px-2"
+                        title="លុបលិខិតភ្ជាប់នេះ"
+                        @click.stop="removeAttachedLetter(idx)"
+                      >
+                        <i class="fas fa-times"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Add Attached Letter button (only when drafting main doc, e.g. SUBMISSION_NOTE or REPORT) -->
                   <button
+                    v-if="form.response_type !== 'LETTER' && !isApproverEditing"
                     type="button"
-                    class="btn btn-sm"
-                    :class="activeDocTab === 'MAIN' ? 'btn-primary font-weight-bold shadow-sm' : 'btn-light border text-dark'"
-                    @click="activeDocTab = 'MAIN'"
+                    class="btn btn-sm btn-outline-success font-weight-bold shadow-xs"
+                    @click="addAttachedLetter"
+                    title="បន្ថែមសេចក្តីព្រាងលិខិតភ្ជាប់ជាមួយកំណត់បង្ហាញ ឬរបាយការណ៍"
                   >
-                    <i class="fas fa-file-alt mr-1"></i>
-                    {{ form.response_type === 'SUBMISSION_NOTE' ? 'កំណត់បង្ហាញ (មេ)' : (form.response_type === 'LETTER' ? 'លិខិតផ្លូវការ (មេ)' : 'របាយការណ៍ (មេ)') }}
+                    <i class="fas fa-plus mr-1"></i> បន្ថែមលិខិតភ្ជាប់
                   </button>
-                  <div
-                    v-for="(att, idx) in form.attached_letters"
-                    :key="idx"
-                    class="btn-group btn-group-sm shadow-xs"
-                  >
-                    <button
-                      type="button"
-                      class="btn"
-                      :class="activeDocTab === 'ATTACHED_' + idx ? 'btn-info font-weight-bold text-white' : 'btn-light border text-dark'"
-                      @click="activeDocTab = 'ATTACHED_' + idx"
-                    >
-                      <i class="fas fa-paperclip mr-1"></i>
-                      <span>{{ att.title || ('លិខិតភ្ជាប់ទី ' + toKhmerNum(idx + 1)) }}</span>
-                    </button>
-                    <button
-                      v-if="!isApproverEditing"
-                      type="button"
-                      class="btn btn-outline-danger px-2"
-                      title="លុបលិខិតភ្ជាប់នេះ"
-                      @click.stop="removeAttachedLetter(idx)"
-                    >
-                      <i class="fas fa-times"></i>
-                    </button>
-                  </div>
                 </div>
 
-                <!-- Add Attached Letter button (only when drafting main doc, e.g. SUBMISSION_NOTE or REPORT) -->
-                <button
-                  v-if="form.response_type !== 'LETTER' && !isApproverEditing"
-                  type="button"
-                  class="btn btn-sm btn-outline-success font-weight-bold shadow-xs"
-                  @click="addAttachedLetter"
-                  title="បន្ថែមសេចក្តីព្រាងលិខិតភ្ជាប់ជាមួយកំណត់បង្ហាញ ឬរបាយការណ៍"
+                <!-- Attached Letter Title Input when active tab is an attached letter -->
+                <div
+                  v-if="activeDocTab.startsWith('ATTACHED_') && form.attached_letters[Number(activeDocTab.replace('ATTACHED_', ''))]"
+                  class="card p-2 bg-light border-info mb-2"
                 >
-                  <i class="fas fa-plus mr-1"></i> បន្ថែមលិខិតភ្ជាប់
-                </button>
-              </div>
-
-              <!-- Attached Letter Title Input when active tab is an attached letter -->
-              <div
-                v-if="activeDocTab.startsWith('ATTACHED_') && form.attached_letters[Number(activeDocTab.replace('ATTACHED_', ''))]"
-                class="card p-2 bg-light border-info mb-2"
-              >
-                <div class="row align-items-center">
-                  <div class="col-md-3 font-weight-bold small text-info">
-                    <i class="fas fa-heading mr-1"></i> ចំណងជើងលិខិតភ្ជាប់៖
-                  </div>
-                  <div class="col-md-9">
-                    <input
-                      type="text"
-                      class="form-control form-control-sm"
-                      v-model="form.attached_letters[Number(activeDocTab.replace('ATTACHED_', ''))].title"
-                      placeholder="ឧ. លិខិតថ្លែងអំណរគុណជូន..."
-                    />
+                  <div class="row align-items-center">
+                    <div class="col-md-3 font-weight-bold small text-info">
+                      <i class="fas fa-heading mr-1"></i> ចំណងជើងលិខិតភ្ជាប់៖
+                    </div>
+                    <div class="col-md-9">
+                      <input
+                        type="text"
+                        class="form-control form-control-sm"
+                        v-model="form.attached_letters[Number(activeDocTab.replace('ATTACHED_', ''))].title"
+                        placeholder="ឧ. លិខិតថ្លែងអំណរគុណជូន..."
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <!-- Word-like Editor Component -->
-              <div class="mb-3">
-                <WordEditor
-                  :key="activeDocTab + '_' + (form.department_id || '') + '_' + drafterPositionLevel"
-                  v-model="activeEditorContent"
-                  :doc-type="activeEditorDocType"
-                  :organization-name="form.header_organization || 'និយ័តករបរធនបាលកិច្ច'"
-                  :department-name="selectedDepartmentName"
-                  :office-name="userStore.office?.name_kh || ''"
-                  :officer-name="form.sign_name || userStore.name_kh || userStore.name"
-                  :officer-position="form.sign_title || userStore.position?.title_kh || 'អ្នកធ្វើរបាយការណ៍'"
-                  :officer-signature="userStore.signature_image || ''"
-                  :approvals="activeEditorApprovals"
-                  :is-approver="isApproverEditing"
-                  :document-number="form.response_number"
-                  :can-edit-document-number="canEditDocumentNumber"
-                  @update:document-number="(val) => (form.response_number = val)"
-                  :department-abbr="selectedDepartmentAbbr"
-                  :drafter-position-level="drafterPositionLevel"
-                  :logo-url="'/logo.png'"
-                  :footer-html="defaultFooterHtml"
-                />
-              </div>
+                <!-- Word-like Editor Component -->
+                <div class="mb-3">
+                  <WordEditor
+                    :key="activeDocTab + '_' + (form.department_id || '') + '_' + drafterPositionLevel"
+                    v-model="activeEditorContent"
+                    :doc-type="activeEditorDocType"
+                    :organization-name="form.header_organization || 'និយ័តករបរធនបាលកិច្ច'"
+                    :department-name="selectedDepartmentName"
+                    :office-name="userStore.office?.name_kh || ''"
+                    :officer-name="form.sign_name || userStore.name_kh || userStore.name"
+                    :officer-position="form.sign_title || userStore.position?.title_kh || 'អ្នកធ្វើរបាយការណ៍'"
+                    :officer-signature="userStore.signature_image || ''"
+                    :approvals="activeEditorApprovals"
+                    :is-approver="isApproverEditing"
+                    :document-number="form.response_number"
+                    :can-edit-document-number="canEditDocumentNumber"
+                    @update:document-number="(val) => (form.response_number = val)"
+                    :department-abbr="selectedDepartmentAbbr"
+                    :drafter-position-level="drafterPositionLevel"
+                    :logo-url="'/logo.png'"
+                    :footer-html="defaultFooterHtml"
+                  />
+                </div>
+              </template>
 
               <!-- 4. Next Approver & Scanned Attachment -->
               <div class="card border rounded-lg p-3 bg-white mb-2 shadow-xs">
                 <div class="row">
-                  <div class="col-md-6 mb-3 mb-md-0">
+                  <div :class="createMode === 'PDF_UPLOAD' ? 'col-12' : 'col-md-6 mb-3 mb-md-0'">
                     <label class="form-label font-weight-bold">
                       <i class="fas fa-user-check text-success mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត
                     </label>
@@ -615,7 +694,7 @@
                     <small class="text-muted">ជ្រើសរើសដើម្បីចារឆ្លងឡើងលើបន្ត ឬទុកទទេបើចង់រក្សាទុកក្នុងដៃសិន</small>
                   </div>
 
-                  <div class="col-md-6">
+                  <div class="col-md-6" v-if="createMode !== 'PDF_UPLOAD'">
                     <label class="form-label font-weight-bold">
                       <i class="fas fa-paperclip text-primary mr-1"></i> ភ្ជាប់ឯកសារ Scan បន្ថែម (បើមាន)
                     </label>
@@ -714,12 +793,18 @@
          ========================================== -->
     <Teleport to="body">
       <div class="custom-modal-backdrop" v-if="showReviewModal && currentReviewDoc">
-        <div class="modal-dialog modal-dialog-centered my-auto" :style="reviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 750px;'">
-          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden">
-            <div class="modal-header bg-primary text-white py-3 px-4 d-flex justify-content-between align-items-center">
-              <h5 class="modal-title font-weight-bold mb-0">
+        <div
+          class="modal-dialog modal-dialog-centered my-auto"
+          :style="isPdfOutboundDoc(currentReviewDoc) ? 'width: 96vw; max-width: 1400px;' : (reviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 750px;')"
+        >
+          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column" style="max-height: 94vh;">
+            <div class="modal-header bg-primary text-white py-2 px-4 d-flex justify-content-between align-items-center flex-shrink-0">
+              <h5 class="modal-title font-weight-bold mb-0 font-16">
                 <i class="fas fa-clipboard-check mr-2"></i>
-                <span v-if="reviewStep === 'form'">
+                <span v-if="isPdfOutboundDoc(currentReviewDoc)">
+                  {{ isDg ? 'ពិនិត្យ និងចារឯកភាពលើ PDF' : 'ពិនិត្យ និងដាក់មតិយោបល់លើ PDF' }}
+                </span>
+                <span v-else-if="reviewStep === 'form'">
                   {{ isDg ? 'ពិនិត្យ និងសម្រេចលើលិខិតឆ្លើយតប' : 'ពិនិត្យ និងចារឆ្លងលិខិត' }}
                 </span>
                 <span v-else>
@@ -727,7 +812,7 @@
                 </span>
               </h5>
               <div class="d-flex align-items-center">
-                <span v-if="reviewStep === 'position'" class="badge badge-light text-primary font-weight-bold mr-3 px-2 py-1">
+                <span v-if="!isPdfOutboundDoc(currentReviewDoc) && reviewStep === 'position'" class="badge badge-light text-primary font-weight-bold mr-3 px-2 py-1">
                   ជំហានទី ២ / ២
                 </span>
                 <button type="button" class="close text-white" @click="showReviewModal = false">
@@ -736,6 +821,162 @@
               </div>
             </div>
 
+            <!-- PDF-MODE SPLIT-VIEW REVIEW (ដាក់យោបល់ផ្ទាល់លើ PDF ដូចឯកសារចូល!) -->
+            <template v-if="isPdfOutboundDoc(currentReviewDoc)">
+              <div class="modal-body p-3 bg-light flex-grow-1 overflow-hidden font-khmer">
+                <div class="row h-100" style="max-height: calc(94vh - 125px);">
+                  <!-- Left Panel: Interactive Direct PDF Annotator -->
+                  <div class="col-lg-7 mb-3 mb-lg-0 d-flex flex-column" style="height: calc(94vh - 135px); min-height: 440px;">
+                    <PdfAnnotator
+                      ref="reviewPdfAnnotatorRef"
+                      :file-url="getOutboundFileViewUrl(currentReviewDoc.id)"
+                      :is-annotated="(currentReviewDoc.approvals?.length || 0) > 1"
+                      :annotation-text="reviewForm.comment"
+                      :signer-name="userStore.name_kh || userStore.name || ''"
+                      :signer-title="userStore.position?.title_kh || ''"
+                      :has-signature-image="Boolean(userStore.signature_image)"
+                    />
+                  </div>
+
+                  <!-- Right Panel: Action, Next Approver, Comment & Quick Phrases -->
+                  <div class="col-lg-5" style="max-height: calc(94vh - 135px); overflow-y: auto;">
+                    <div class="card border rounded-lg p-2 bg-white mb-3 shadow-xs">
+                      <div class="font-weight-bold font-14 text-dark mb-1">{{ currentReviewDoc.title }}</div>
+                      <div class="small text-muted">
+                        ប្រភេទ៖ <strong class="text-primary">{{ currentReviewDoc.response_type_kh || currentReviewDoc.response_type }}</strong>
+                        <span class="mx-2">•</span>
+                        អ្នករៀបចំ៖ <strong>{{ currentReviewDoc.drafted_by_user?.name_kh || currentReviewDoc.drafted_by_user?.name }}</strong>
+                      </div>
+                    </div>
+
+                    <!-- Action Choices -->
+                    <div class="form-group mb-3">
+                      <label class="font-weight-bold text-dark font-13">ជ្រើសរើសសកម្មភាព <span class="text-danger">*</span></label>
+                      <div class="d-flex flex-column gap-2">
+                        <div class="custom-control custom-radio mb-1" v-if="!isDg">
+                          <input type="radio" id="pdfRevForward" class="custom-control-input" value="FORWARD" v-model="reviewForm.action" />
+                          <label class="custom-control-label font-weight-bold text-primary cursor-pointer font-13" for="pdfRevForward">
+                            <i class="fas fa-share mr-1"></i> ចារបញ្ជូនបន្តទៅថ្នាក់លើ (Forward)
+                          </label>
+                        </div>
+                        <div class="custom-control custom-radio mb-1" v-if="isDg">
+                          <input type="radio" id="pdfRevApprove" class="custom-control-input" value="DG_APPROVE" v-model="reviewForm.action" />
+                          <label class="custom-control-label font-weight-bold text-success cursor-pointer font-13" for="pdfRevApprove">
+                            <i class="fas fa-check-double mr-1"></i> ឯកភាពលើលិខិត (DG Approve)
+                          </label>
+                        </div>
+                        <div class="custom-control custom-radio">
+                          <input type="radio" id="pdfRevReturn" class="custom-control-input" value="RETURN" v-model="reviewForm.action" />
+                          <label class="custom-control-label font-weight-bold text-danger cursor-pointer font-13" for="pdfRevReturn">
+                            <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់ឱ្យកែសម្រួល (Return)
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Next Approver -->
+                    <div class="form-group mb-3" v-if="reviewForm.action === 'FORWARD'">
+                      <label class="font-weight-bold text-dark font-13">ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span></label>
+                      <select class="form-control form-control-sm" v-model="reviewForm.forwarded_to_id" required>
+                        <option value="" disabled>-- សូមជ្រើសរើសថ្នាក់ដឹកនាំ --</option>
+                        <option v-for="r in availableRecipients" :key="'pdf_rev_' + r.id" :value="r.id">
+                          {{ r.name_kh || r.name }} - {{ r.position?.title_kh || '' }} ({{ r.office?.name_kh || r.department?.name_kh || '' }})
+                        </option>
+                      </select>
+                    </div>
+
+                    <!-- Response Number (DG Approve) -->
+                    <div class="form-group mb-3" v-if="reviewForm.action === 'DG_APPROVE'">
+                      <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ (Response Number)</label>
+                      <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewForm.response_number" />
+                    </div>
+
+                    <!-- Comment synced live to PDF stamp box + Quick Phrases -->
+                    <div class="form-group mb-2">
+                      <label class="font-weight-bold text-dark font-13 mb-1">មតិយោបល់ / ចំណារពិនិត្យ</label>
+                      <textarea
+                        class="form-control font-13"
+                        rows="3"
+                        placeholder="វាយមតិយោបល់ ឬចុចឃ្លាគំរូខាងក្រោម (អក្សរនឹងចូលប្រអប់ចំណារលើ PDF ដោយស្វ័យប្រវត្តិ)..."
+                        v-model="reviewForm.comment"
+                      ></textarea>
+                      <div class="d-flex flex-wrap gap-1 mt-1">
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-outline-primary mr-1 mb-1 font-11 py-0 px-2"
+                          @click="reviewForm.comment = 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច'"
+                        >
+                          គោរពជូន ឯ.ឧ អគ្គនាយក
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-outline-info mr-1 mb-1 font-11 py-0 px-2"
+                          @click="reviewForm.comment = 'សូមគោរពជូនលោកប្រធាននាយកដ្ឋាន\nមេត្តាពិនិត្យ និងសម្រេច'"
+                        >
+                          គោរពជូន ប្រធាននាយកដ្ឋាន
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-outline-success mr-1 mb-1 font-11 py-0 px-2"
+                          @click="reviewForm.comment = 'បានពិនិត្យ និងឯកភាព'"
+                        >
+                          បានពិនិត្យ និងឯកភាព
+                        </button>
+                        <button
+                          v-if="isDg"
+                          type="button"
+                          class="btn btn-xs btn-outline-success mr-1 mb-1 font-11 py-0 px-2 font-weight-bold"
+                          @click="reviewForm.comment = 'ឯកភាព'"
+                        >
+                          ឯកភាព
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Signature Setup Shortcut -->
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-white border mt-2">
+                      <div class="small text-muted">
+                        <i class="fas fa-signature text-primary mr-1"></i>
+                        {{ userStore.signature_image ? 'មានរូបហត្ថលេខារួចរាល់' : 'មិនទាន់មានរូបហត្ថលេខា' }}
+                      </div>
+                      <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" @click="showReviewSignatureModal = true">
+                        <i class="fas fa-pen mr-1"></i> {{ userStore.signature_image ? 'កែប្រែហត្ថលេខា' : '+ បង្ហោះហត្ថលេខា' }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="modal-footer bg-white py-2 px-4 justify-content-between flex-shrink-0 font-khmer">
+                <button type="button" class="btn btn-secondary px-3" @click="showReviewModal = false">បោះបង់</button>
+                <div>
+                  <button
+                    v-if="reviewForm.action !== 'RETURN'"
+                    type="button"
+                    class="btn btn-warning px-3 font-weight-bold mr-2 text-dark shadow-xs"
+                    @click="saveAndHoldReview"
+                    :disabled="submittingReview"
+                    title="រក្សាទុកចំណារលើ PDF ក្នុងដៃសិន"
+                  >
+                    <i class="fas fa-save mr-1"></i> រក្សាទុកក្នុងដៃសិន
+                  </button>
+                  <button
+                    type="button"
+                    class="btn px-4 font-weight-bold"
+                    :class="reviewForm.action === 'RETURN' ? 'btn-danger' : 'btn-success'"
+                    @click="submitReviewAction"
+                    :disabled="submittingReview"
+                  >
+                    <span v-if="submittingReview" class="spinner-border spinner-border-sm mr-1"></span>
+                    <i v-else class="fas mr-1" :class="reviewForm.action === 'RETURN' ? 'fa-undo' : 'fa-paper-plane'"></i>
+                    {{ reviewForm.action === 'RETURN' ? 'បញ្ជូនត្រឡប់កែសម្រួល' : (reviewForm.action === 'DG_APPROVE' ? 'ឯកភាព & រក្សាទុក PDF' : 'យល់ព្រម & ចារឆ្លងបន្ត') }}
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- EXISTING EDITOR-MODE REVIEW (2 Steps — 100% Untouched) -->
+            <template v-else>
             <!-- STEP 1: FORM -->
             <div class="modal-body p-4 bg-light" v-if="reviewStep === 'form'">
               <!-- Summary Card -->
@@ -1032,6 +1273,7 @@
                 </template>
               </div>
             </div>
+            </template>
           </div>
         </div>
       </div>
@@ -1117,7 +1359,7 @@
                     <i class="fas fa-clipboard-check mr-1"></i> បំពេញយោបល់
                   </button>
                   <button
-                    v-if="isViewDocV2 && canEditPositionInDetail"
+                    v-if="!isPdfOutboundDoc(currentViewDoc) && isViewDocV2 && canEditPositionInDetail"
                     type="button"
                     class="btn btn-sm font-weight-bold mr-2"
                     :class="previewAsPages ? 'btn-success' : 'btn-outline-secondary'"
@@ -1126,14 +1368,43 @@
                     <i class="fas mr-1" :class="previewAsPages ? 'fa-edit' : 'fa-file-alt'"></i>
                     {{ previewAsPages ? 'រៀបចំទីតាំងយោបល់' : 'មើលជាទំព័រ (ដូច Print)' }}
                   </button>
-                  <button type="button" class="btn btn-sm btn-outline-dark font-weight-bold" @click="printCurrentViewDoc">
+                  <a
+                    v-if="isPdfOutboundDoc(currentViewDoc) && currentViewDoc.file_path"
+                    :href="getOutboundFileDownloadUrl(currentViewDoc.id)"
+                    download
+                    class="btn btn-sm btn-danger font-weight-bold"
+                  >
+                    <i class="fas fa-download mr-1"></i> ទាញយក PDF
+                  </a>
+                  <button v-else type="button" class="btn btn-sm btn-outline-dark font-weight-bold" @click="printCurrentViewDoc">
                     <i class="fas fa-print mr-1"></i> បោះពុម្ព / ទាញយក PDF
                   </button>
                 </div>
               </div>
 
-              <!-- TAB 1: FORMATTED WORD DOCUMENT PREVIEW -->
+              <!-- TAB 1: PDF DOCUMENT VIEWER OR FORMATTED WORD DOCUMENT PREVIEW -->
               <div v-show="viewTab === 'doc'">
+                <!-- PDF Mode Inline Viewer -->
+                <div v-if="isPdfOutboundDoc(currentViewDoc)" class="mx-auto" style="max-width: 980px;">
+                  <div v-if="loadingViewPdf" class="text-center text-white py-5">
+                    <div class="spinner-border text-light mb-2" role="status"></div>
+                    <div class="font-13">កំពុងផ្ទុកឯកសារ PDF...</div>
+                  </div>
+                  <div v-else-if="viewPdfBlobUrl" class="bg-white rounded shadow-lg overflow-hidden" style="height: 70vh; min-height: 520px;">
+                    <iframe
+                      :src="viewPdfBlobUrl"
+                      class="w-100 h-100 border-0"
+                      title="មើលឯកសារ PDF"
+                    ></iframe>
+                  </div>
+                  <div v-else class="alert alert-warning text-center">
+                    <i class="fas fa-exclamation-triangle mr-1"></i> មិនអាចបង្ហាញឯកសារ PDF ផ្ទាល់បានឡើយ —
+                    <a :href="getOutboundFileDownloadUrl(currentViewDoc.id)" download class="font-weight-bold text-primary">ចុចទីនេះដើម្បីទាញយក PDF</a>
+                  </div>
+                </div>
+
+                <!-- Existing HTML Editor Preview -->
+                <template v-else>
                 <!-- Floating Draggable Save Bar (shown only when boxes have been dragged AND user has document in hand) -->
                 <div v-if="hasMovedOpinionBox && canEditPositionInDetail" class="alert alert-warning shadow-sm border d-flex justify-content-between align-items-center py-2 px-3 mx-auto mb-3" style="max-width: 794px;">
                   <div>
@@ -1204,6 +1475,7 @@
                     </div>
                   </div>
                 </div>
+                </template>
 
                 <!-- References & Attachments Card (ឯកសារយោង ឬឧបសម្ព័ន្ធ) -->
                 <div class="card border rounded-lg p-3 bg-white shadow-xs mt-4 mx-auto" style="max-width: 794px;">
@@ -1629,9 +1901,11 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
+import axios from 'axios';
 import Swal from 'sweetalert2';
 import { useUserStore } from '@/stores/user';
 import SignatureModal from '@/components/common/SignatureModal.vue';
+import PdfAnnotator from '@/components/common/PdfAnnotator.vue';
 import WordEditor from '@/components/common/WordEditor.vue';
 import { renderDiffHtml } from '@/utils/diffHelper';
 import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow, computePageBreakTops, buildTemplate, DEFAULT_PAGE1_FOOTER_HTML } from '@/utils/letterComposer';
@@ -1708,6 +1982,56 @@ const isApproverEditing = ref(false);
 const submitting = ref(false);
 const selectedFile = ref(null);
 const selectedFileName = ref('');
+const createMode = ref('PDF_UPLOAD'); // 'PDF_UPLOAD' (default) | 'EDITOR'
+const selectedFilePreviewUrl = ref('');
+const reviewPdfAnnotatorRef = ref(null);
+const viewPdfBlobUrl = ref('');
+const loadingViewPdf = ref(false);
+
+const isPdfOutboundDoc = (doc) => {
+  if (!doc) return false;
+  return Number(doc.format_version) === 3 || (!doc.content && Boolean(doc.file_path));
+};
+
+const clearSelectedFilePreviewUrl = () => {
+  if (selectedFilePreviewUrl.value && selectedFilePreviewUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(selectedFilePreviewUrl.value);
+  }
+  selectedFilePreviewUrl.value = '';
+};
+
+const clearViewPdfBlobUrl = () => {
+  if (viewPdfBlobUrl.value && viewPdfBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(viewPdfBlobUrl.value);
+  }
+  viewPdfBlobUrl.value = '';
+};
+
+const loadViewPdfBlob = async (docId, target = 'view') => {
+  if (!docId) return;
+  if (target === 'view') {
+    clearViewPdfBlobUrl();
+    loadingViewPdf.value = true;
+  } else {
+    clearSelectedFilePreviewUrl();
+  }
+  try {
+    const res = await axios.get(getOutboundFileViewUrl(docId), { responseType: 'blob' });
+    const mime = res.headers?.['content-type'] || 'application/pdf';
+    const blobUrl = URL.createObjectURL(new Blob([res.data], { type: mime }));
+    if (target === 'view') {
+      viewPdfBlobUrl.value = blobUrl;
+    } else {
+      selectedFilePreviewUrl.value = blobUrl;
+    }
+  } catch (e) {
+    console.error('Failed to load outbound PDF blob:', e);
+  } finally {
+    if (target === 'view') {
+      loadingViewPdf.value = false;
+    }
+  }
+};
 
 const form = reactive({
   inbound_document_id: null,
@@ -2092,8 +2416,10 @@ const openCreateModal = async () => {
   form.file_name = '';
   form.attached_letters = [];
   activeDocTab.value = 'MAIN';
+  createMode.value = 'PDF_UPLOAD';
   selectedFile.value = null;
   selectedFileName.value = '';
+  clearSelectedFilePreviewUrl();
 
   if (form.inbound_document_id) {
     onInboundDocSelected();
@@ -2138,8 +2464,13 @@ const openEditModal = async (doc) => {
     response_type: 'LETTER',
   }));
   activeDocTab.value = 'MAIN';
+  createMode.value = isPdfOutboundDoc(doc) ? 'PDF_UPLOAD' : 'EDITOR';
   selectedFile.value = null;
   selectedFileName.value = '';
+  clearSelectedFilePreviewUrl();
+  if (createMode.value === 'PDF_UPLOAD' && doc.file_path) {
+    loadViewPdfBlob(doc.id, 'edit');
+  }
 
   showCreateModal.value = true;
 
@@ -2163,6 +2494,10 @@ const handleFileChange = (e) => {
   if (file) {
     selectedFile.value = file;
     selectedFileName.value = file.name;
+    clearSelectedFilePreviewUrl();
+    if (file.type === 'application/pdf' || file.type.startsWith('image/')) {
+      selectedFilePreviewUrl.value = URL.createObjectURL(file);
+    }
   }
 };
 
@@ -2172,6 +2507,10 @@ const submitForm = async (isDraft, willForward = true) => {
   }
   if (!form.title) {
     Swal.fire({ icon: 'warning', title: 'សូមបំពេញ', text: 'សូមបញ្ចូលកម្មវត្ថុលិខិត!' });
+    return;
+  }
+  if (createMode.value === 'PDF_UPLOAD' && !selectedFile.value && !form.file_name) {
+    Swal.fire({ icon: 'warning', title: 'សូមបង្ហោះឯកសារ PDF', text: 'សូមជ្រើសរើសឯកសារ PDF (រៀបចំពី Word) ជាមុនសិន!' });
     return;
   }
   if (!isDraft && willForward && !form.forwarded_to_id) {
@@ -2187,15 +2526,18 @@ const submitForm = async (isDraft, willForward = true) => {
     fd.append('response_type', form.response_type);
     fd.append('response_number', form.response_number ?? '');
     fd.append('title', form.title);
+    if (createMode.value === 'PDF_UPLOAD') {
+      fd.append('format_version', '3');
+    }
     if (form.header_organization) fd.append('header_organization', form.header_organization);
     if (form.reference_note) fd.append('reference_note', form.reference_note);
-    if (form.content) fd.append('content', form.content);
+    if (createMode.value !== 'PDF_UPLOAD' && form.content) fd.append('content', form.content);
     if (form.sign_title) fd.append('sign_title', form.sign_title);
     if (form.sign_name) fd.append('sign_name', form.sign_name);
     if (willForward && form.forwarded_to_id) fd.append('forwarded_to_id', form.forwarded_to_id);
     if (form.comment) fd.append('comment', form.comment);
     if (form.change_summary) fd.append('change_summary', form.change_summary);
-    if (form.attached_letters && form.attached_letters.length > 0) {
+    if (createMode.value !== 'PDF_UPLOAD' && form.attached_letters && form.attached_letters.length > 0) {
       fd.append('attached_letters', JSON.stringify(form.attached_letters));
     } else {
       fd.append('attached_letters', JSON.stringify([]));
@@ -2448,31 +2790,50 @@ const submitReviewAction = async () => {
     return;
   }
 
-  // If currently in step 1 and embed is selected, transition to position step first
-  if (reviewStep.value === 'form' && reviewForm.embed_into_document && currentReviewDoc.value?.content && reviewForm.action !== 'RETURN') {
+  const pdfMode = isPdfOutboundDoc(currentReviewDoc.value);
+
+  // If HTML editor mode in step 1 and embed is selected, transition to position step first
+  if (!pdfMode && reviewStep.value === 'form' && reviewForm.embed_into_document && currentReviewDoc.value?.content && reviewForm.action !== 'RETURN') {
     goToReviewPositionStep();
     return;
   }
 
   submittingReview.value = true;
   try {
-    let finalContent = undefined;
-    if (reviewForm.embed_into_document && currentReviewDoc.value && currentReviewDoc.value.content && reviewForm.action !== 'RETURN') {
-      if (reviewPositionPaperRef.value) {
-        finalContent = serializeCleanOpinionHtml(reviewPositionPaperRef.value);
-      } else {
-        const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
-        finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, boxHtml, reviewForm.placement, { slotKey });
-      }
-    }
+    if (pdfMode) {
+      const fd = new FormData();
+      fd.append('action', reviewForm.action);
+      if (reviewForm.forwarded_to_id) fd.append('forwarded_to_id', reviewForm.forwarded_to_id);
+      if (reviewForm.response_number) fd.append('response_number', reviewForm.response_number);
+      if (reviewForm.comment) fd.append('comment', reviewForm.comment);
 
-    await apiReviewOutboundAction(currentReviewDoc.value.id, {
-      action: reviewForm.action,
-      forwarded_to_id: reviewForm.forwarded_to_id || undefined,
-      response_number: reviewForm.response_number || undefined,
-      comment: reviewForm.comment || undefined,
-      content: finalContent || undefined,
-    });
+      if (reviewForm.action !== 'RETURN' && reviewPdfAnnotatorRef.value?.hasAnnotations?.()) {
+        const safeNum = String(currentReviewDoc.value?.response_number || currentReviewDoc.value?.id || 'outbound').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const annotatedPdf = await reviewPdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
+        if (annotatedPdf) {
+          fd.append('annotated_file', annotatedPdf);
+        }
+      }
+      await apiReviewOutboundAction(currentReviewDoc.value.id, fd);
+    } else {
+      let finalContent = undefined;
+      if (reviewForm.embed_into_document && currentReviewDoc.value && currentReviewDoc.value.content && reviewForm.action !== 'RETURN') {
+        if (reviewPositionPaperRef.value) {
+          finalContent = serializeCleanOpinionHtml(reviewPositionPaperRef.value);
+        } else {
+          const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
+          finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, boxHtml, reviewForm.placement, { slotKey });
+        }
+      }
+
+      await apiReviewOutboundAction(currentReviewDoc.value.id, {
+        action: reviewForm.action,
+        forwarded_to_id: reviewForm.forwarded_to_id || undefined,
+        response_number: reviewForm.response_number || undefined,
+        comment: reviewForm.comment || undefined,
+        content: finalContent || undefined,
+      });
+    }
 
     Swal.fire({
       icon: 'success',
@@ -2565,19 +2926,33 @@ const saveAndHoldReview = async () => {
   }
   submittingReview.value = true;
   try {
-    let finalContent = undefined;
-    if (reviewPositionPaperRef.value) {
-      finalContent = serializeCleanOpinionHtml(reviewPositionPaperRef.value);
-    } else if (reviewForm.embed_into_document && currentReviewDoc.value?.content) {
-      const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
-      finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, boxHtml, reviewForm.placement, { slotKey });
-    }
+    if (isPdfOutboundDoc(currentReviewDoc.value)) {
+      const fd = new FormData();
+      fd.append('action', 'HOLD');
+      if (reviewForm.comment) fd.append('comment', reviewForm.comment);
+      if (reviewPdfAnnotatorRef.value?.hasAnnotations?.()) {
+        const safeNum = String(currentReviewDoc.value?.response_number || currentReviewDoc.value?.id || 'outbound').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const annotatedPdf = await reviewPdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
+        if (annotatedPdf) {
+          fd.append('annotated_file', annotatedPdf);
+        }
+      }
+      await apiReviewOutboundAction(currentReviewDoc.value.id, fd);
+    } else {
+      let finalContent = undefined;
+      if (reviewPositionPaperRef.value) {
+        finalContent = serializeCleanOpinionHtml(reviewPositionPaperRef.value);
+      } else if (reviewForm.embed_into_document && currentReviewDoc.value?.content) {
+        const { boxHtml, slotKey } = buildLeaderOpinionBoxWithSlot();
+        finalContent = embedOpinionBoxIntoHtml(currentReviewDoc.value.content, boxHtml, reviewForm.placement, { slotKey });
+      }
 
-    await apiReviewOutboundAction(currentReviewDoc.value.id, {
-      action: 'HOLD',
-      comment: reviewForm.comment || undefined,
-      content: finalContent || undefined,
-    });
+      await apiReviewOutboundAction(currentReviewDoc.value.id, {
+        action: 'HOLD',
+        comment: reviewForm.comment || undefined,
+        content: finalContent || undefined,
+      });
+    }
 
     Swal.fire({
       icon: 'success',
@@ -2787,6 +3162,10 @@ const openViewModal = async (doc) => {
   previewAsPages.value = true;
   viewDocGuides.value = [];
   viewTab.value = 'doc';
+  clearViewPdfBlobUrl();
+  if (isPdfOutboundDoc(doc) && doc.file_path) {
+    loadViewPdfBlob(doc.id, 'view');
+  }
   showViewModal.value = true;
 
   try {

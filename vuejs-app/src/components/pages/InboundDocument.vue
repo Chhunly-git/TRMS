@@ -1378,16 +1378,20 @@
     <!-- ==================== MODAL 6: ថ្នាក់ដឹកនាំពិនិត្យ និងចារឆ្លង (LEADERSHIP REVIEW & APPROVAL) ==================== -->
     <Teleport to="body">
       <div class="custom-modal-backdrop" v-if="showReviewResponseModal">
-        <div class="modal-dialog modal-dialog-centered my-auto" :style="responseReviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 650px;'">
-          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden">
-            <div class="modal-header bg-dark-custom text-white py-3 px-4 flex-shrink-0 align-items-center d-flex justify-content-between">
-              <h5 class="modal-title font-khmer font-weight-bold mb-0">
+        <div
+          class="modal-dialog modal-dialog-centered my-auto"
+          :style="isPdfResponse(selectedResponse) ? 'width: 96vw; max-width: 1400px;' : (responseReviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 650px;')"
+        >
+          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column" style="max-height: 94vh;">
+            <div class="modal-header bg-dark-custom text-white py-2 px-4 flex-shrink-0 align-items-center d-flex justify-content-between">
+              <h5 class="modal-title font-khmer font-weight-bold mb-0 font-16">
                 <i class="fas fa-clipboard-check text-warning mr-2"></i>
-                <span v-if="responseReviewStep === 'form'">ពិនិត្យ និងចារឆ្លងលិខិតរដ្ឋបាល</span>
+                <span v-if="isPdfResponse(selectedResponse)">ពិនិត្យ និងដាក់មតិយោបល់លើ PDF</span>
+                <span v-else-if="responseReviewStep === 'form'">ពិនិត្យ និងចារឆ្លងលិខិតរដ្ឋបាល</span>
                 <span v-else>រៀបចំទីតាំងមតិយោបល់ & ហត្ថលេខាលើរបាយការណ៍</span>
               </h5>
               <div class="d-flex align-items-center">
-                <span v-if="responseReviewStep === 'position'" class="badge badge-light text-primary font-weight-bold mr-3 px-2 py-1">
+                <span v-if="!isPdfResponse(selectedResponse) && responseReviewStep === 'position'" class="badge badge-light text-primary font-weight-bold mr-3 px-2 py-1">
                   ជំហានទី ២ / ២
                 </span>
                 <button type="button" class="close text-white" @click="showReviewResponseModal = false">
@@ -1396,6 +1400,94 @@
               </div>
             </div>
 
+            <!-- PDF-MODE SPLIT-VIEW REVIEW -->
+            <template v-if="isPdfResponse(selectedResponse)">
+              <div class="modal-body p-3 bg-light flex-grow-1 overflow-hidden font-khmer">
+                <div class="row h-100" style="max-height: calc(94vh - 125px);">
+                  <div class="col-lg-7 mb-3 mb-lg-0 d-flex flex-column" style="height: calc(94vh - 135px); min-height: 440px;">
+                    <PdfAnnotator
+                      ref="responsePdfAnnotatorRef"
+                      :file-url="getViewResponseUrl(selectedResponse.id)"
+                      :is-annotated="(selectedResponse?.approvals?.length || 0) > 1"
+                      :annotation-text="reviewActionForm.comment"
+                      :signer-name="userStore.name_kh || userStore.name || ''"
+                      :signer-title="userStore.position?.title_kh || ''"
+                      :has-signature-image="Boolean(userStore.signature_image)"
+                    />
+                  </div>
+                  <div class="col-lg-5" style="max-height: calc(94vh - 135px); overflow-y: auto;">
+                    <div class="alert alert-secondary py-2 font-13 mb-3">
+                      <div class="font-weight-bold text-dark">{{ selectedResponse?.title }}</div>
+                      <div class="small text-muted mt-1">
+                        ឯកសារដើមលេខ៖ <strong>{{ selectedDoc?.general_inbound_number || '-' }}</strong> |
+                        អ្នករៀបចំ៖ <strong>{{ selectedResponse?.drafted_by_user?.name_kh || selectedResponse?.drafted_by_user?.name || '-' }}</strong>
+                      </div>
+                    </div>
+
+                    <div class="form-group mb-3">
+                      <label class="font-weight-bold text-dark font-13">សកម្មភាពសម្រេច <span class="text-danger">*</span></label>
+                      <div class="btn-group btn-group-toggle w-100">
+                        <label class="btn btn-outline-primary btn-sm font-khmer cursor-pointer" :class="{ active: reviewActionForm.action === 'FORWARD' }" v-if="!isDg">
+                          <input type="radio" value="FORWARD" v-model="reviewActionForm.action" />
+                          <i class="fas fa-share mr-1"></i> បញ្ជូនបន្ត
+                        </label>
+                        <label class="btn btn-outline-danger btn-sm font-khmer cursor-pointer" :class="{ active: reviewActionForm.action === 'RETURN' }">
+                          <input type="radio" value="RETURN" v-model="reviewActionForm.action" />
+                          <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់
+                        </label>
+                        <label class="btn btn-outline-success btn-sm font-khmer font-weight-bold cursor-pointer" :class="{ active: reviewActionForm.action === 'DG_APPROVE' }" v-if="isDg || isAdmin">
+                          <input type="radio" value="DG_APPROVE" v-model="reviewActionForm.action" />
+                          <i class="fas fa-signature mr-1"></i> ឯកភាព
+                        </label>
+                      </div>
+                    </div>
+
+                    <div class="form-group mb-3" v-if="reviewActionForm.action === 'FORWARD'">
+                      <label class="font-weight-bold text-dark font-13">ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span></label>
+                      <select class="form-control form-control-sm" v-model="reviewActionForm.forwarded_to_id" required>
+                        <option value="" disabled>-- សូមជ្រើសរើសថ្នាក់ដឹកនាំ --</option>
+                        <option v-for="u in nextResponseApprovers" :key="'inb_pdf_' + u.id" :value="u.id">
+                          {{ u.name_kh || u.name }} <span v-if="u.position?.title_kh">({{ u.position.title_kh }})</span>
+                        </option>
+                      </select>
+                    </div>
+
+                    <div class="form-group mb-3" v-if="reviewActionForm.action === 'DG_APPROVE'">
+                      <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ</label>
+                      <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewActionForm.response_number" />
+                    </div>
+
+                    <div class="form-group mb-2">
+                      <label class="font-weight-bold text-dark font-13 mb-1">មតិយោបល់ / ចំណារពិនិត្យ</label>
+                      <textarea class="form-control font-13" rows="3" placeholder="វាយមតិយោបល់ (ភ្ជាប់ផ្ទាល់ទៅប្រអប់ចំណារលើ PDF)..." v-model="reviewActionForm.comment"></textarea>
+                      <div class="d-flex flex-wrap gap-1 mt-1">
+                        <button type="button" class="btn btn-xs btn-outline-primary mr-1 mb-1 font-11 py-0 px-2" @click="reviewActionForm.comment = 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច'">គោរពជូន ឯ.ឧ អគ្គនាយក</button>
+                        <button type="button" class="btn btn-xs btn-outline-info mr-1 mb-1 font-11 py-0 px-2" @click="reviewActionForm.comment = 'សូមគោរពជូនលោកប្រធាននាយកដ្ឋាន\nមេត្តាពិនិត្យ និងសម្រេច'">គោរពជូន ប្រធាននាយកដ្ឋាន</button>
+                        <button type="button" class="btn btn-xs btn-outline-success mr-1 mb-1 font-11 py-0 px-2" @click="reviewActionForm.comment = 'បានពិនិត្យ និងឯកភាព'">បានពិនិត្យ និងឯកភាព</button>
+                        <button v-if="isDg" type="button" class="btn btn-xs btn-outline-success mr-1 mb-1 font-11 py-0 px-2 font-weight-bold" @click="reviewActionForm.comment = 'ឯកភាព'">ឯកភាព</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="modal-footer bg-white py-2 px-4 justify-content-between flex-shrink-0 font-khmer">
+                <button type="button" class="btn btn-secondary px-3" @click="showReviewResponseModal = false">បោះបង់</button>
+                <div>
+                  <button v-if="reviewActionForm.action !== 'RETURN'" type="button" class="btn btn-warning px-3 font-weight-bold mr-2 text-dark" @click="saveAndHoldResponseReview" :disabled="submittingReview">
+                    <i class="fas fa-save mr-1"></i> រក្សាទុកក្នុងដៃសិន
+                  </button>
+                  <button type="button" class="btn px-4 font-weight-bold" :class="reviewActionForm.action === 'RETURN' ? 'btn-danger' : 'btn-success'" @click="submitReviewAction" :disabled="submittingReview">
+                    <span v-if="submittingReview" class="spinner-border spinner-border-sm mr-1"></span>
+                    <i v-else class="fas mr-1" :class="reviewActionForm.action === 'RETURN' ? 'fa-undo' : 'fa-paper-plane'"></i>
+                    {{ reviewActionForm.action === 'RETURN' ? 'បញ្ជូនត្រឡប់កែសម្រួល' : (reviewActionForm.action === 'DG_APPROVE' ? 'ឯកភាព & រក្សាទុក PDF' : 'យល់ព្រម & ចារឆ្លងបន្ត') }}
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- EXISTING HTML-EDITOR RESPONSE REVIEW -->
+            <template v-else>
             <!-- STEP 1: FORM -->
             <div class="modal-body p-4 font-khmer" v-if="responseReviewStep === 'form'">
               <!-- Document Summary -->
@@ -1666,6 +1758,7 @@
                 </template>
               </div>
             </div>
+            </template>
           </div>
         </div>
       </div>
@@ -3077,6 +3170,11 @@ const showResponseHtmlModal = ref(false);
 // --- Direct PDF Annotator Refs & Quick Phrases ---
 const dgPdfAnnotatorRef = ref(null);
 const forwardPdfAnnotatorRef = ref(null);
+const responsePdfAnnotatorRef = ref(null);
+const isPdfResponse = (resp) => {
+  if (!resp) return false;
+  return Number(resp.format_version) === 3 || (!resp.content && Boolean(resp.file_path));
+};
 const quickAnnotationPhrases = [
   'ពិនិត្យ និងចាត់ចែង',
   'ពិនិត្យ និងរាយការណ៍',
@@ -5989,13 +6087,27 @@ const submitReviewAction = async () => {
     }
 
     if (selectedResponse.value?.id) {
-      await apiReviewOutboundAction(selectedResponse.value.id, {
-        action: reviewActionForm.action,
-        forwarded_to_id: reviewActionForm.forwarded_to_id || undefined,
-        response_number: reviewActionForm.response_number || undefined,
-        comment: reviewActionForm.comment || undefined,
-        content: finalContent || undefined,
-      });
+      if (isPdfResponse(selectedResponse.value)) {
+        const fd = new FormData();
+        fd.append('action', reviewActionForm.action);
+        if (reviewActionForm.forwarded_to_id) fd.append('forwarded_to_id', reviewActionForm.forwarded_to_id);
+        if (reviewActionForm.response_number) fd.append('response_number', reviewActionForm.response_number);
+        if (reviewActionForm.comment) fd.append('comment', reviewActionForm.comment);
+        if (reviewActionForm.action !== 'RETURN' && responsePdfAnnotatorRef.value?.hasAnnotations?.()) {
+          const safeNum = String(selectedResponse.value.response_number || selectedResponse.value.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const annotatedPdf = await responsePdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
+          if (annotatedPdf) fd.append('annotated_file', annotatedPdf);
+        }
+        await apiReviewOutboundAction(selectedResponse.value.id, fd);
+      } else {
+        await apiReviewOutboundAction(selectedResponse.value.id, {
+          action: reviewActionForm.action,
+          forwarded_to_id: reviewActionForm.forwarded_to_id || undefined,
+          response_number: reviewActionForm.response_number || undefined,
+          comment: reviewActionForm.comment || undefined,
+          content: finalContent || undefined,
+        });
+      }
     } else {
       const formData = new FormData();
       formData.append('action', reviewActionForm.action);
@@ -6072,11 +6184,23 @@ const saveAndHoldResponseReview = async () => {
     }
 
     if (selectedResponse.value?.id) {
-      await apiReviewOutboundAction(selectedResponse.value.id, {
-        action: 'HOLD',
-        comment: reviewActionForm.comment || undefined,
-        content: finalContent || undefined,
-      });
+      if (isPdfResponse(selectedResponse.value)) {
+        const fd = new FormData();
+        fd.append('action', 'HOLD');
+        if (reviewActionForm.comment) fd.append('comment', reviewActionForm.comment);
+        if (responsePdfAnnotatorRef.value?.hasAnnotations?.()) {
+          const safeNum = String(selectedResponse.value.response_number || selectedResponse.value.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const annotatedPdf = await responsePdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
+          if (annotatedPdf) fd.append('annotated_file', annotatedPdf);
+        }
+        await apiReviewOutboundAction(selectedResponse.value.id, fd);
+      } else {
+        await apiReviewOutboundAction(selectedResponse.value.id, {
+          action: 'HOLD',
+          comment: reviewActionForm.comment || undefined,
+          content: finalContent || undefined,
+        });
+      }
     }
 
     Swal.fire({

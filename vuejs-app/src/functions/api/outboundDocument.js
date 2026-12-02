@@ -36,8 +36,13 @@ export function apiUpdateOutboundContent(id, content) {
   return axios.patch(`${APP_API_URL}/outbound-documents/${id}/content`, { content });
 }
 
-// 6. សកម្មភាពពិនិត្យឆ្លង (FORWARD, RETURN, DG_APPROVE)
+// 6. សកម្មភាពពិនិត្យឆ្លង (FORWARD, RETURN, DG_APPROVE, HOLD) — គាំទ្រទាំង JSON និង FormData (annotated_file)
 export function apiReviewOutboundAction(id, data) {
+  if (data instanceof FormData) {
+    return axios.post(`${APP_API_URL}/outbound-documents/${id}/review-action`, data, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+  }
   return axios.post(`${APP_API_URL}/outbound-documents/${id}/review-action`, data);
 }
 
@@ -52,7 +57,7 @@ export function apiDeleteOutboundDocument(id) {
 }
 
 function getAuthTokenQuery() {
-  const token = localStorage.getItem('token');
+  const token = localStorage.getItem('SANCTUM-TOKEN') || sessionStorage.getItem('SANCTUM-TOKEN') || localStorage.getItem('token');
   return token ? `?token=${encodeURIComponent(token)}` : '';
 }
 

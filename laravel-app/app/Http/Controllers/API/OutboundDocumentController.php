@@ -265,11 +265,13 @@ class OutboundDocumentController extends Controller
 
         $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
 
+        $formatVersionInput = (int) $request->input('format_version', 1);
+
         $rules = [
             'inbound_document_id' => 'nullable|exists:inbound_documents,id',
             'response_type' => 'required|in:REPORT,SUBMISSION_NOTE,LETTER',
             'response_number' => 'nullable|string|max:100',
-            'format_version' => 'nullable|integer|in:1,2',
+            'format_version' => 'nullable|integer|in:1,2,3',
             'recipient_type' => 'nullable|string|in:INTERNAL,EXTERNAL',
             'recipient_text' => 'nullable|string|max:500',
             'title' => 'required|string|max:500',
@@ -284,7 +286,9 @@ class OutboundDocumentController extends Controller
             'content' => 'nullable|string',
             'sign_title' => 'nullable|string|max:255',
             'sign_name' => 'nullable|string|max:255',
-            'response_file' => 'nullable|file|max:25600',
+            'response_file' => $formatVersionInput === 3
+                ? 'required|file|mimes:pdf,jpg,jpeg,png|max:25600'
+                : 'nullable|file|max:25600',
             'comment' => 'nullable|string',
         ];
 
@@ -399,9 +403,13 @@ class OutboundDocumentController extends Controller
             $dummyResponse = new InboundDocumentResponse($createData);
             $createData['content_hash'] = $dummyResponse->computeContentHash();
 
-            // If content is empty but structured body_html is provided, generate content for backward compatibility
-            if (empty($createData['content']) && !empty($createData['body_html'])) {
+            // If content is empty but structured body_html is provided (for Editor mode only), generate content
+            if ($formatVersion !== 3 && empty($createData['content']) && !empty($createData['body_html'])) {
                 $createData['content'] = (new DocumentRenderService())->renderHtml($dummyResponse);
+            }
+            if ($formatVersion === 3) {
+                $createData['content'] = null;
+                $createData['body_html'] = null;
             }
 
             if ($isDraft) {
@@ -628,7 +636,7 @@ class OutboundDocumentController extends Controller
             'inbound_document_id' => 'nullable|exists:inbound_documents,id',
             'response_type' => 'required|in:REPORT,SUBMISSION_NOTE,LETTER',
             'response_number' => 'nullable|string|max:100',
-            'format_version' => 'nullable|integer|in:1,2',
+            'format_version' => 'nullable|integer|in:1,2,3',
             'recipient_type' => 'nullable|string|in:INTERNAL,EXTERNAL',
             'recipient_text' => 'nullable|string|max:500',
             'title' => 'required|string|max:500',
@@ -759,19 +767,29 @@ class OutboundDocumentController extends Controller
                 $updateData['inbound_document_id'] = $request->input('inbound_document_id') ? (int) $request->input('inbound_document_id') : null;
             }
 
-            // Record Revision when content/title/ref changed
+            // Record Revision when content/title/ref/file changed
             $newContent = $request->input('content');
             $newTitle = $request->input('title');
             $newRef = $request->input('reference_note');
+            $uploadedNewFile = $request->hasFile('response_file');
+
+            if (($dummyModel->format_version ?? 1) === 3) {
+                $updateData['content'] = null;
+                $updateData['body_html'] = null;
+            }
 
             $hasChanged = (trim((string)$oldContent) !== trim((string)$newContent))
                 || ($oldTitle !== $newTitle)
-                || ($oldRef !== $newRef);
+                || ($oldRef !== $newRef)
+                || $uploadedNewFile;
 
             if ($hasChanged) {
                 $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
                 $roleLabel = $isDrafter ? 'អ្នករៀបចំ' : ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
-                $summary = $request->input('change_summary') ?: "{$roleLabel} ({$viewer->name_kh}) បានកែសម្រួលខ្លឹមសារ";
+                $defaultSummary = $uploadedNewFile
+                    ? "{$roleLabel} ({$viewer->name_kh}) បានបង្ហោះឯកសារ PDF កំណែថ្មី ({$fileName})"
+                    : "{$roleLabel} ({$viewer->name_kh}) បានកែសម្រួលខ្លឹមសារ";
+                $summary = $request->input('change_summary') ?: $defaultSummary;
 
                 \App\Models\InboundDocumentResponseRevision::create([
                     'response_id' => $response->id,
@@ -1140,6 +1158,7 @@ class OutboundDocumentController extends Controller
             'comment' => 'nullable|string',
             'response_number' => 'nullable|string|max:100',
             'content' => 'nullable|string',
+            'annotated_file' => 'nullable|file|max:25600',
         ]);
 
         if ($validator->fails()) {
@@ -1191,6 +1210,40 @@ class OutboundDocumentController extends Controller
                     }
                     $response->save();
                 }
+            }
+
+            // If approver annotated directly on uploaded PDF: replace single cumulative file_path (delete old intermediate PDF)
+            if ($action !== 'RETURN' && $request->hasFile('annotated_file')) {
+                $oldFilePath = $response->file_path;
+                $file = $request->file('annotated_file');
+                $newFileName = $file->getClientOriginalName();
+                $newFilePath = StorageService::store($file, 'inbound_documents/responses');
+
+                if ($oldFilePath && StorageService::exists($oldFilePath)) {
+                    StorageService::delete($oldFilePath);
+                }
+
+                $response->file_path = $newFilePath;
+                $response->file_name = $newFileName;
+                $response->save();
+
+                $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
+                $roleLabel = ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
+                $viewerName = $viewer->name_kh ?: $viewer->name;
+                $summary = "{$roleLabel} ({$viewerName}) បានដាក់មតិយោបល់ និងហត្ថលេខាលើ PDF";
+
+                \App\Models\InboundDocumentResponseRevision::create([
+                    'response_id' => $response->id,
+                    'user_id' => $viewer->id,
+                    'revision_number' => $latestRevNum + 1,
+                    'title' => $response->title,
+                    'header_organization' => $response->header_organization,
+                    'reference_note' => $response->reference_note,
+                    'content' => null,
+                    'sign_title' => $response->sign_title,
+                    'sign_name' => $response->sign_name,
+                    'change_summary' => $summary,
+                ]);
             }
 
             // If approver attached / updated report content with their opinion & signature
@@ -1370,7 +1423,7 @@ class OutboundDocumentController extends Controller
                             'action' => 'COMPLETED',
                             'from_status' => $linkedDoc->status,
                             'to_status' => 'COMPLETED',
-                            'comment' => "ឯកឧត្តមអគ្គនាយកបានឯកភាពលើលិខិតឆ្លើយតប" . ($responseNumber ? " លេខ {$responseNumber}" : "") . "។ ឯកសារត្រូវបានបញ្ចប់ជាស្ថាពរ។",
+                            'comment' => "ឯកឧត្តមអគ្គនាយកបានឯកភាពលើលិខិតឆ្លើយតប" . ($response->response_number ? " លេខ {$response->response_number}" : "") . "។ ឯកសារត្រូវបានបញ្ចប់ជាស្ថាពរ។",
                         ]);
                     }
                 }
