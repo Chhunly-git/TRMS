@@ -1822,132 +1822,142 @@
                         </div>
                       </div>
                     </div>
-
-                    <!-- Parallel Branches Progress & Per-Branch Annotated PDFs -->
-                    <div class="mt-3 pt-3 border-top" v-if="getVisibleBranchTree(selectedDoc).length > 0">
-                      <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="font-weight-bold text-dark font-13">
-                          <i class="fas fa-code-branch text-primary mr-1"></i>
-                          វឌ្ឍនភាព និងឯកសារចំណារតាមសាខា ({{ getVisibleBranchTree(selectedDoc).length }} សាខា)៖
-                        </span>
-                      </div>
-                      <div
-                        v-for="branch in getVisibleBranchTree(selectedDoc)"
-                        :key="'branch_' + branch.root.id"
-                        class="border rounded p-2 mb-2 bg-light"
-                      >
-                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-1">
-                          <div>
-                            <strong class="text-dark font-13">{{ branch.root.target_label_kh }}</strong>
-                            <span class="badge ml-2 font-11" :class="getAssignmentStatusBadge(branch.root.status).cls">
-                              {{ getAssignmentStatusBadge(branch.root.status).label }}
-                            </span>
-                            <div v-if="branch.root.instruction" class="small text-muted mt-1">
-                              <i class="fas fa-comment-alt mr-1"></i>{{ branch.root.instruction }}
-                            </div>
-                          </div>
-                          <div v-if="branch.root.annotated_file_path" class="btn-group btn-group-xs">
-                            <button
-                              type="button"
-                              class="btn btn-xs btn-outline-primary font-khmer"
-                              @click="previewAssignmentAnnotatedDoc(branch.root)"
-                              title="មើល PDF ចំណារសាខានេះ"
-                            >
-                              <i class="fas fa-file-pdf text-danger mr-1"></i>PDF សាខា
-                            </button>
-                            <a
-                              :href="getDownloadAssignmentAnnotatedUrl(branch.root.id)"
-                              download
-                              class="btn btn-xs btn-outline-secondary"
-                              title="ទាញយក PDF សាខា"
-                            >
-                              <i class="fas fa-download"></i>
-                            </a>
-                          </div>
-                        </div>
-
-                        <!-- Sub-assignments inside this branch -->
-                        <div v-if="branch.children.length > 0" class="pl-3 mt-2 border-left border-primary">
-                          <div
-                            v-for="child in branch.children"
-                            :key="'sub_' + child.id"
-                            class="bg-white border rounded px-2 py-1 mb-1 d-flex justify-content-between align-items-center flex-wrap gap-1"
-                          >
-                            <div class="font-12">
-                              <i class="fas fa-level-up-alt fa-rotate-90 text-muted mr-1"></i>
-                              <strong class="text-dark">{{ child.target_label_kh }}</strong>
-                              <span class="badge ml-1 font-10" :class="getAssignmentStatusBadge(child.status).cls">
-                                {{ getAssignmentStatusBadge(child.status).label }}
-                              </span>
-                              <div v-if="child.instruction" class="small text-muted pl-3">
-                                {{ child.instruction }}
-                              </div>
-                            </div>
-                            <div v-if="child.annotated_file_path" class="btn-group btn-group-xs">
-                              <button
-                                type="button"
-                                class="btn btn-xs btn-outline-danger font-khmer"
-                                @click="previewAssignmentAnnotatedDoc(child)"
-                                title="មើល PDF មានចំណារបន្តរបស់សាខានេះ"
-                              >
-                                <i class="fas fa-file-pdf mr-1"></i>PDF ចំណារបន្ត
-                              </button>
-                              <a
-                                :href="getDownloadAssignmentAnnotatedUrl(child.id)"
-                                download
-                                class="btn btn-xs btn-outline-secondary"
-                                title="ទាញយក PDF ចំណារបន្ត"
-                              >
-                                <i class="fas fa-download"></i>
-                              </a>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
                   </div>
                 </div>
               </div>
 
-              <!-- Right Column: Flow Movements & Response History -->
+              <!-- Right Column: Parallel Branch Progress & PDFs (Tab 1) | Activity Timeline (Tab 2) | Response Flow (Tab 3) -->
               <div class="col-lg-5 mb-3">
                 <div class="card border rounded-lg h-100 shadow-sm d-flex flex-column">
-                  <!-- Tab Header: Inbound Movements & Response Flow -->
+                  <!-- Tab Header -->
                   <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-shrink-0">
                     <div class="d-flex align-items-center flex-wrap gap-1">
                       <button
+                        v-if="getVisibleBranchTree(selectedDoc).length > 0"
                         type="button"
-                        class="btn btn-sm mr-1 font-khmer font-weight-bold"
-                        :class="detailFlowTab === 'inbound' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
-                        @click="detailFlowTab = 'inbound'"
+                        class="btn btn-sm mr-1 mb-1 font-khmer font-weight-bold"
+                        :class="detailFlowTab === 'branches' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
+                        @click="detailFlowTab = 'branches'"
                       >
-                        <i class="fas fa-history mr-1"></i> លំហូរឯកសារចូល
-                        <span class="badge badge-light ml-1" v-if="selectedDoc.movements?.length">{{ selectedDoc.movements.length }}</span>
+                        <i class="fas fa-code-branch mr-1"></i> វឌ្ឍនភាពសាខា & PDF
+                        <span class="badge badge-light ml-1">{{ getVisibleBranchTree(selectedDoc).length }}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-sm mr-1 mb-1 font-khmer font-weight-bold"
+                        :class="detailFlowTab === 'timeline' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
+                        @click="detailFlowTab = 'timeline'"
+                      >
+                        <i class="fas fa-history mr-1"></i> ប្រវត្តិសកម្មភាព
+                        <span class="badge badge-light ml-1" v-if="getVisibleMovements(selectedDoc).length">{{ getVisibleMovements(selectedDoc).length }}</span>
                       </button>
 
                       <button
                         v-if="selectedDoc.responses && selectedDoc.responses.length > 0"
                         type="button"
-                        class="btn btn-sm font-khmer font-weight-bold"
+                        class="btn btn-sm mb-1 font-khmer font-weight-bold"
                         :class="detailFlowTab === 'responses' ? 'btn-info text-white shadow-xs' : 'btn-outline-info'"
                         @click="detailFlowTab = 'responses'"
                       >
-                        <i class="fas fa-file-signature mr-1"></i> លំហូរឆ្លងរបាយការណ៍
+                        <i class="fas fa-file-signature mr-1"></i> របាយការណ៍
                         <span class="badge badge-light ml-1">{{ selectedDoc.responses.length }}</span>
                       </button>
                     </div>
-
-                    <span class="badge badge-warning text-dark font-11" v-if="selectedDoc.responses && selectedDoc.responses.length > 0 && detailFlowTab === 'inbound'">
-                      <i class="fas fa-reply mr-1"></i> មានរបាយការណ៍
-                    </span>
                   </div>
 
-                  <div class="card-body p-3 overflow-auto flex-grow-1 font-13" style="max-height: 540px;">
-                    <!-- TAB 1: Inbound Movements Flow with User Holding Duration -->
-                    <div v-if="detailFlowTab === 'inbound'">
-                      <div class="timeline" v-if="selectedDoc.movements && selectedDoc.movements.length > 0">
+                  <div class="card-body p-3 overflow-auto flex-grow-1 font-13" style="max-height: 560px;">
+                    <!-- TAB 1: Parallel Branches Progress & Per-Branch Annotated PDFs -->
+                    <div v-if="detailFlowTab === 'branches'">
+                      <div v-if="getVisibleBranchTree(selectedDoc).length > 0">
                         <div
-                          v-for="(m, mIdx) in selectedDoc.movements"
+                          v-for="branch in getVisibleBranchTree(selectedDoc)"
+                          :key="'branch_' + branch.root.id"
+                          class="border rounded p-2 mb-2 bg-light"
+                        >
+                          <div class="d-flex justify-content-between align-items-start flex-wrap gap-1">
+                            <div>
+                              <strong class="text-dark font-13">{{ branch.root.target_label_kh }}</strong>
+                              <span class="badge ml-2 font-11" :class="getAssignmentStatusBadge(branch.root.status).cls">
+                                {{ getAssignmentStatusBadge(branch.root.status).label }}
+                              </span>
+                              <div v-if="branch.root.instruction" class="small text-muted mt-1">
+                                <i class="fas fa-comment-alt mr-1"></i>{{ branch.root.instruction }}
+                              </div>
+                            </div>
+                            <div v-if="branch.root.annotated_file_path" class="btn-group btn-group-xs">
+                              <button
+                                type="button"
+                                class="btn btn-xs btn-outline-primary font-khmer"
+                                @click="previewAssignmentAnnotatedDoc(branch.root)"
+                                title="មើល PDF ចំណារសាខានេះ"
+                              >
+                                <i class="fas fa-file-pdf text-danger mr-1"></i>PDF សាខា
+                              </button>
+                              <a
+                                :href="getDownloadAssignmentAnnotatedUrl(branch.root.id)"
+                                download
+                                class="btn btn-xs btn-outline-secondary"
+                                title="ទាញយក PDF សាខា"
+                              >
+                                <i class="fas fa-download"></i>
+                              </a>
+                            </div>
+                          </div>
+
+                          <!-- Sub-assignments inside this branch -->
+                          <div v-if="branch.children.length > 0" class="pl-3 mt-2 border-left border-primary">
+                            <div
+                              v-for="child in branch.children"
+                              :key="'sub_' + child.id"
+                              class="bg-white border rounded px-2 py-1 mb-1 d-flex justify-content-between align-items-center flex-wrap gap-1"
+                            >
+                              <div class="font-12">
+                                <i class="fas fa-level-up-alt fa-rotate-90 text-muted mr-1"></i>
+                                <strong class="text-dark">{{ child.target_label_kh }}</strong>
+                                <span class="badge ml-1 font-10" :class="getAssignmentStatusBadge(child.status).cls">
+                                  {{ getAssignmentStatusBadge(child.status).label }}
+                                </span>
+                                <div v-if="child.assigned_by_user" class="small text-muted pl-3">
+                                  ចាត់ដោយ៖ {{ child.assigned_by_user.name_kh || child.assigned_by_user.name }}
+                                </div>
+                                <div v-if="child.instruction" class="small text-secondary pl-3">
+                                  <em>«{{ child.instruction }}»</em>
+                                </div>
+                              </div>
+                              <div v-if="child.annotated_file_path" class="btn-group btn-group-xs">
+                                <button
+                                  type="button"
+                                  class="btn btn-xs btn-outline-danger font-khmer"
+                                  @click="previewAssignmentAnnotatedDoc(child)"
+                                  title="មើល PDF មានចំណារបន្តរបស់សាខានេះ"
+                                >
+                                  <i class="fas fa-file-pdf mr-1"></i>PDF ចំណារបន្ត
+                                </button>
+                                <a
+                                  :href="getDownloadAssignmentAnnotatedUrl(child.id)"
+                                  download
+                                  class="btn btn-xs btn-outline-secondary"
+                                  title="ទាញយក PDF ចំណារបន្ត"
+                                >
+                                  <i class="fas fa-download"></i>
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div v-else class="text-muted text-center py-4">
+                        <i class="fas fa-code-branch fa-2x text-black-50 mb-2 d-block"></i>
+                        មិនទាន់មានការចាត់ចែងតាមសាខាឡើយ
+                      </div>
+                    </div>
+
+                    <!-- TAB 2: Branch-Scoped Activity Timeline (Audit Log) -->
+                    <div v-else-if="detailFlowTab === 'timeline'">
+                      <div class="timeline" v-if="getVisibleMovements(selectedDoc).length > 0">
+                        <div
+                          v-for="(m, mIdx) in getVisibleMovements(selectedDoc)"
                           :key="m.id"
                           class="mb-3 pl-3 border-left border-primary position-relative timeline-step"
                         >
@@ -1965,14 +1975,14 @@
                             <span class="text-secondary ml-1" v-if="m.user?.position?.title_kh">({{ m.user.position.title_kh }})</span>
                           </div>
 
-                          <!-- Holding duration badge: រយៈពេលដែលស្ថិតនៅក្នុងដៃ User -->
+                          <!-- Holding duration badge -->
                           <div class="my-1">
                             <span
                               class="badge font-11 py-1 px-2 shadow-2xs"
-                              :class="mIdx === selectedDoc.movements.length - 1 && selectedDoc.status !== 'COMPLETED' ? 'badge-warning text-dark' : 'badge-light border text-dark'"
+                              :class="mIdx === getVisibleMovements(selectedDoc).length - 1 && selectedDoc.status !== 'COMPLETED' ? 'badge-warning text-dark' : 'badge-light border text-dark'"
                             >
-                              <i class="fas fa-stopwatch mr-1" :class="mIdx === selectedDoc.movements.length - 1 && selectedDoc.status !== 'COMPLETED' ? 'text-danger' : 'text-primary'"></i>
-                              <strong>រយៈពេលកាន់កាប់៖</strong> {{ getMovementDuration(m, mIdx, selectedDoc.movements, selectedDoc) }}
+                              <i class="fas fa-stopwatch mr-1" :class="mIdx === getVisibleMovements(selectedDoc).length - 1 && selectedDoc.status !== 'COMPLETED' ? 'text-danger' : 'text-primary'"></i>
+                              <strong>រយៈពេលកាន់កាប់៖</strong> {{ getMovementDuration(m, mIdx, getVisibleMovements(selectedDoc), selectedDoc) }}
                             </span>
                           </div>
 
@@ -2521,14 +2531,22 @@
           >
             <i class="fas fa-check mr-2 fa-fw"></i>ជំនួយការ៖ ពិនិត្យរួចរាល់
           </a>
-          <div class="dropdown-divider my-1" v-if="rowActionMenu.doc.original_file_path || rowActionMenu.doc.annotated_file_path"></div>
+          <div class="dropdown-divider my-1" v-if="rowActionMenu.doc.original_file_path || rowActionMenu.doc.annotated_file_path || getEffectivePdfForViewer(rowActionMenu.doc)"></div>
+          <a
+            v-if="getEffectivePdfForViewer(rowActionMenu.doc)?.isBranchPdf"
+            class="dropdown-item py-2 font-13 text-primary font-weight-bold"
+            href="javascript:void(0)"
+            @click="previewEffectiveDoc(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-code-branch text-primary mr-2 fa-fw"></i>មើល PDF ចំណារសាខា
+          </a>
           <a
             v-if="rowActionMenu.doc.annotated_file_path"
             class="dropdown-item py-2 font-13"
             href="javascript:void(0)"
             @click="previewAnnotatedDoc(rowActionMenu.doc); closeRowActionMenu()"
           >
-            <i class="fas fa-file-signature text-danger mr-2 fa-fw"></i>មើល PDF មានចំណារ
+            <i class="fas fa-file-signature text-danger mr-2 fa-fw"></i>មើល PDF ចំណារអគ្គនាយក
           </a>
           <a
             v-if="rowActionMenu.doc.original_file_path"
@@ -4210,6 +4228,7 @@ const getEffectivePdfForViewer = (doc) => {
           url: getViewAssignmentAnnotatedUrl(pdfAssignment.id),
           downloadUrl: getDownloadAssignmentAnnotatedUrl(pdfAssignment.id),
           isAnnotated: true,
+          isBranchPdf: true,
           label: 'មើល PDF ចំណារសាខា (អគ្គនាយក + ថ្នាក់ដឹកនាំសាខា)',
         };
       }
@@ -4221,6 +4240,7 @@ const getEffectivePdfForViewer = (doc) => {
       url: getViewAnnotatedUrl(doc.id),
       downloadUrl: getAnnotatedDownloadUrl(doc.id),
       isAnnotated: true,
+      isBranchPdf: false,
       label: 'មើលឯកសារមានចំណារឯកឧត្តមអគ្គនាយក (PDF)',
     };
   }
@@ -4229,6 +4249,7 @@ const getEffectivePdfForViewer = (doc) => {
       url: getViewOriginalUrl(doc.id),
       downloadUrl: getOriginalDownloadUrl(doc.id),
       isAnnotated: false,
+      isBranchPdf: false,
       label: 'មើលឯកសារ Scan ដើម (PDF)',
     };
   }
@@ -4238,20 +4259,58 @@ const getEffectivePdfForViewer = (doc) => {
 const previewEffectiveDoc = (doc) => {
   const effective = getEffectivePdfForViewer(doc);
   if (!effective) return;
-  openPdfModal(
+  openPdfPreview(
+    `${effective.label} — លេខ ${doc.general_inbound_number || doc.id}`,
     effective.url,
-    effective.downloadUrl,
-    `${effective.label} — លេខ ${doc.general_inbound_number || doc.id}`
+    effective.downloadUrl
   );
 };
 
 const previewAssignmentAnnotatedDoc = (assignment) => {
   if (!assignment || !assignment.annotated_file_path) return;
-  openPdfModal(
+  openPdfPreview(
+    `ឯកសារមានចំណារសាខា៖ ${assignment.target_label_kh || ''}`,
     getViewAssignmentAnnotatedUrl(assignment.id),
-    getDownloadAssignmentAnnotatedUrl(assignment.id),
-    `ឯកសារមានចំណារសាខា៖ ${assignment.target_label_kh || ''}`
+    getDownloadAssignmentAnnotatedUrl(assignment.id)
   );
+};
+
+const getVisibleMovements = (doc) => {
+  if (!doc || !Array.isArray(doc.movements)) return [];
+  const isSuper = isAdmin.value || isDg.value || canAssist.value;
+  if (isSuper) return doc.movements;
+
+  const userId = Number(userStore.id);
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
+
+  const visibleBranchIds = new Set();
+  getVisibleBranchTree(doc).forEach(b => {
+    visibleBranchIds.add(Number(b.root.id));
+    b.children.forEach(c => visibleBranchIds.add(Number(c.id)));
+  });
+
+  const sharedActions = new Set([
+    'REGISTERED',
+    'FORWARDED_TO_ASSISTANT',
+    'ASSISTANT_RECEIVED',
+    'SUBMITTED_TO_DG',
+    'DG_ANNOTATED',
+    'DISPATCHED',
+    'COMPLETED',
+    'DOCUMENT_UPDATED',
+    'CANCELLED',
+  ]);
+
+  return doc.movements.filter(m => {
+    if (sharedActions.has(m.action)) return true;
+    if (Number(m.user_id) === userId) return true;
+    if (m.user?.office_id && userOfficeId && Number(m.user.office_id) === userOfficeId) return true;
+    if (m.user?.department_id && userDeptId && Number(m.user.department_id) === userDeptId) return true;
+    const metaIds = m.meta?.assignment_ids;
+    if (Array.isArray(metaIds) && metaIds.some(id => visibleBranchIds.has(Number(id)))) return true;
+    return false;
+  });
 };
 
 const getMultiBranchProgress = (doc) => {
@@ -6045,15 +6104,14 @@ const saveAndHoldResponseReview = async () => {
 };
 
 const openDetailModal = async (doc) => {
-  detailFlowTab.value = 'inbound';
   try {
     const res = await apiGetInboundDocument(doc.id);
     selectedDoc.value = res.data;
-    showDetailModal.value = true;
   } catch (err) {
     selectedDoc.value = doc;
-    showDetailModal.value = true;
   }
+  detailFlowTab.value = getVisibleBranchTree(selectedDoc.value).length > 0 ? 'branches' : 'timeline';
+  showDetailModal.value = true;
 };
 
 const deleteDocumentAction = async (doc) => {
