@@ -77,8 +77,8 @@
             <span class="d-inline-block rounded-circle bg-dark" :style="{ width: (w * 2) + 'px', height: (w * 2) + 'px' }"></span>
           </button>
         </div>
-        <div v-else-if="mode !== 'sign_only'" class="btn-group btn-group-sm mr-1" title="ទំហំអក្សរចំណារ">
-          <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(-1)" :disabled="stampFontSize <= 11">A-</button>
+        <div v-else-if="mode !== 'sign_only'" class="btn-group btn-group-sm mr-1" title="ទំហំអក្សរ និងហត្ថលេខាក្នុងប្រអប់ចំណារ (ស្តង់ដា 12)">
+          <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(-1)" :disabled="stampFontSize <= 8">A-</button>
           <span class="btn btn-light border disabled px-2 font-12">{{ stampFontSize }}</span>
           <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(1)" :disabled="stampFontSize >= 24">A+</button>
         </div>
@@ -109,7 +109,7 @@
           class="btn btn-sm btn-outline-danger"
           @click="clearCurrentPage"
           :disabled="!hasAnnotationsOnCurrentPage"
-          title="សម្អាតចំណារលើទំព័រនេះ"
+          :title="`សម្អាតចំណារលើទំព័រទី ${currentPage}`"
         >
           <i class="fas fa-eraser"></i>
         </button>
@@ -120,13 +120,13 @@
         <span v-if="isAnnotated" class="badge badge-success font-11 mr-1" title="ឯកសារនេះមានចំណារពីមុនរួចហើយ លោកអ្នកអាចចារបន្ថែមលើឯកសារដដែលនេះបាន">
           <i class="fas fa-layer-group mr-1"></i>មានចំណារស្រាប់
         </span>
-        <div class="btn-group btn-group-sm mr-1" v-if="totalPages > 1">
+        <div class="btn-group btn-group-sm mr-1" v-if="totalPages > 1" title="រំកិលទៅទំព័រមុន ឬបន្ទាប់">
           <button type="button" class="btn btn-outline-secondary" :disabled="currentPage <= 1" @click="goToPage(currentPage - 1)">
-            <i class="fas fa-chevron-left"></i>
+            <i class="fas fa-chevron-up"></i>
           </button>
           <span class="btn btn-light border disabled font-12 px-2">{{ currentPage }} / {{ totalPages }}</span>
           <button type="button" class="btn btn-outline-secondary" :disabled="currentPage >= totalPages" @click="goToPage(currentPage + 1)">
-            <i class="fas fa-chevron-right"></i>
+            <i class="fas fa-chevron-down"></i>
           </button>
         </div>
         <div class="btn-group btn-group-sm">
@@ -162,11 +162,12 @@
       </div>
     </div>
 
-    <!-- Canvas Viewport -->
+    <!-- Canvas Viewport (All Pages Stacked Vertically in Single Scroll View) -->
     <div
       ref="viewportRef"
       class="pdf-viewport flex-grow-1 position-relative p-3"
       style="overflow: auto; background: #4b5563; min-height: 460px;"
+      @scroll="onViewportScroll"
     >
       <!-- Loading State -->
       <div v-if="loading" class="text-center text-white my-auto py-5 font-khmer">
@@ -183,137 +184,189 @@
         </small>
       </div>
 
-      <!-- Rendered PDF Page + Interactive Overlay -->
+      <!-- Rendered PDF Pages Stack + Per-Page Interactive Overlays -->
       <div
         v-show="pdfLoaded && !loading && !loadError"
-        ref="stageRef"
-        class="pdf-page-stage position-relative bg-white shadow-lg mx-auto"
-        :style="{
-          width: stageWidth + 'px',
-          height: stageHeight + 'px',
-          minWidth: stageWidth + 'px',
-          minHeight: stageHeight + 'px',
-          flexShrink: 0,
-        }"
-        @click="onStageClick"
+        class="pdf-pages-stack d-flex flex-column align-items-center"
       >
-        <!-- Layer 1: Rendered PDF Canvas -->
-        <canvas ref="pdfCanvasRef" class="d-block w-100 h-100" style="pointer-events: none;"></canvas>
-
-        <!-- Layer 2: Freehand Drawing Canvas -->
-        <canvas
-          ref="drawCanvasRef"
-          class="position-absolute"
-          style="top: 0; left: 0; width: 100%; height: 100%; touch-action: none;"
-          :style="{ cursor: toolMode === 'pen' ? 'crosshair' : 'default', pointerEvents: toolMode === 'pen' ? 'auto' : 'none' }"
-          @pointerdown="onPointerDown"
-          @pointermove="onPointerMove"
-          @pointerup="onPointerUp"
-          @pointercancel="onPointerUp"
-          @pointerleave="onPointerUp"
-        ></canvas>
-
-        <!-- Layer 3: Draggable Khmer Blue-Ink Stamp Boxes -->
         <div
-          v-for="box in currentPageBoxes"
-          :key="box.id"
-          class="pdf-stamp-box position-absolute font-khmer"
-          :class="{ 'is-dragging': draggingBoxId === box.id, 'pen-passthrough': toolMode === 'pen' }"
-          :style="getBoxStyle(box)"
-          @pointerdown.stop="startDragBox($event, box)"
-          @click.stop
+          v-for="meta in pageMetas"
+          :key="meta.pageNum"
+          class="pdf-page-wrapper mb-3"
+          :class="{ 'is-active-page': currentPage === meta.pageNum }"
         >
-          <!-- Floating Box Mini Handle Bar (positioned outside above box so box.yPct aligns 1:1 with exported text) -->
-          <div class="stamp-box-actions d-flex align-items-center justify-content-between">
-            <span class="badge badge-primary font-10 px-1 shadow-xs" style="cursor: move;">
-              <i class="fas fa-arrows-alt mr-1"></i>អូសផ្លាស់ទី
-            </span>
-            <button
-              type="button"
-              class="btn btn-xs btn-danger py-0 px-1 line-height-1 shadow-xs"
-              style="font-size: 10px;"
-              title="លុបប្រអប់ចំណារនេះ"
-              @pointerdown.stop
-              @click.stop="removeBox(box.id)"
+          <!-- Subtle Page Number Pill (for multi-page PDFs) -->
+          <div
+            v-if="totalPages > 1"
+            class="d-flex align-items-center justify-content-between mb-1 px-1 font-khmer"
+            :style="{ width: getPageStageWidth(meta) + 'px' }"
+          >
+            <span
+              class="badge font-11 px-2 py-1"
+              :class="currentPage === meta.pageNum ? 'badge-primary' : 'badge-dark'"
             >
-              &times;
-            </button>
+              ទំព័រ {{ meta.pageNum }} / {{ totalPages }}
+            </span>
+            <span
+              v-if="getPageAnnotationCount(meta.pageNum) > 0"
+              class="badge badge-info font-10 px-2 py-1"
+            >
+              <i class="fas fa-pen mr-1"></i>មានចំណារ ({{ getPageAnnotationCount(meta.pageNum) }})
+            </span>
           </div>
 
-          <!-- KIND A: Signature-Only Image Stamp (គ្មានអក្សរ/ថ្ងៃខែ/ឈ្មោះស្ទួន) -->
-          <template v-if="box.kind === 'signature'">
-            <img
-              v-if="signatureBlobUrl"
-              :src="signatureBlobUrl"
-              alt="ហត្ថលេខា"
-              class="d-block w-100 h-auto"
-              style="object-fit: contain; pointer-events: none;"
-            />
-            <div v-else class="text-center text-danger font-11 py-2">
-              <i class="fas fa-exclamation-circle mr-1"></i>មិនទាន់មានរូបហត្ថលេខា
-            </div>
-          </template>
-
-          <!-- KIND B: Full Annotation Stamp Box (Text + Optional Date/Signature/Moul Name) -->
-          <template v-else>
-            <!-- Annotation Text Content (Centered) -->
-            <div
-              class="stamp-text-body text-center"
-              :style="{
-                color: box.color,
-                fontSize: (box.fontSize * zoomScale) + 'px',
-                lineHeight: 1.45,
-              }"
-            >
-              {{ getBoxDisplayText(box) || '(សូមជ្រើសអ្នកទទួល ឬវាយចំណារនៅខាងស្តាំ...)' }}
-            </div>
-
-            <!-- Optional Signature + Date (no 'ថ្ងៃទី') + Signer Name (Khmer Moul font) -->
-            <div
-              v-if="box.includeSignature"
-              class="stamp-signature-block text-center"
-              :style="{ color: box.color, marginTop: (4 * zoomScale) + 'px' }"
-            >
-              <div
-                :style="{
-                  fontSize: (Math.max(9, box.fontSize - 3) * zoomScale) + 'px',
-                  lineHeight: 1.45,
-                  marginBottom: (2 * zoomScale) + 'px',
-                }"
-              >
-                {{ todayFormattedKh }}
-              </div>
-              <img
-                v-if="signatureBlobUrl"
-                :src="signatureBlobUrl"
-                alt="ហត្ថលេខា"
-                class="d-block mx-auto"
-                :style="{
-                  maxHeight: (46 * zoomScale) + 'px',
-                  maxWidth: (130 * zoomScale) + 'px',
-                  objectFit: 'contain',
-                  marginBottom: (4 * zoomScale) + 'px',
-                }"
-              />
-              <div
-                v-if="signerName"
-                class="stamp-signer-moul"
-                :style="{
-                  fontSize: (Math.max(10, box.fontSize - 1) * zoomScale) + 'px',
-                  lineHeight: 1.45,
-                }"
-              >
-                {{ signerName }}
-              </div>
-            </div>
-          </template>
-
-          <!-- Resize Width Handle (Bottom-Right) -->
+          <!-- Single Page Stage -->
           <div
-            class="stamp-resize-handle"
-            title="អូសដើម្បីពង្រីក/បង្រួមទទឹងប្រអប់ចំណារ"
-            @pointerdown.stop="startResizeBox($event, box)"
-          ></div>
+            :ref="(el) => setStageRef(meta.pageNum, el)"
+            class="pdf-page-stage position-relative bg-white shadow-lg"
+            :style="{
+              width: getPageStageWidth(meta) + 'px',
+              height: getPageStageHeight(meta) + 'px',
+              minWidth: getPageStageWidth(meta) + 'px',
+              minHeight: getPageStageHeight(meta) + 'px',
+              flexShrink: 0,
+            }"
+            @click="onStageClick($event, meta.pageNum)"
+          >
+            <!-- Layer 1: Rendered PDF Canvas -->
+            <canvas
+              :ref="(el) => setPdfCanvasRef(meta.pageNum, el)"
+              class="d-block w-100 h-100"
+              style="pointer-events: none;"
+            ></canvas>
+
+            <!-- Layer 2: Freehand Drawing Canvas -->
+            <canvas
+              :ref="(el) => setDrawCanvasRef(meta.pageNum, el)"
+              class="position-absolute"
+              style="top: 0; left: 0; width: 100%; height: 100%; touch-action: none;"
+              :style="{ cursor: toolMode === 'pen' ? 'crosshair' : 'default', pointerEvents: toolMode === 'pen' ? 'auto' : 'none' }"
+              @pointerdown="onPointerDown($event, meta.pageNum)"
+              @pointermove="onPointerMove($event, meta.pageNum)"
+              @pointerup="onPointerUp($event, meta.pageNum)"
+              @pointercancel="onPointerUp($event, meta.pageNum)"
+              @pointerleave="onPointerUp($event, meta.pageNum)"
+            ></canvas>
+
+            <!-- Layer 3: Draggable & Proportionally Resizable Khmer Blue-Ink Stamp Boxes -->
+            <div
+              v-for="box in (boxesByPage[meta.pageNum] || [])"
+              :key="box.id"
+              class="pdf-stamp-box position-absolute font-khmer"
+              :class="{ 'is-dragging': draggingBoxId === box.id, 'pen-passthrough': toolMode === 'pen' }"
+              :style="getBoxStyle(box)"
+              @pointerdown.stop="startDragBox($event, box, meta.pageNum)"
+              @click.stop
+            >
+              <!-- Floating Box Mini Handle Bar -->
+              <div class="stamp-box-actions d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center" style="gap: 4px;">
+                  <span class="badge badge-primary font-10 px-1 shadow-xs" style="cursor: move;">
+                    <i class="fas fa-arrows-alt mr-1"></i>អូសផ្លាស់ទី
+                  </span>
+                  <span
+                    v-if="box.kind !== 'signature' && Math.round(getBoxScale(box) * 100) !== 100"
+                    class="badge badge-dark font-10 px-1 shadow-xs"
+                  >
+                    {{ Math.round(getBoxScale(box) * 100) }}%
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-danger py-0 px-1 line-height-1 shadow-xs"
+                  style="font-size: 10px;"
+                  title="លុបប្រអប់ចំណារនេះ"
+                  @pointerdown.stop
+                  @click.stop="removeBox(meta.pageNum, box.id)"
+                >
+                  &times;
+                </button>
+              </div>
+
+              <!-- KIND A: Signature-Only Image Stamp (គ្មានអក្សរ/ថ្ងៃខែ/ឈ្មោះស្ទួន) -->
+              <template v-if="box.kind === 'signature'">
+                <img
+                  v-if="signatureBlobUrl"
+                  :src="signatureBlobUrl"
+                  alt="ហត្ថលេខា"
+                  class="d-block w-100 h-auto"
+                  style="object-fit: contain; pointer-events: none;"
+                />
+                <div v-else class="text-center text-danger font-11 py-2">
+                  <i class="fas fa-exclamation-circle mr-1"></i>មិនទាន់មានរូបហត្ថលេខា
+                </div>
+              </template>
+
+              <!-- KIND B: Full Annotation Stamp Box (Text + Optional Date/Signature/Moul Name — Scales Proportionally!) -->
+              <template v-else>
+                <!-- Annotation Text Content (Centered) -->
+                <div
+                  class="stamp-text-body text-center"
+                  :style="{
+                    color: box.color,
+                    fontSize: (box.fontSize * getBoxScale(box) * zoomScale) + 'px',
+                    lineHeight: 1.45,
+                  }"
+                >
+                  {{ getBoxDisplayText(box) || '(សូមជ្រើសអ្នកទទួល ឬវាយចំណារនៅខាងស្តាំ...)' }}
+                </div>
+
+                <!-- Optional Signature + Date (no 'ថ្ងៃទី') + Signer Name (Khmer Moul font) -->
+                <div
+                  v-if="box.includeSignature"
+                  class="stamp-signature-block text-center"
+                  :style="{ color: box.color, marginTop: (4 * getBoxScale(box) * zoomScale) + 'px' }"
+                >
+                  <div
+                    :style="{
+                      fontSize: (Math.max(7, (box.fontSize - 2) * getBoxScale(box)) * zoomScale) + 'px',
+                      lineHeight: 1.45,
+                      marginBottom: (2 * getBoxScale(box) * zoomScale) + 'px',
+                    }"
+                  >
+                    {{ todayFormattedKh }}
+                  </div>
+                  <img
+                    v-if="signatureBlobUrl"
+                    :src="signatureBlobUrl"
+                    alt="ហត្ថលេខា"
+                    class="d-block mx-auto"
+                    :style="{
+                      maxHeight: (46 * getBoxSigScale(box) * zoomScale) + 'px',
+                      maxWidth: `min(100%, ${130 * getBoxSigScale(box) * zoomScale}px)`,
+                      objectFit: 'contain',
+                      marginBottom: (4 * getBoxScale(box) * zoomScale) + 'px',
+                    }"
+                  />
+                  <div
+                    v-if="signerName"
+                    class="stamp-signer-moul"
+                    :style="{
+                      fontSize: (Math.max(8, (box.fontSize - 1) * getBoxScale(box)) * zoomScale) + 'px',
+                      lineHeight: 1.45,
+                    }"
+                  >
+                    {{ signerName }}
+                  </div>
+                </div>
+              </template>
+
+              <!-- Right-Edge Width-Only Handle (for text wrap width without changing text/signature scale) -->
+              <div
+                v-if="box.kind !== 'signature'"
+                class="stamp-resize-width-handle"
+                title="អូសគែមស្តាំដើម្បីប្តូរតែទទឹងប្រអប់អក្សរ"
+                @pointerdown.stop="startResizeBox($event, box, meta.pageNum, 'width')"
+              ></div>
+
+              <!-- Bottom-Right Proportional Scale Handle (Scales Box Width + Text + Date + Signature + Name Together!) -->
+              <div
+                class="stamp-resize-handle"
+                :title="box.kind === 'signature' ? 'អូសដើម្បីពង្រីក/បង្រួមរូបហត្ថលេខា' : 'អូសជ្រុងដើម្បីពង្រីក/បង្រួមទាំងអក្សរ និងហត្ថលេខាព្រមគ្នា'"
+                @pointerdown.stop="startResizeBox($event, box, meta.pageNum, 'scale')"
+              ></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -350,9 +403,22 @@ const inkColors = [
 ];
 
 const viewportRef = ref(null);
-const stageRef = ref(null);
-const pdfCanvasRef = ref(null);
-const drawCanvasRef = ref(null);
+const stageRefs = {};
+const pdfCanvasRefs = {};
+const drawCanvasRefs = {};
+
+const setStageRef = (pageNum, el) => {
+  if (el) stageRefs[pageNum] = el;
+  else delete stageRefs[pageNum];
+};
+const setPdfCanvasRef = (pageNum, el) => {
+  if (el) pdfCanvasRefs[pageNum] = el;
+  else delete pdfCanvasRefs[pageNum];
+};
+const setDrawCanvasRef = (pageNum, el) => {
+  if (el) drawCanvasRefs[pageNum] = el;
+  else delete drawCanvasRefs[pageNum];
+};
 
 const loading = ref(false);
 const loadError = ref('');
@@ -360,17 +426,16 @@ const pdfLoaded = ref(false);
 const totalPages = ref(0);
 const currentPage = ref(1);
 const zoomScale = ref(1.0);
-const stageWidth = ref(595);
-const stageHeight = ref(842);
+const pageMetas = ref([]); // Array<{ pageNum, baseWidth, baseHeight }>
 
 const toolMode = ref('select'); // 'select' | 'pen'
 const inkColor = ref('#003399');
 const penWidth = ref(2.5);
-const stampFontSize = ref(14);
+const stampFontSize = ref(12); // ទំហំអក្សរខ្លឹមសារស្តង់ដា 12
 const includeSignature = ref(true);
 
 // Per-page state
-// boxesByPage: { [pageNum]: Array<{ id, isSynced, customText, xPct, yPct, widthPct, fontSize, color, includeSignature }> }
+// boxesByPage: { [pageNum]: Array<{ id, kind?, isSynced, customText, xPct, yPct, widthPct, scale?, fontSize, color, includeSignature }> }
 // strokesByPage: { [pageNum]: Array<{ color, widthNorm, points: Array<{ xPct, yPct }> }> }
 const boxesByPage = ref({});
 const strokesByPage = ref({});
@@ -383,16 +448,25 @@ let signatureLoadedAttempted = false;
 // Internal PDF binary & pdf.js document (non-reactive for performance & pdf.js proxy safety)
 let originalPdfBytes = null;
 let pdfJsDoc = null;
-let currentRenderTask = null;
-let pageBaseDimensions = {}; // { [pageNum]: { width, height } } at scale 1.0
+let renderGeneration = 0;
+const activeRenderTasks = new Map();
+let scrollRaf = null;
 
 // Pointer drawing state
 let isDrawing = false;
+let activeDrawPage = null;
 let activeStroke = null;
 
 // Drag / Resize box state
 const draggingBoxId = ref(null);
 let dragState = null;
+
+const getPageStageWidth = (meta) => Math.round((meta?.baseWidth || 595) * zoomScale.value);
+const getPageStageHeight = (meta) => Math.round((meta?.baseHeight || 842) * zoomScale.value);
+
+const getPageAnnotationCount = (pageNum) => {
+  return (boxesByPage.value[pageNum]?.length || 0) + (strokesByPage.value[pageNum]?.length || 0);
+};
 
 const todayFormattedKh = computed(() => {
   const d = new Date();
@@ -424,13 +498,26 @@ const getBoxDisplayText = (box) => {
   return box.isSynced ? (props.annotationText || '') : (box.customText || '');
 };
 
-const getBoxStyle = (box) => ({
-  left: `${box.xPct * 100}%`,
-  top: `${box.yPct * 100}%`,
-  width: `${box.widthPct * 100}%`,
-  padding: `${6 * zoomScale.value}px ${8 * zoomScale.value}px`,
-  boxSizing: 'border-box',
-});
+const getBoxScale = (box) => {
+  const s = Number(box?.scale);
+  return Number.isFinite(s) && s > 0 ? s : 1;
+};
+
+const getBoxSigScale = (box) => {
+  const baseFont = Number(box?.fontSize) || 12;
+  return (baseFont / 12) * getBoxScale(box);
+};
+
+const getBoxStyle = (box) => {
+  const s = box.kind === 'signature' ? 1 : getBoxScale(box);
+  return {
+    left: `${box.xPct * 100}%`,
+    top: `${box.yPct * 100}%`,
+    width: `${box.widthPct * 100}%`,
+    padding: `${6 * s * zoomScale.value}px ${8 * s * zoomScale.value}px`,
+    boxSizing: 'border-box',
+  };
+};
 
 const ensureSignatureLoaded = async (force = false) => {
   if (signatureLoadedAttempted && !force) return;
@@ -472,24 +559,30 @@ const onToggleSignature = async () => {
   if (includeSignature.value) {
     await ensureSignatureLoaded();
   }
-  // Sync flag to current page's synced stamp(s)
-  currentPageBoxes.value.forEach(b => {
-    if (b.isSynced) b.includeSignature = includeSignature.value;
+  // Sync flag to all synced stamps across pages
+  Object.values(boxesByPage.value).forEach(arr => {
+    (arr || []).forEach(b => {
+      if (b.isSynced) b.includeSignature = includeSignature.value;
+    });
   });
 };
 
 const setInkColor = (color) => {
   inkColor.value = color;
-  currentPageBoxes.value.forEach(b => {
-    if (b.isSynced) b.color = color;
+  Object.values(boxesByPage.value).forEach(arr => {
+    (arr || []).forEach(b => {
+      if (b.isSynced) b.color = color;
+    });
   });
 };
 
 const adjustFontSize = (delta) => {
-  const next = Math.min(24, Math.max(11, stampFontSize.value + delta));
+  const next = Math.min(24, Math.max(8, stampFontSize.value + delta));
   stampFontSize.value = next;
-  currentPageBoxes.value.forEach(b => {
-    if (b.isSynced) b.fontSize = next;
+  Object.values(boxesByPage.value).forEach(arr => {
+    (arr || []).forEach(b => {
+      if (b.isSynced) b.fontSize = next;
+    });
   });
 };
 
@@ -510,14 +603,24 @@ const wrapImageBytesAsPdf = async (arrayBuffer, contentType) => {
   return await pdfDoc.save();
 };
 
+const cancelAllRenderTasks = () => {
+  activeRenderTasks.forEach(task => {
+    try { task.cancel(); } catch (_) {}
+  });
+  activeRenderTasks.clear();
+};
+
 const loadPdfDocument = async () => {
+  renderGeneration++;
+  cancelAllRenderTasks();
+
   loadError.value = '';
   pdfLoaded.value = false;
   totalPages.value = 0;
   currentPage.value = 1;
+  pageMetas.value = [];
   boxesByPage.value = {};
   strokesByPage.value = {};
-  pageBaseDimensions = {};
   originalPdfBytes = null;
 
   if (pdfJsDoc) {
@@ -562,15 +665,20 @@ const loadPdfDocument = async () => {
     pdfJsDoc = await loadingTask.promise;
     totalPages.value = pdfJsDoc.numPages;
 
-    // Auto-calculate comfortable initial zoom to fit viewport width
-    const firstPage = await pdfJsDoc.getPage(1);
-    const vp1 = firstPage.getViewport({ scale: 1.0 });
-    pageBaseDimensions[1] = { width: vp1.width, height: vp1.height };
+    // Collect base viewport dimensions for ALL pages so they stack seamlessly in a single scrollable view
+    const metas = [];
+    for (let p = 1; p <= pdfJsDoc.numPages; p++) {
+      const page = await pdfJsDoc.getPage(p);
+      const vp = page.getViewport({ scale: 1.0 });
+      metas.push({ pageNum: p, baseWidth: vp.width, baseHeight: vp.height });
+    }
+    pageMetas.value = metas;
 
+    const firstBaseWidth = metas[0]?.baseWidth || 595;
     await nextTick();
     if (viewportRef.value && viewportRef.value.clientWidth > 100) {
       const availW = viewportRef.value.clientWidth - 40;
-      const fitScale = Math.min(1.25, Math.max(0.7, availW / vp1.width));
+      const fitScale = Math.min(1.25, Math.max(0.7, availW / firstBaseWidth));
       zoomScale.value = Math.round(fitScale * 20) / 20;
     } else {
       zoomScale.value = 1.0;
@@ -579,9 +687,9 @@ const loadPdfDocument = async () => {
     pdfLoaded.value = true;
     loading.value = false;
     await nextTick();
-    await renderCurrentPage();
+    await renderAllPages();
 
-    if (includeSignature.value) {
+    if (includeSignature.value || props.mode === 'sign_only') {
       ensureSignatureLoaded();
     }
   } catch (err) {
@@ -591,60 +699,68 @@ const loadPdfDocument = async () => {
   }
 };
 
-const renderCurrentPage = async () => {
-  if (!pdfJsDoc || !pdfCanvasRef.value || !drawCanvasRef.value) return;
+const renderAllPages = async () => {
+  if (!pdfJsDoc || pageMetas.value.length === 0) return;
 
-  if (currentRenderTask) {
-    try { currentRenderTask.cancel(); } catch (_) {}
-    currentRenderTask = null;
-  }
-
-  const page = await pdfJsDoc.getPage(currentPage.value);
-  const baseVp = page.getViewport({ scale: 1.0 });
-  pageBaseDimensions[currentPage.value] = { width: baseVp.width, height: baseVp.height };
-
+  const myGen = ++renderGeneration;
+  cancelAllRenderTasks();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const viewport = page.getViewport({ scale: zoomScale.value });
 
-  stageWidth.value = Math.round(viewport.width);
-  stageHeight.value = Math.round(viewport.height);
+  for (const meta of pageMetas.value) {
+    if (myGen !== renderGeneration || !pdfJsDoc) return;
+    const pageNum = meta.pageNum;
+    const canvas = pdfCanvasRefs[pageNum];
+    const drawCanvas = drawCanvasRefs[pageNum];
+    if (!canvas || !drawCanvas) continue;
 
-  const canvas = pdfCanvasRef.value;
-  const ctx = canvas.getContext('2d');
-  canvas.width = Math.round(viewport.width * dpr);
-  canvas.height = Math.round(viewport.height * dpr);
+    try {
+      const page = await pdfJsDoc.getPage(pageNum);
+      if (myGen !== renderGeneration) return;
 
-  const renderContext = {
-    canvasContext: ctx,
-    viewport,
-    transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
-  };
+      const viewport = page.getViewport({ scale: zoomScale.value });
+      const ctx = canvas.getContext('2d');
+      canvas.width = Math.round(viewport.width * dpr);
+      canvas.height = Math.round(viewport.height * dpr);
 
-  currentRenderTask = page.render(renderContext);
-  try {
-    await currentRenderTask.promise;
-  } catch (err) {
-    if (err?.name !== 'RenderingCancelledException') {
-      console.error('PDF render error:', err);
+      const renderContext = {
+        canvasContext: ctx,
+        viewport,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+      };
+
+      const task = page.render(renderContext);
+      activeRenderTasks.set(pageNum, task);
+      try {
+        await task.promise;
+      } catch (err) {
+        if (err?.name !== 'RenderingCancelledException') {
+          console.error(`PDF render error (page ${pageNum}):`, err);
+        }
+      } finally {
+        if (activeRenderTasks.get(pageNum) === task) {
+          activeRenderTasks.delete(pageNum);
+        }
+      }
+
+      if (myGen !== renderGeneration) return;
+      drawCanvas.width = Math.round(viewport.width * dpr);
+      drawCanvas.height = Math.round(viewport.height * dpr);
+      redrawStrokesCanvas(pageNum);
+    } catch (err) {
+      if (err?.name !== 'RenderingCancelledException') {
+        console.error(`PDF page ${pageNum} error:`, err);
+      }
     }
-  } finally {
-    currentRenderTask = null;
   }
-
-  // Resize & redraw overlay canvas
-  const drawCanvas = drawCanvasRef.value;
-  drawCanvas.width = Math.round(viewport.width * dpr);
-  drawCanvas.height = Math.round(viewport.height * dpr);
-  redrawStrokesCanvas();
 };
 
-const redrawStrokesCanvas = () => {
-  const drawCanvas = drawCanvasRef.value;
+const redrawStrokesCanvas = (pageNum = currentPage.value) => {
+  const drawCanvas = drawCanvasRefs[pageNum];
   if (!drawCanvas) return;
   const ctx = drawCanvas.getContext('2d');
   ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
 
-  const strokes = currentPageStrokes.value;
+  const strokes = strokesByPage.value[pageNum] || [];
   if (!strokes.length) return;
 
   strokes.forEach(stroke => {
@@ -680,62 +796,100 @@ const redrawStrokesCanvas = () => {
   });
 };
 
-// Freehand Pen Pointer Events
-const getNormalizedPoint = (e) => {
-  const rect = drawCanvasRef.value.getBoundingClientRect();
+// Track currently visible page smoothly while scrolling
+const onViewportScroll = () => {
+  if (!viewportRef.value || pageMetas.value.length <= 1) return;
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = null;
+    if (!viewportRef.value) return;
+    const vpRect = viewportRef.value.getBoundingClientRect();
+    const vpCenter = vpRect.top + vpRect.height * 0.4;
+    let bestPage = currentPage.value;
+    let bestDist = Infinity;
+    for (const meta of pageMetas.value) {
+      const el = stageRefs[meta.pageNum];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const center = (r.top + r.bottom) / 2;
+      const dist = Math.abs(center - vpCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPage = meta.pageNum;
+      }
+    }
+    if (bestPage !== currentPage.value) {
+      currentPage.value = bestPage;
+    }
+  });
+};
+
+// Freehand Pen Pointer Events (per page)
+const getNormalizedPoint = (e, pageNum) => {
+  const canvas = drawCanvasRefs[pageNum];
+  const rect = canvas.getBoundingClientRect();
   return {
     xPct: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
     yPct: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
   };
 };
 
-const onPointerDown = (e) => {
+const onPointerDown = (e, pageNum) => {
   if (toolMode.value !== 'pen' || !pdfLoaded.value) return;
+  const drawCanvas = drawCanvasRefs[pageNum];
+  if (!drawCanvas) return;
   e.preventDefault();
-  drawCanvasRef.value?.setPointerCapture?.(e.pointerId);
+  currentPage.value = pageNum;
+  activeDrawPage = pageNum;
+  drawCanvas.setPointerCapture?.(e.pointerId);
   isDrawing = true;
-  const pt = getNormalizedPoint(e);
+  const pt = getNormalizedPoint(e, pageNum);
+  const meta = pageMetas.value.find(m => m.pageNum === pageNum);
+  const w = getPageStageWidth(meta);
   activeStroke = {
     color: inkColor.value,
-    widthNorm: penWidth.value / Math.max(stageWidth.value, 400),
+    widthNorm: penWidth.value / Math.max(w, 400),
     points: [pt],
   };
-  if (!strokesByPage.value[currentPage.value]) {
-    strokesByPage.value[currentPage.value] = [];
+  if (!strokesByPage.value[pageNum]) {
+    strokesByPage.value[pageNum] = [];
   }
-  strokesByPage.value[currentPage.value].push(activeStroke);
-  redrawStrokesCanvas();
+  strokesByPage.value[pageNum].push(activeStroke);
+  redrawStrokesCanvas(pageNum);
 };
 
-const onPointerMove = (e) => {
-  if (!isDrawing || !activeStroke) return;
+const onPointerMove = (e, pageNum) => {
+  if (!isDrawing || !activeStroke || activeDrawPage !== pageNum) return;
   e.preventDefault();
-  const pt = getNormalizedPoint(e);
+  const pt = getNormalizedPoint(e, pageNum);
   const last = activeStroke.points[activeStroke.points.length - 1];
   const dist = Math.hypot(pt.xPct - last.xPct, pt.yPct - last.yPct);
   if (dist > 0.0015) {
     activeStroke.points.push(pt);
-    redrawStrokesCanvas();
+    redrawStrokesCanvas(pageNum);
   }
 };
 
-const onPointerUp = (e) => {
+const onPointerUp = (e, pageNum) => {
   if (!isDrawing) return;
+  const targetPage = activeDrawPage ?? pageNum;
   isDrawing = false;
   activeStroke = null;
-  try { drawCanvasRef.value?.releasePointerCapture?.(e.pointerId); } catch (_) {}
+  activeDrawPage = null;
+  try { drawCanvasRefs[targetPage]?.releasePointerCapture?.(e.pointerId); } catch (_) {}
 };
 
 // Text Stamp Placement & Dragging
-const placeStampAt = async (xPct, yPct) => {
+const placeStampAt = async (xPct, yPct, pageNum = currentPage.value) => {
   if (!pdfLoaded.value) return;
+  currentPage.value = pageNum;
   if (includeSignature.value) {
     await ensureSignatureLoaded();
   }
-  if (!boxesByPage.value[currentPage.value]) {
-    boxesByPage.value[currentPage.value] = [];
+  if (!boxesByPage.value[pageNum]) {
+    boxesByPage.value[pageNum] = [];
   }
-  const existing = boxesByPage.value[currentPage.value].find(b => b.isSynced);
+  const existing = boxesByPage.value[pageNum].find(b => b.isSynced);
   if (existing) {
     existing.xPct = Math.min(0.65, Math.max(0.02, xPct));
     existing.yPct = Math.min(0.82, Math.max(0.02, yPct));
@@ -745,13 +899,14 @@ const placeStampAt = async (xPct, yPct) => {
     return;
   }
 
-  boxesByPage.value[currentPage.value].push({
+  boxesByPage.value[pageNum].push({
     id: `box_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     isSynced: true,
     customText: '',
     xPct: Math.min(0.62, Math.max(0.02, xPct)),
     yPct: Math.min(0.80, Math.max(0.02, yPct)),
     widthPct: 0.36,
+    scale: 1,
     fontSize: stampFontSize.value,
     color: inkColor.value,
     includeSignature: includeSignature.value,
@@ -760,11 +915,12 @@ const placeStampAt = async (xPct, yPct) => {
 
 const placeOrFocusSyncedStamp = () => {
   toolMode.value = 'select';
-  placeStampAt(0.06, 0.08);
+  placeStampAt(0.06, 0.08, currentPage.value);
 };
 
-const placeSignatureAt = async (xPct = 0.62, yPct = 0.72) => {
+const placeSignatureAt = async (xPct = 0.62, yPct = 0.72, pageNum = currentPage.value) => {
   if (!pdfLoaded.value) return;
+  currentPage.value = pageNum;
   toolMode.value = 'select';
   if (!props.hasSignatureImage) {
     emit('request-signature');
@@ -775,10 +931,10 @@ const placeSignatureAt = async (xPct = 0.62, yPct = 0.72) => {
     emit('request-signature');
     return;
   }
-  if (!boxesByPage.value[currentPage.value]) {
-    boxesByPage.value[currentPage.value] = [];
+  if (!boxesByPage.value[pageNum]) {
+    boxesByPage.value[pageNum] = [];
   }
-  boxesByPage.value[currentPage.value].push({
+  boxesByPage.value[pageNum].push({
     id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     kind: 'signature',
     isSynced: false,
@@ -786,6 +942,7 @@ const placeSignatureAt = async (xPct = 0.62, yPct = 0.72) => {
     xPct: Math.min(0.75, Math.max(0.02, xPct)),
     yPct: Math.min(0.84, Math.max(0.02, yPct)),
     widthPct: 0.24,
+    scale: 1,
     fontSize: stampFontSize.value,
     color: inkColor.value,
     includeSignature: false,
@@ -793,41 +950,46 @@ const placeSignatureAt = async (xPct = 0.62, yPct = 0.72) => {
 };
 
 const placeSignatureOnlyStamp = () => {
-  placeSignatureAt(0.62, 0.72);
+  placeSignatureAt(0.62, 0.72, currentPage.value);
 };
 
-const onStageClick = (e) => {
-  if (toolMode.value !== 'select' || !pdfLoaded.value || !stageRef.value) return;
-  const rect = stageRef.value.getBoundingClientRect();
+const onStageClick = (e, pageNum) => {
+  const stageEl = stageRefs[pageNum];
+  if (toolMode.value !== 'select' || !pdfLoaded.value || !stageEl) return;
+  currentPage.value = pageNum;
+  const rect = stageEl.getBoundingClientRect();
   const xPct = (e.clientX - rect.left) / rect.width;
   const yPct = (e.clientY - rect.top) / rect.height;
+  const pageBoxes = boxesByPage.value[pageNum] || [];
 
   if (props.mode === 'sign_only') {
-    const hasSigOnPage = currentPageBoxes.value.some(b => b.kind === 'signature');
+    const hasSigOnPage = pageBoxes.some(b => b.kind === 'signature');
     if (!hasSigOnPage) {
-      placeSignatureAt(Math.max(0.02, xPct - 0.10), Math.max(0.02, yPct - 0.04));
+      placeSignatureAt(Math.max(0.02, xPct - 0.10), Math.max(0.02, yPct - 0.04), pageNum);
     }
     return;
   }
 
-  // Clicking blank space on PDF places the synced stamp right where the user clicked (if not already placed)
-  if (!hasSyncedStampOnCurrentPage.value) {
-    placeStampAt(Math.max(0.02, xPct - 0.05), Math.max(0.02, yPct - 0.03));
+  // Clicking blank space on any PDF page places the synced stamp right where the user clicked (if not already placed on that page)
+  if (!pageBoxes.some(b => b.isSynced)) {
+    placeStampAt(Math.max(0.02, xPct - 0.05), Math.max(0.02, yPct - 0.03), pageNum);
   }
 };
 
-const removeBox = (boxId) => {
-  const list = boxesByPage.value[currentPage.value];
+const removeBox = (pageNum, boxId) => {
+  const list = boxesByPage.value[pageNum];
   if (!list) return;
-  boxesByPage.value[currentPage.value] = list.filter(b => b.id !== boxId);
+  boxesByPage.value[pageNum] = list.filter(b => b.id !== boxId);
 };
 
-const startDragBox = (e, box) => {
+const startDragBox = (e, box, pageNum) => {
   if (toolMode.value !== 'select') return;
   e.preventDefault();
+  currentPage.value = pageNum;
   draggingBoxId.value = box.id;
   dragState = {
     type: 'move',
+    pageNum,
     box,
     startX: e.clientX,
     startY: e.clientY,
@@ -838,31 +1000,53 @@ const startDragBox = (e, box) => {
   window.addEventListener('pointerup', onWindowPointerUp);
 };
 
-const startResizeBox = (e, box) => {
+const startResizeBox = (e, box, pageNum, resizeMode = 'scale') => {
   if (toolMode.value !== 'select') return;
   e.preventDefault();
+  currentPage.value = pageNum;
   draggingBoxId.value = box.id;
   dragState = {
     type: 'resize',
+    resizeMode, // 'scale' (proportional text+signature+width) | 'width' (width only)
+    pageNum,
     box,
     startX: e.clientX,
     origWidthPct: box.widthPct,
+    origScale: getBoxScale(box),
   };
   window.addEventListener('pointermove', onWindowPointerMove);
   window.addEventListener('pointerup', onWindowPointerUp);
 };
 
 const onWindowPointerMove = (e) => {
-  if (!dragState || !stageRef.value) return;
-  const rect = stageRef.value.getBoundingClientRect();
+  if (!dragState) return;
+  const stageEl = stageRefs[dragState.pageNum];
+  if (!stageEl) return;
+  const rect = stageEl.getBoundingClientRect();
   if (dragState.type === 'move') {
     const dxPct = (e.clientX - dragState.startX) / rect.width;
     const dyPct = (e.clientY - dragState.startY) / rect.height;
     dragState.box.xPct = Math.min(1 - dragState.box.widthPct, Math.max(0, dragState.origXPct + dxPct));
-    dragState.box.yPct = Math.min(0.92, Math.max(0, dragState.origYPct + dyPct));
+    dragState.box.yPct = Math.min(0.94, Math.max(0, dragState.origYPct + dyPct));
   } else if (dragState.type === 'resize') {
     const dxPct = (e.clientX - dragState.startX) / rect.width;
-    dragState.box.widthPct = Math.min(0.92 - dragState.box.xPct, Math.max(0.18, dragState.origWidthPct + dxPct));
+    const maxW = 0.96 - dragState.box.xPct;
+
+    if (dragState.box.kind === 'signature') {
+      dragState.box.widthPct = Math.min(maxW, Math.max(0.10, dragState.origWidthPct + dxPct));
+    } else if (dragState.resizeMode === 'width') {
+      dragState.box.widthPct = Math.min(maxW, Math.max(0.16, dragState.origWidthPct + dxPct));
+    } else {
+      // Proportional scale: width, text, date, signature image, and Moul name scale smoothly together!
+      const minScaleW = dragState.origWidthPct * (0.55 / dragState.origScale);
+      const maxScaleW = dragState.origWidthPct * (2.2 / dragState.origScale);
+      const minW = Math.max(0.14, minScaleW);
+      const cappedMaxW = Math.min(maxW, maxScaleW);
+      const newWidthPct = Math.min(cappedMaxW, Math.max(minW, dragState.origWidthPct + dxPct));
+      const ratio = newWidthPct / Math.max(0.01, dragState.origWidthPct);
+      dragState.box.widthPct = newWidthPct;
+      dragState.box.scale = Math.min(2.2, Math.max(0.55, Math.round(dragState.origScale * ratio * 100) / 100));
+    }
   }
 };
 
@@ -877,27 +1061,36 @@ const undoLastStroke = () => {
   const list = strokesByPage.value[currentPage.value];
   if (list && list.length > 0) {
     list.pop();
-    redrawStrokesCanvas();
+    redrawStrokesCanvas(currentPage.value);
   }
 };
 
 const clearCurrentPage = () => {
   boxesByPage.value[currentPage.value] = [];
   strokesByPage.value[currentPage.value] = [];
-  redrawStrokesCanvas();
+  redrawStrokesCanvas(currentPage.value);
 };
 
-const goToPage = async (pageNum) => {
+const goToPage = (pageNum) => {
   if (pageNum < 1 || pageNum > totalPages.value) return;
   currentPage.value = pageNum;
-  await renderCurrentPage();
+  const el = stageRefs[pageNum];
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 };
 
 const changeZoom = async (delta) => {
   const next = Math.min(1.8, Math.max(0.6, Math.round((zoomScale.value + delta) * 20) / 20));
   if (next === zoomScale.value) return;
+  const vp = viewportRef.value;
+  const scrollRatio = vp && vp.scrollHeight > 0 ? vp.scrollTop / vp.scrollHeight : 0;
   zoomScale.value = next;
-  await renderCurrentPage();
+  await nextTick();
+  if (vp && scrollRatio > 0) {
+    vp.scrollTop = Math.round(scrollRatio * vp.scrollHeight);
+  }
+  await renderAllPages();
 };
 
 // Wrap Khmer / Unicode text cleanly onto canvas lines
@@ -1042,26 +1235,30 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
       ctx.restore();
     });
 
-    // 3. Draw Signature-Only Boxes AND Centered Khmer Blue-Ink Text Stamp Boxes
+    // 3. Draw Signature-Only Boxes AND Centered Khmer Blue-Ink Text Stamp Boxes (1:1 Proportional Scale Parity)
     boxes.forEach(box => {
       const boxX = box.xPct * cw;
       const boxY = box.yPct * ch;
       const boxW = box.widthPct * cw;
       const centerX = boxX + boxW / 2;
-      const padY = 6 * EXPORT_SCALE;
-      const padX = 8 * EXPORT_SCALE;
 
       // KIND A: Signature-Only Image Box (1:1 aspect-ratio match with CSS width: 100%; height: auto)
       if (box.kind === 'signature') {
+        const sigPadY = 6 * EXPORT_SCALE;
+        const sigPadX = 8 * EXPORT_SCALE;
         if (signatureImgEl && signatureImgEl.naturalWidth > 0) {
-          const drawW = Math.max(20, boxW - padX * 2);
+          const drawW = Math.max(20, boxW - sigPadX * 2);
           const drawH = drawW * (signatureImgEl.naturalHeight / signatureImgEl.naturalWidth);
-          ctx.drawImage(signatureImgEl, boxX + padX, boxY + padY, drawW, drawH);
+          ctx.drawImage(signatureImgEl, boxX + sigPadX, boxY + sigPadY, drawW, drawH);
         }
         return;
       }
 
-      const fontPx = box.fontSize * EXPORT_SCALE;
+      const s = getBoxScale(box);
+      const sigScale = getBoxSigScale(box);
+      const padY = 6 * s * EXPORT_SCALE;
+      const padX = 8 * s * EXPORT_SCALE;
+      const fontPx = box.fontSize * s * EXPORT_SCALE;
       const lineHeight = fontPx * 1.45;
 
       ctx.save();
@@ -1081,28 +1278,28 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
       }
 
       if (box.includeSignature) {
-        cursorY += 4 * EXPORT_SCALE;
+        cursorY += 4 * s * EXPORT_SCALE;
 
         // Date line (without 'ថ្ងៃទី')
-        const dateFontPx = Math.max(9, box.fontSize - 3) * EXPORT_SCALE;
+        const dateFontPx = Math.max(7, (box.fontSize - 2) * s) * EXPORT_SCALE;
         ctx.font = `400 ${dateFontPx}px "Khmer OS Siemreap", "Siemreap", sans-serif`;
         ctx.fillText(todayFormattedKh.value, centerX, cursorY);
-        cursorY += dateFontPx * 1.45 + 2 * EXPORT_SCALE;
+        cursorY += dateFontPx * 1.45 + 2 * s * EXPORT_SCALE;
 
-        // Signature image
+        // Signature image (scales proportionally with box.scale and box.fontSize!)
         if (signatureImgEl && signatureImgEl.naturalWidth > 0) {
-          const maxSigW = Math.min(boxW * 0.72, 130 * EXPORT_SCALE);
-          const maxSigH = 46 * EXPORT_SCALE;
+          const maxSigW = Math.min(Math.max(20, boxW - padX * 2), 130 * sigScale * EXPORT_SCALE);
+          const maxSigH = 46 * sigScale * EXPORT_SCALE;
           const ratio = Math.min(maxSigW / signatureImgEl.naturalWidth, maxSigH / signatureImgEl.naturalHeight);
           const drawW = signatureImgEl.naturalWidth * ratio;
           const drawH = signatureImgEl.naturalHeight * ratio;
           ctx.drawImage(signatureImgEl, centerX - drawW / 2, cursorY, drawW, drawH);
-          cursorY += drawH + 4 * EXPORT_SCALE;
+          cursorY += drawH + 4 * s * EXPORT_SCALE;
         }
 
         // Signer Name in Khmer Moul font
         if (props.signerName) {
-          const nameFontPx = Math.max(10, box.fontSize - 1) * EXPORT_SCALE;
+          const nameFontPx = Math.max(8, (box.fontSize - 1) * s) * EXPORT_SCALE;
           ctx.font = `400 ${nameFontPx}px "Khmer OS Muol Light", "Moul", serif`;
           ctx.fillText(props.signerName, centerX, cursorY);
         }
@@ -1158,6 +1355,11 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onWindowPointerMove);
   window.removeEventListener('pointerup', onWindowPointerUp);
+  if (scrollRaf) {
+    cancelAnimationFrame(scrollRaf);
+    scrollRaf = null;
+  }
+  cancelAllRenderTasks();
   if (pdfJsDoc) {
     try { pdfJsDoc.destroy(); } catch (_) {}
   }
@@ -1191,6 +1393,9 @@ defineExpose({
   box-shadow: 0 0 0 2px #0d6efd;
   transform: scale(1.1);
 }
+.pdf-page-wrapper.is-active-page .pdf-page-stage {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.75), 0 10px 25px rgba(0, 0, 0, 0.35) !important;
+}
 .pdf-page-stage {
   user-select: none;
 }
@@ -1200,7 +1405,7 @@ defineExpose({
   border-radius: 4px;
   cursor: move;
   z-index: 10;
-  min-width: 120px;
+  min-width: 64px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 .pdf-stamp-box.is-dragging {
@@ -1231,15 +1436,33 @@ defineExpose({
   font-family: 'Khmer OS Muol Light', 'Moul', serif !important;
   font-weight: 400 !important;
 }
-.stamp-resize-handle {
+.stamp-resize-width-handle {
   position: absolute;
   right: -4px;
-  bottom: -4px;
-  width: 12px;
-  height: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 22px;
+  background: #3b82f6;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+  cursor: ew-resize;
+  opacity: 0.85;
+}
+.stamp-resize-width-handle:hover {
+  opacity: 1;
+  background: #1d4ed8;
+}
+.stamp-resize-handle {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 13px;
+  height: 13px;
   background: #0d6efd;
   border: 2px solid #fff;
   border-radius: 2px;
   cursor: nwse-resize;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 </style>
