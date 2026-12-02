@@ -2219,7 +2219,7 @@ const selectedToRevId = ref(null);
 
 const isDg = computed(() => {
   const level = userStore.position ? Number(userStore.position.level) : 99;
-  return level <= 1 || (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
+  return level <= 1;
 });
 
 const selectedInboundDoc = computed(() => {
@@ -2466,11 +2466,15 @@ watch(() => form.response_type, (newType, oldType) => {
 });
 
 const openEditModal = async (doc) => {
+  if (!canEdit(doc)) {
+    Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចកែប្រែលិខិតនេះបាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
+    return;
+  }
   isEditing.value = true;
   editingDocId.value = doc.id;
   currentEditingDoc.value = doc;
   currentEditingApprovals.value = doc.approvals || [];
-  isApproverEditing.value = (doc.status === 'UNDER_REVIEW' && (doc.current_approver_id === userStore.id || (userStore.level && userStore.level.toUpperCase() === 'ADMIN')));
+  isApproverEditing.value = (doc.status === 'UNDER_REVIEW' && Number(doc.current_approver_id) === Number(userStore.id));
 
   form.inbound_document_id = doc.inbound_document_id;
   form.department_id = doc.department_id || doc.issuing_unit_id || userStore.department_id || 1;
@@ -2621,6 +2625,10 @@ const getCurrentKhmerDateString = () => {
 };
 
 const openReviewActionModal = (doc) => {
+  if (!canReview(doc)) {
+    Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចចុះហត្ថលេខា និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
+    return;
+  }
   currentReviewDoc.value = doc;
   reviewStep.value = 'form';
   reviewWorkingHtml.value = '';
@@ -2940,7 +2948,6 @@ const reviewFromViewModal = () => {
 
 const canEditPositionInDetail = computed(() => {
   if (!currentViewDoc.value) return false;
-  if (isDg.value) return true;
   const status = currentViewDoc.value.status;
   if (status === 'DRAFT' || status === 'RETURNED') {
     return Number(currentViewDoc.value.drafted_by) === Number(userStore.id);
@@ -3437,19 +3444,20 @@ const deleteAction = async (doc) => {
   }
 };
 
-// Permission Helpers
+// Permission Helpers (Strict Current Custodian: only when document is currently with oneself)
 const canReview = (doc) => {
-  if (doc.status !== 'UNDER_REVIEW') return false;
-  return doc.current_approver_id === userStore.id || (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
+  if (!doc || doc.status !== 'UNDER_REVIEW') return false;
+  return Number(doc.current_approver_id) === Number(userStore.id);
 };
 
 const canEdit = (doc) => {
+  if (!doc) return false;
   if (['DRAFT', 'RETURNED'].includes(doc.status)) {
-    return doc.drafted_by === userStore.id || (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
+    return Number(doc.drafted_by) === Number(userStore.id);
   }
-  // Superior / Approver can edit while UNDER_REVIEW
+  // Superior / Approver can edit ONLY when forwarded directly to them while UNDER_REVIEW
   if (doc.status === 'UNDER_REVIEW') {
-    return doc.current_approver_id === userStore.id || (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
+    return Number(doc.current_approver_id) === Number(userStore.id);
   }
   return false;
 };

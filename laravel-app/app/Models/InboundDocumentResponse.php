@@ -216,12 +216,28 @@ class InboundDocumentResponse extends Model
      */
     public function scopeAccessibleByViewer($query, User $viewer)
     {
+        $statusCol = $query->qualifyColumn('status');
+        $draftedByCol = $query->qualifyColumn('drafted_by');
+
+        // Hard Rule 1 (DRAFT): មានតែអ្នករៀបចំខ្លួនឯងប៉ុណ្ណោះដែលអាចមើលឃើញ (គ្មានអ្នកណាផ្សេងមើលឃើញឡើយ រួមទាំង Admin/DG)
+        $query->where(function ($q) use ($viewer, $statusCol, $draftedByCol) {
+            $q->where($statusCol, '!=', 'DRAFT')
+              ->orWhere($draftedByCol, $viewer->id);
+        });
+
+        // Hard Rule 2 (RETURNED): គ្រប់គ្នាដែលធ្លាប់បានឆ្លងរួច (អ្នករៀបចំ + អ្នកធ្លាប់ពាក់ព័ន្ធក្នុង approvals) ទើបអាចមើលឃើញ
+        $query->where(function ($q) use ($viewer, $statusCol, $draftedByCol) {
+            $q->where($statusCol, '!=', 'RETURNED')
+              ->orWhere($draftedByCol, $viewer->id)
+              ->orWhereHas('approvals', fn($aq) => $aq->where('user_id', $viewer->id)->orWhere('forwarded_to_id', $viewer->id));
+        });
+
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel <= 1);
         $isAssistant = method_exists($viewer, 'hasPermission') && $viewer->hasPermission('inbound-documents-assistant');
 
-        // អគ្គនាយក (DG - Level 1), Admin និងជំនួយការអគ្គនាយក មើលឃើញទាំងអស់
+        // អគ្គនាយក (DG - Level 1), Admin និងជំនួយការអគ្គនាយក មើលឃើញទាំងអស់ (ក្រៅពី DRAFT របស់អ្នកដទៃ និង RETURNED ដែលមិនធ្លាប់ឆ្លង)
         if ($isDg || $isAdmin || $isAssistant) {
             return $query;
         }

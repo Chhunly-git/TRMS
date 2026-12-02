@@ -162,6 +162,7 @@ class InboundDocumentController extends Controller
             'targetOffice:id,name_kh',
             'targetUser:id,name,name_kh,email,profile_image',
             'acknowledgedByUser:id,name,name_kh,profile_image',
+            'latestResponse' => fn($rq) => $rq->accessibleByViewer($viewer),
             'latestResponse.currentApprover:id,name,name_kh,profile_image',
             'latestResponse.draftedByUser:id,name,name_kh,profile_image',
             'latestResponse.approvedByUser:id,name,name_kh,profile_image',
@@ -960,6 +961,7 @@ class InboundDocumentController extends Controller
             'assignments.childAssignments.department:id,name_kh',
             'movements.user:id,name,name_kh,position_id,department_id,office_id',
             'movements.user.position:id,title_kh',
+            'responses' => fn($rq) => $rq->accessibleByViewer($viewer),
             'responses.draftedByUser:id,name,name_kh,position_id',
             'responses.draftedByUser.position:id,title_kh',
             'responses.currentApprover:id,name,name_kh,position_id',
@@ -2853,8 +2855,7 @@ class InboundDocumentController extends Controller
         $viewer = $request->user();
         $response = InboundDocumentResponse::findOrFail($responseId);
 
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
-        if (!$isAdmin && $response->drafted_by !== $viewer->id) {
+        if ((int) $response->drafted_by !== (int) $viewer->id) {
             return response()->json(['message' => 'លោកអ្នកមិនមែនជាអ្នកតាក់តែងលិខិតឆ្លើយតបនេះឡើយ!'], 403);
         }
 
@@ -2910,6 +2911,13 @@ class InboundDocumentController extends Controller
     public function getResponseDetail($responseId, Request $request)
     {
         $viewer = $request->user();
+        $canAccess = InboundDocumentResponse::where('id', $responseId)
+            ->accessibleByViewer($viewer)
+            ->exists();
+        if (!$canAccess) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិមើលលិខិតឆ្លើយតបនេះឡើយ!'], 403);
+        }
+
         $response = InboundDocumentResponse::with([
             'inboundDocument',
             'draftedByUser:id,name,name_kh,email,department_id,office_id,position_id',
@@ -2955,6 +2963,7 @@ class InboundDocumentController extends Controller
             'assignments.childAssignments.department:id,name_kh',
             'movements.user:id,name,name_kh,position_id,department_id,office_id',
             'movements.user.position:id,title_kh',
+            'responses' => fn($rq) => $rq->accessibleByViewer($viewer),
             'responses.draftedByUser:id,name,name_kh,position_id',
             'responses.draftedByUser.position:id,title_kh',
             'responses.currentApprover:id,name,name_kh,position_id',
@@ -3060,13 +3069,16 @@ class InboundDocumentController extends Controller
     public function processResponseAction($id, Request $request)
     {
         $viewer = $request->user();
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $doc = InboundDocument::findOrFail($id);
         $response = InboundDocumentResponse::where('inbound_document_id', $doc->id)->latest()->firstOrFail();
 
-        // Must be current approver or admin
-        if (!$isAdmin && $response->current_approver_id !== $viewer->id) {
-            return response()->json(['message' => 'លោកអ្នកមិនមែនជាអ្នកពិនិត្យលិខិតឆ្លើយតបនេះឡើយ!'], 403);
+        if ($response->status !== 'UNDER_REVIEW') {
+            return response()->json(['message' => 'លិខិតឆ្លើយតបនេះមិនស្ថិតក្នុងការពិនិត្យឆ្លងឡើយ!'], 400);
+        }
+
+        // Must strictly be the current approver to whom this document was forwarded
+        if ((int) $response->current_approver_id !== (int) $viewer->id) {
+            return response()->json(['message' => 'លោកអ្នកអាចពិនិត្យ និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!'], 403);
         }
 
         $validator = Validator::make($request->all(), [
@@ -3560,6 +3572,7 @@ class InboundDocumentController extends Controller
                 $q->with('user:id,name,name_kh,position_id', 'user.position:id,title_kh,title_en')
                   ->orderBy('id', 'asc');
             },
+            'latestResponse' => fn($rq) => $rq->accessibleByViewer($viewer),
             'latestResponse.currentApprover:id,name,name_kh',
             'latestResponse.draftedByUser:id,name,name_kh',
             'latestResponse.approvals' => function ($q) {

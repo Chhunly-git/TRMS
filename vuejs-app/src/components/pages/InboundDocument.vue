@@ -4111,7 +4111,7 @@ const canDraftResponse = (doc) => canCreateReport(doc);
 const canReviewResponse = (doc) => {
   const latest = doc.latest_response;
   if (!latest || latest.status !== 'UNDER_REVIEW') return false;
-  return isAdmin.value || latest.current_approver_id === userStore.id;
+  return Number(latest.current_approver_id) === Number(userStore.id);
 };
 
 const canDeleteResponse = (resp) => {
@@ -5803,6 +5803,10 @@ const submitResponseDraftAction = async () => {
 };
 
 const openReviewResponseModal = async (doc) => {
+  if (!canReviewResponse(doc)) {
+    Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចពិនិត្យ និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
+    return;
+  }
   selectedDoc.value = doc;
   selectedResponse.value = doc.latest_response;
   responseReviewStep.value = 'form';

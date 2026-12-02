@@ -161,12 +161,19 @@ class OutboundDocumentController extends Controller
             $query->where('status', 'APPROVED_BY_DG');
             $this->scopeAccessibleByViewer($query, $user);
         } elseif ($tab === 'in_progress') {
-            // Tab 2: In Progress (កំពុងដំណើរការ/បានឆ្លងបន្ត និងមិនទាន់ចប់)
-            $query->where('status', 'UNDER_REVIEW')
-                ->where(function ($q) use ($user) {
-                    $q->whereNull('current_approver_id')
-                      ->orWhere('current_approver_id', '!=', $user->id);
+            // Tab 2: In Progress (កំពុងដំណើរការ/បានឆ្លងបន្ត និងមិនទាន់ចប់ — រួមទាំង RETURNED ដែលអ្នកធ្លាប់ឆ្លងអាចតាមដាន)
+            $query->where(function ($q) use ($user) {
+                $q->where(function ($sub) use ($user) {
+                    $sub->where('status', 'UNDER_REVIEW')
+                        ->where(function ($s2) use ($user) {
+                            $s2->whereNull('current_approver_id')
+                               ->orWhere('current_approver_id', '!=', $user->id);
+                        });
+                })->orWhere(function ($sub) use ($user) {
+                    $sub->where('status', 'RETURNED')
+                        ->where('drafted_by', '!=', $user->id);
                 });
+            });
             $this->scopeAccessibleByViewer($query, $user);
         } elseif ($tab === 'doing') {
             // Tab 1: Doing (ត្រូវធ្វើ / កំពុងរៀបចំ / ត្រូវពិនិត្យ)
@@ -217,9 +224,9 @@ class OutboundDocumentController extends Controller
         $docs = $query->orderBy('id', 'desc')->paginate($perPage);
 
         // Stats calculation respecting Workflow View permissions
-        $allCount = $this->scopeAccessibleByViewer(InboundDocumentResponse::query(), $user)->count();
+        $allCount = $this->scopeAccessibleByViewer(InboundDocumentResponse::whereNull('parent_id'), $user)->count();
 
-        $doingCount = InboundDocumentResponse::where(function ($q) use ($user) {
+        $doingCount = InboundDocumentResponse::whereNull('parent_id')->where(function ($q) use ($user) {
             $q->where(function ($sub) use ($user) {
                 $sub->where('current_approver_id', $user->id)->where('status', 'UNDER_REVIEW');
             })->orWhere(function ($sub) use ($user) {
@@ -227,14 +234,21 @@ class OutboundDocumentController extends Controller
             });
         })->count();
 
-        $inProgressQuery = InboundDocumentResponse::where('status', 'UNDER_REVIEW')
-            ->where(function ($q) use ($user) {
-                $q->whereNull('current_approver_id')
-                  ->orWhere('current_approver_id', '!=', $user->id);
+        $inProgressQuery = InboundDocumentResponse::whereNull('parent_id')->where(function ($q) use ($user) {
+            $q->where(function ($sub) use ($user) {
+                $sub->where('status', 'UNDER_REVIEW')
+                    ->where(function ($s2) use ($user) {
+                        $s2->whereNull('current_approver_id')
+                           ->orWhere('current_approver_id', '!=', $user->id);
+                    });
+            })->orWhere(function ($sub) use ($user) {
+                $sub->where('status', 'RETURNED')
+                    ->where('drafted_by', '!=', $user->id);
             });
+        });
         $inProgressCount = $this->scopeAccessibleByViewer($inProgressQuery, $user)->count();
 
-        $completeQuery = InboundDocumentResponse::where('status', 'APPROVED_BY_DG');
+        $completeQuery = InboundDocumentResponse::whereNull('parent_id')->where('status', 'APPROVED_BY_DG');
         $completeCount = $this->scopeAccessibleByViewer($completeQuery, $user)->count();
 
         return response()->json([
@@ -618,16 +632,22 @@ class OutboundDocumentController extends Controller
 
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel <= 1);
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
         $isCurrentApprover = ((int) $response->current_approver_id === (int) $viewer->id && $response->status === 'UNDER_REVIEW');
 
-        if (!$isDrafter && !$isCurrentApprover && !$isDg) {
-            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិកែប្រែលិខិតនេះឡើយ!'], 403);
+        if (in_array($response->status, ['APPROVED_BY_DG', 'COMPLETED', 'CANCELLED'], true)) {
+            return response()->json(['message' => 'ឯកសារត្រូវបានអនុម័ត ឬបញ្ចប់រួចរាល់ មិនអាចកែប្រែបានឡើយ!'], 403);
         }
 
-        if ($isDrafter && !in_array($response->status, ['DRAFT', 'RETURNED']) && !$isCurrentApprover && !$isDg) {
-            return response()->json(['message' => 'លិខិតនេះបានដាក់ស្នើឆ្លងហើយ មិនអាចកែសម្រួលផ្ទាល់បានឡើយ (ត្រូវទាញយកមកវិញសិន)!'], 400);
+        // អាចកែប្រែបានលុះត្រាតែឯកសារស្ថិតនៅលើដៃខ្លួនប៉ុណ្ណោះ (Drafter ពេល DRAFT/RETURNED ឬ Current Approver ពេល UNDER_REVIEW)
+        $canEdit = ($isDrafter && in_array($response->status, ['DRAFT', 'RETURNED'], true))
+            || $isCurrentApprover;
+
+        if (!$canEdit) {
+            if ($isDrafter && $response->status === 'UNDER_REVIEW') {
+                return response()->json(['message' => 'លិខិតនេះបានដាក់ស្នើឆ្លងហើយ មិនអាចកែសម្រួលផ្ទាល់បានឡើយ លុះត្រាតែថ្នាក់ដឹកនាំបញ្ជូនត្រឡប់មកវិញ!'], 403);
+            }
+            return response()->json(['message' => 'លោកអ្នកអាចកែប្រែលិខិតនេះបាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!'], 403);
         }
 
         $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
@@ -1062,11 +1082,18 @@ class OutboundDocumentController extends Controller
         $viewer = $request->user();
         $doc = InboundDocumentResponse::findOrFail($id);
 
-        // 1. Hard Guard: Cannot modify completed document
-        if (in_array($doc->status, ['COMPLETED', 'CANCELLED'], true)) {
+        // 1. Hard Guard: Cannot modify approved/completed/cancelled document
+        if (in_array($doc->status, ['APPROVED_BY_DG', 'COMPLETED', 'CANCELLED'], true)) {
             return response()->json([
                 'message' => 'ឯកសារត្រូវបានអនុម័តចប់សព្វគ្រប់រួចរាល់ មិនអាចកែប្រែទីតាំងបានឡើយ'
             ], 422);
+        }
+
+        // 1B. Hard Guard: Document must currently be forwarded to viewer
+        if ($doc->status !== 'UNDER_REVIEW' || (int) $doc->current_approver_id !== (int) $viewer->id) {
+            return response()->json([
+                'message' => 'លោកអ្នកអាចកែប្រែទីតាំងប្រអប់មតិបាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!'
+            ], 403);
         }
 
         $request->validate([
