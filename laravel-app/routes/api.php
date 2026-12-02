@@ -157,6 +157,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::get('/responses/{responseId}/view', [InboundDocumentController::class, 'viewResponseFile']);
         Route::get('/responses/{responseId}', [InboundDocumentController::class, 'getResponseDetail']);
         Route::match(['PUT', 'POST'], '/responses/{responseId}', [InboundDocumentController::class, 'updateResponseDraft']);
+        Route::get('/assignments/{assignmentId}/view-annotated', [InboundDocumentController::class, 'viewAssignmentAnnotatedFile']);
+        Route::get('/assignments/{assignmentId}/download-annotated', [InboundDocumentController::class, 'downloadAssignmentAnnotatedFile']);
         Route::get('/{id}/tracking-flow', [InboundDocumentController::class, 'getTrackingFlow']);
         Route::get('/', [InboundDocumentController::class, 'index']);
         Route::post('/', [InboundDocumentController::class, 'store']);

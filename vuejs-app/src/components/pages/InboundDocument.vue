@@ -503,6 +503,18 @@
                         </div>
                       </div>
 
+                      <!-- វឌ្ឍនភាពសាខាច្រើន (Parallel Branches Progress Badge) -->
+                      <div v-if="getMultiBranchProgress(doc)" class="mt-1">
+                        <span
+                          class="badge px-1 py-1 font-10"
+                          :class="getMultiBranchProgress(doc).done === getMultiBranchProgress(doc).total ? 'badge-success' : 'badge-info'"
+                          :title="getMultiBranchProgress(doc).tooltip"
+                        >
+                          <i class="fas fa-code-branch mr-1"></i>
+                          សាខា៖ {{ getMultiBranchProgress(doc).done }}/{{ getMultiBranchProgress(doc).total }} បញ្ចប់
+                        </span>
+                      </div>
+
                       <!-- ជំនួយការបានពិនិត្យ / មិនទាន់ពិនិត្យ (សម្រាប់ DG / Assistant) -->
                       <div v-if="(isDg || canAssist || isAdmin) && doc.status !== 'COMPLETED'" class="mt-1">
                         <span v-if="doc.assistant_reviewed_at" class="badge badge-success px-1 py-1 font-10">
@@ -598,12 +610,12 @@
                           <i class="fas fa-eye mr-1"></i>លម្អិត
                         </button>
 
-                        <!-- Secondary Fast Action: Direct PDF Preview -->
+                        <!-- Secondary Fast Action: Direct Smart Branch PDF Preview -->
                         <button
-                          v-if="doc.annotated_file_path || doc.original_file_path"
+                          v-if="getEffectivePdfForViewer(doc)"
                           class="btn btn-sm btn-outline-danger px-2 mr-1"
-                          :title="doc.annotated_file_path ? 'មើលឯកសារមានចំណារ (PDF)' : 'មើលឯកសារ Scan ដើម (PDF)'"
-                          @click="doc.annotated_file_path ? previewAnnotatedDoc(doc) : previewOriginalDoc(doc)"
+                          :title="getEffectivePdfForViewer(doc)?.label"
+                          @click="previewEffectiveDoc(doc)"
                         >
                           <i class="fas fa-file-pdf"></i>
                         </button>
@@ -1789,13 +1801,13 @@
                           </a>
                         </div>
 
-                        <!-- Annotated Scan -->
+                        <!-- Annotated Scan (Master DG PDF) -->
                         <div class="btn-group mb-2" v-if="selectedDoc.annotated_file_path">
                           <button
                             type="button"
                             class="btn btn-sm btn-outline-danger font-khmer"
                             @click="previewAnnotatedDoc(selectedDoc)"
-                            title="មើលឯកសារមានចំណារ"
+                            title="មើលឯកសារមានចំណារឯកឧត្តមអគ្គនាយក"
                           >
                             <i class="fas fa-signature text-danger mr-1"></i> មើលចំណារអគ្គនាយក (PDF)
                           </button>
@@ -1807,6 +1819,89 @@
                           >
                             <i class="fas fa-download"></i>
                           </a>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Parallel Branches Progress & Per-Branch Annotated PDFs -->
+                    <div class="mt-3 pt-3 border-top" v-if="getVisibleBranchTree(selectedDoc).length > 0">
+                      <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="font-weight-bold text-dark font-13">
+                          <i class="fas fa-code-branch text-primary mr-1"></i>
+                          វឌ្ឍនភាព និងឯកសារចំណារតាមសាខា ({{ getVisibleBranchTree(selectedDoc).length }} សាខា)៖
+                        </span>
+                      </div>
+                      <div
+                        v-for="branch in getVisibleBranchTree(selectedDoc)"
+                        :key="'branch_' + branch.root.id"
+                        class="border rounded p-2 mb-2 bg-light"
+                      >
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-1">
+                          <div>
+                            <strong class="text-dark font-13">{{ branch.root.target_label_kh }}</strong>
+                            <span class="badge ml-2 font-11" :class="getAssignmentStatusBadge(branch.root.status).cls">
+                              {{ getAssignmentStatusBadge(branch.root.status).label }}
+                            </span>
+                            <div v-if="branch.root.instruction" class="small text-muted mt-1">
+                              <i class="fas fa-comment-alt mr-1"></i>{{ branch.root.instruction }}
+                            </div>
+                          </div>
+                          <div v-if="branch.root.annotated_file_path" class="btn-group btn-group-xs">
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-primary font-khmer"
+                              @click="previewAssignmentAnnotatedDoc(branch.root)"
+                              title="មើល PDF ចំណារសាខានេះ"
+                            >
+                              <i class="fas fa-file-pdf text-danger mr-1"></i>PDF សាខា
+                            </button>
+                            <a
+                              :href="getDownloadAssignmentAnnotatedUrl(branch.root.id)"
+                              download
+                              class="btn btn-xs btn-outline-secondary"
+                              title="ទាញយក PDF សាខា"
+                            >
+                              <i class="fas fa-download"></i>
+                            </a>
+                          </div>
+                        </div>
+
+                        <!-- Sub-assignments inside this branch -->
+                        <div v-if="branch.children.length > 0" class="pl-3 mt-2 border-left border-primary">
+                          <div
+                            v-for="child in branch.children"
+                            :key="'sub_' + child.id"
+                            class="bg-white border rounded px-2 py-1 mb-1 d-flex justify-content-between align-items-center flex-wrap gap-1"
+                          >
+                            <div class="font-12">
+                              <i class="fas fa-level-up-alt fa-rotate-90 text-muted mr-1"></i>
+                              <strong class="text-dark">{{ child.target_label_kh }}</strong>
+                              <span class="badge ml-1 font-10" :class="getAssignmentStatusBadge(child.status).cls">
+                                {{ getAssignmentStatusBadge(child.status).label }}
+                              </span>
+                              <div v-if="child.instruction" class="small text-muted pl-3">
+                                {{ child.instruction }}
+                              </div>
+                            </div>
+                            <div v-if="child.annotated_file_path" class="btn-group btn-group-xs">
+                              <button
+                                type="button"
+                                class="btn btn-xs btn-outline-danger font-khmer"
+                                @click="previewAssignmentAnnotatedDoc(child)"
+                                title="មើល PDF មានចំណារបន្តរបស់សាខានេះ"
+                              >
+                                <i class="fas fa-file-pdf mr-1"></i>PDF ចំណារបន្ត
+                              </button>
+                              <a
+                                :href="getDownloadAssignmentAnnotatedUrl(child.id)"
+                                download
+                                class="btn btn-xs btn-outline-secondary"
+                                title="ទាញយក PDF ចំណារបន្ត"
+                              >
+                                <i class="fas fa-download"></i>
+                              </a>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -2150,16 +2245,16 @@
             <form @submit.prevent="handleForwardSubmit" class="d-flex flex-column flex-grow-1 overflow-hidden">
               <div class="modal-body p-3 flex-grow-1 overflow-hidden">
                 <div class="row h-100" style="max-height: calc(94vh - 125px);">
-                  <!-- Left Panel: Cumulative Direct PDF Annotator (loads annotated PDF if DG already annotated!) -->
+                  <!-- Left Panel: Branch-Isolated Direct PDF Annotator (inherits Master DG PDF or superior branch PDF!) -->
                   <div
-                    v-if="selectedDoc?.annotated_file_path || selectedDoc?.original_file_path"
+                    v-if="getEffectivePdfForViewer(selectedDoc)"
                     class="col-lg-7 mb-3 mb-lg-0 d-flex flex-column"
                     style="height: calc(94vh - 135px); min-height: 440px;"
                   >
                     <PdfAnnotator
                       ref="forwardPdfAnnotatorRef"
-                      :file-url="selectedDoc?.annotated_file_path ? getViewAnnotatedUrl(selectedDoc.id) : getViewOriginalUrl(selectedDoc.id)"
-                      :is-annotated="Boolean(selectedDoc?.annotated_file_path)"
+                      :file-url="getEffectivePdfForViewer(selectedDoc)?.url || ''"
+                      :is-annotated="Boolean(getEffectivePdfForViewer(selectedDoc)?.isAnnotated)"
                       :annotation-text="forwardForm.forwarding_notes"
                       :signer-name="userStore.name_kh || userStore.name || ''"
                       :signer-title="userStore.position?.title_kh || ''"
@@ -2169,7 +2264,7 @@
 
                   <!-- Right Panel: Forward Target Selection & Smart Notes -->
                   <div
-                    :class="selectedDoc?.annotated_file_path || selectedDoc?.original_file_path ? 'col-lg-5' : 'col-12'"
+                    :class="getEffectivePdfForViewer(selectedDoc) ? 'col-lg-5' : 'col-12'"
                     style="max-height: calc(94vh - 135px); overflow-y: auto;"
                   >
                     <!-- Summary Card -->
@@ -2932,7 +3027,9 @@ import {
   getResponseDownloadUrl,
   getViewOriginalUrl,
   getViewAnnotatedUrl,
-  getViewResponseUrl
+  getViewResponseUrl,
+  getViewAssignmentAnnotatedUrl,
+  getDownloadAssignmentAnnotatedUrl
 } from '@/functions/api/inboundDocument';
 
 const userStore = useUserStore();
@@ -3799,34 +3896,51 @@ const canAcknowledge = (doc) => {
   if (!doc) return false;
   if (doc.status !== 'DISPATCHED' || doc.is_response_required) return false;
   if (['COMPLETED', 'CANCELLED'].includes(doc.status)) return false;
-  if (doc.acknowledged_at || doc.acknowledged_by) return false;
-  if (hasUserForwarded(doc)) return false; // Point 3: already forwarded!
+  if (hasUserForwarded(doc)) return false; // already forwarded downwards
 
   const userId = Number(userStore.id);
-  const userDeptId = userStore.department_id ? Number(userStore.department_id) : null;
-  const userOfficeId = userStore.office_id ? Number(userStore.office_id) : null;
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
   const userPosLevel = userStore.position?.level != null ? Number(userStore.position.level) : 999;
 
   if (isAdmin.value) return true;
 
-  // 1. If targeted specifically to this user
-  if (doc.target_user_id && Number(doc.target_user_id) === userId) {
-    return true;
-  }
-  // 2. Direct pending assignment to user
-  if (doc.assignments?.some(a => Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) {
-    return true;
-  }
-  // 3. If targeted to office/department and not yet forwarded to specific officers
-  const hasOfficerAssignments = doc.assignments?.some(a => a.target_type === 'USER' && a.status !== 'RECALLED');
-  if (!hasOfficerAssignments) {
-    if (doc.target_office_id && userOfficeId && Number(doc.target_office_id) === userOfficeId) {
-      return userPosLevel <= 8;
+  const activeAssignments = (doc.assignments || []).filter(a => a.status !== 'RECALLED');
+
+  // If document has branch assignments, evaluate strictly within the user's OWN branch!
+  if (activeAssignments.length > 0) {
+    // 1. Direct pending assignment to this user
+    if (activeAssignments.some(a => a.target_type === 'USER' && Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) {
+      return true;
     }
-    if (doc.target_department_id && userDeptId && Number(doc.target_department_id) === userDeptId) {
-      return userPosLevel <= 5;
+    // 2. Office-level pending assignment (only if THIS office has not yet forwarded to officers)
+    if (userPosLevel <= 8 && userOfficeId) {
+      const myOfficePending = activeAssignments.some(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId && a.status === 'PENDING');
+      const hasMyOfficeOfficers = activeAssignments.some(a => a.target_type === 'USER' && Number(a.office_id || a.office?.id) === userOfficeId);
+      if (myOfficePending && !hasMyOfficeOfficers) return true;
     }
+    // 3. Department-level pending assignment (only if THIS department has not yet forwarded downwards)
+    if (userPosLevel <= 5 && userDeptId) {
+      const myDeptPending = activeAssignments.some(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId && a.status === 'PENDING');
+      const hasMyDeptChildren = activeAssignments.some(a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && Number(a.department_id || a.department?.id) === userDeptId);
+      if (myDeptPending && !hasMyDeptChildren) return true;
+    }
+    // 4. Working group pending assignment
+    const myWgPending = activeAssignments.some(a =>
+      a.target_type === 'WORKING_GROUP'
+      && a.status === 'PENDING'
+      && a.working_group?.members?.some(m => Number(m.user_id) === userId && m.status === 'ACTIVE')
+    );
+    if (myWgPending) return true;
+
+    return false;
   }
+
+  // Legacy single-target fallback (no assignments rows)
+  if (doc.acknowledged_at || doc.acknowledged_by) return false;
+  if (doc.target_user_id && Number(doc.target_user_id) === userId) return true;
+  if (doc.target_office_id && userOfficeId && Number(doc.target_office_id) === userOfficeId) return userPosLevel <= 8;
+  if (doc.target_department_id && userDeptId && Number(doc.target_department_id) === userDeptId) return userPosLevel <= 5;
   return false;
 };
 
@@ -3989,7 +4103,7 @@ const canForward = (doc) => {
   if (['COMPLETED', 'CANCELLED'].includes(doc.status)) return false;
   if (['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG', 'DG_ANNOTATED'].includes(doc.status)) return false;
   if (isDg.value) return false; // DG dispatches via DG Annotation modal, so DG does not use cascading forward button
-  if (hasUserForwarded(doc)) return false; // Point 3: already forwarded!
+  if (hasUserForwarded(doc)) return false; // already forwarded by this user
 
   const userId = Number(userStore.id);
   const userPos = userStore.position;
@@ -3997,35 +4111,200 @@ const canForward = (doc) => {
   const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
   const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
 
-  // 1. User specifically assigned with PENDING status
-  const docUserId = Number(doc.target_user_id || doc.target_user?.id);
-  if (docUserId === userId) return true;
-  if (doc.assignments?.some(a => Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) return true;
+  const activeAssignments = (doc.assignments || []).filter(a => a.status !== 'RECALLED');
 
-  // 2. Working Group leader / deputy leader
-  if (isUserLeaderOfAssignedWorkingGroup(doc)) {
+  // 1. User specifically assigned with PENDING status
+  if (activeAssignments.some(a => a.target_type === 'USER' && Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) {
+    return true;
+  }
+  if (activeAssignments.length === 0 && Number(doc.target_user_id || doc.target_user?.id) === userId) {
     return true;
   }
 
-  // 3. Office leadership (Level <= 8): can forward if doc is targeted to this office and not yet forwarded to officers
-  const hasOfficerAssignments = doc.assignments?.some(a => a.target_type === 'USER' && a.status !== 'RECALLED');
-  if (userLevel <= 8 && userOfficeId && !hasOfficerAssignments) {
-    const docOfficeId = Number(doc.target_office_id || doc.target_office?.id);
-    if (docOfficeId === userOfficeId || doc.assignments?.some(a => Number(a.office_id || a.office?.id) === userOfficeId)) {
+  // 2. Working Group leader / deputy leader (only while WG assignment is still PENDING)
+  if (isUserLeaderOfAssignedWorkingGroup(doc)) {
+    const wgPending = activeAssignments.some(a => a.target_type === 'WORKING_GROUP' && a.status === 'PENDING');
+    if (wgPending || activeAssignments.length === 0) return true;
+  }
+
+  // 3. Office leadership (Level <= 8): scoped strictly to THIS user's OWN office branch!
+  if (userLevel <= 8 && userOfficeId) {
+    const myOfficeAssignments = activeAssignments.filter(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId);
+    const myOfficePending = myOfficeAssignments.some(a => a.status === 'PENDING');
+    const hasMyOfficeOfficers = activeAssignments.some(a => a.target_type === 'USER' && Number(a.office_id || a.office?.id) === userOfficeId);
+    if (myOfficePending && !hasMyOfficeOfficers) {
+      return true;
+    }
+    if (activeAssignments.length === 0 && Number(doc.target_office_id || doc.target_office?.id) === userOfficeId) {
       return true;
     }
   }
 
-  // 4. Department Leadership (Level <= 5): can forward if doc is in their department and not yet forwarded downwards
-  const hasSubAssignments = doc.assignments?.some(a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && a.status !== 'RECALLED');
-  if (userLevel <= 5 && userDeptId && !hasSubAssignments) {
-    const docDeptId = Number(doc.target_department_id || doc.target_department?.id);
-    if (docDeptId === userDeptId || doc.assignments?.some(a => Number(a.department_id || a.department?.id) === userDeptId)) {
+  // 4. Department Leadership (Level <= 5): scoped strictly to THIS user's OWN department branch!
+  if (userLevel <= 5 && userDeptId) {
+    const myDeptAssignments = activeAssignments.filter(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId);
+    const myDeptPending = myDeptAssignments.some(a => a.status === 'PENDING');
+    const hasMyDeptSubAssignments = activeAssignments.some(
+      a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && Number(a.department_id || a.department?.id) === userDeptId
+    );
+    if (myDeptPending && !hasMyDeptSubAssignments) {
+      return true;
+    }
+    if (activeAssignments.length === 0 && Number(doc.target_department_id || doc.target_department?.id) === userDeptId) {
       return true;
     }
   }
 
   return false;
+};
+
+// --- Multi-Branch PDF Resolver & Parallel Branch Progress Helpers ---
+const getAssignmentStatusBadge = (status) => {
+  switch (status) {
+    case 'ACKNOWLEDGED':
+      return { label: 'ទទួលជ្រាបរួច', cls: 'badge-success' };
+    case 'COMPLETED':
+      return { label: 'បញ្ចប់រួចរាល់', cls: 'badge-success' };
+    case 'IN_PROGRESS':
+      return { label: 'បានចំណារបន្ត', cls: 'badge-info' };
+    case 'RECALLED':
+      return { label: 'បានទាញមកវិញ', cls: 'badge-secondary' };
+    default:
+      return { label: 'រង់ចាំអនុវត្ត', cls: 'badge-warning text-dark' };
+  }
+};
+
+const getEffectivePdfForViewer = (doc) => {
+  if (!doc) return null;
+  const userId = Number(userStore.id);
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
+  const isSuper = isAdmin.value || isDg.value || canAssist.value;
+
+  const activeAssignments = (doc.assignments || []).filter(a => a.status !== 'RECALLED');
+  const byId = new Map(activeAssignments.map(a => [Number(a.id), a]));
+
+  const findBranchPdfUpward = (assignment) => {
+    let curr = assignment;
+    let guard = 0;
+    while (curr && guard < 6) {
+      if (curr.annotated_file_path) return curr;
+      curr = curr.parent_assignment_id ? byId.get(Number(curr.parent_assignment_id)) : null;
+      guard++;
+    }
+    return null;
+  };
+
+  if (!isSuper && activeAssignments.length > 0) {
+    // Match deepest assignment for viewer's own branch: USER -> OFFICE -> DEPARTMENT -> WORKING_GROUP -> assigned_by viewer
+    const match = activeAssignments.slice().reverse().find(a => a.target_type === 'USER' && Number(a.user_id || a.user?.id) === userId)
+      || (userOfficeId ? activeAssignments.slice().reverse().find(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId) : null)
+      || (userDeptId ? activeAssignments.slice().reverse().find(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId) : null)
+      || activeAssignments.slice().reverse().find(a => a.target_type === 'WORKING_GROUP' && a.working_group?.members?.some(m => Number(m.user_id) === userId && m.status === 'ACTIVE'))
+      || activeAssignments.slice().reverse().find(a => Number(a.assigned_by) === userId);
+
+    if (match) {
+      const pdfAssignment = findBranchPdfUpward(match);
+      if (pdfAssignment) {
+        return {
+          url: getViewAssignmentAnnotatedUrl(pdfAssignment.id),
+          downloadUrl: getDownloadAssignmentAnnotatedUrl(pdfAssignment.id),
+          isAnnotated: true,
+          label: 'មើល PDF ចំណារសាខា (អគ្គនាយក + ថ្នាក់ដឹកនាំសាខា)',
+        };
+      }
+    }
+  }
+
+  if (doc.annotated_file_path) {
+    return {
+      url: getViewAnnotatedUrl(doc.id),
+      downloadUrl: getAnnotatedDownloadUrl(doc.id),
+      isAnnotated: true,
+      label: 'មើលឯកសារមានចំណារឯកឧត្តមអគ្គនាយក (PDF)',
+    };
+  }
+  if (doc.original_file_path) {
+    return {
+      url: getViewOriginalUrl(doc.id),
+      downloadUrl: getOriginalDownloadUrl(doc.id),
+      isAnnotated: false,
+      label: 'មើលឯកសារ Scan ដើម (PDF)',
+    };
+  }
+  return null;
+};
+
+const previewEffectiveDoc = (doc) => {
+  const effective = getEffectivePdfForViewer(doc);
+  if (!effective) return;
+  openPdfModal(
+    effective.url,
+    effective.downloadUrl,
+    `${effective.label} — លេខ ${doc.general_inbound_number || doc.id}`
+  );
+};
+
+const previewAssignmentAnnotatedDoc = (assignment) => {
+  if (!assignment || !assignment.annotated_file_path) return;
+  openPdfModal(
+    getViewAssignmentAnnotatedUrl(assignment.id),
+    getDownloadAssignmentAnnotatedUrl(assignment.id),
+    `ឯកសារមានចំណារសាខា៖ ${assignment.target_label_kh || ''}`
+  );
+};
+
+const getMultiBranchProgress = (doc) => {
+  if (!doc || !doc.assignments) return null;
+  const topBranches = doc.assignments.filter(a => !a.parent_assignment_id && a.status !== 'RECALLED');
+  if (topBranches.length <= 1) return null;
+  const done = topBranches.filter(a => ['ACKNOWLEDGED', 'COMPLETED'].includes(a.status)).length;
+  const tooltip = topBranches
+    .map(b => `${b.target_label_kh || b.target_type}: ${getAssignmentStatusBadge(b.status).label}`)
+    .join('\n');
+  return { done, total: topBranches.length, tooltip };
+};
+
+const getVisibleBranchTree = (doc) => {
+  if (!doc || !doc.assignments) return [];
+  const active = doc.assignments.filter(a => a.status !== 'RECALLED');
+  if (active.length === 0) return [];
+
+  const isSuper = isAdmin.value || isDg.value || canAssist.value;
+  const userId = Number(userStore.id);
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
+
+  const roots = active.filter(a => !a.parent_assignment_id);
+  const collectDescendants = (rootId) => {
+    const out = [];
+    const queue = [Number(rootId)];
+    const seen = new Set(queue);
+    while (queue.length > 0) {
+      const pid = queue.shift();
+      active.forEach(a => {
+        if (Number(a.parent_assignment_id) === pid && !seen.has(Number(a.id))) {
+          seen.add(Number(a.id));
+          out.push(a);
+          queue.push(Number(a.id));
+        }
+      });
+    }
+    return out;
+  };
+
+  const matchesViewer = (a) => {
+    if (Number(a.assigned_by) === userId) return true;
+    if (a.user_id && Number(a.user_id) === userId) return true;
+    if (a.office_id && userOfficeId && Number(a.office_id) === userOfficeId) return true;
+    if (a.department_id && userDeptId && Number(a.department_id) === userDeptId) return true;
+    if (a.working_group?.members?.some(m => Number(m.user_id) === userId && m.status === 'ACTIVE')) return true;
+    return false;
+  };
+
+  return roots
+    .map(root => ({ root, children: collectDescendants(root.id) }))
+    .filter(branch => isSuper || matchesViewer(branch.root) || branch.children.some(matchesViewer));
 };
 
 // សិទ្ធិលុបឯកសារចូល៖ ក្រោយចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះ
@@ -5241,8 +5520,13 @@ const acknowledgeAction = async (doc) => {
   if (!confirm.isConfirmed) return;
 
   try {
-    await apiAcknowledgeInboundDocument(doc.id);
-    Swal.fire({ icon: 'success', title: 'ជោគជ័យ!', text: 'បានទទួលជ្រាប និងបញ្ចប់ឯកសារដោយជោគជ័យ!', timer: 1500 });
+    const res = await apiAcknowledgeInboundDocument(doc.id);
+    Swal.fire({
+      icon: 'success',
+      title: 'ជោគជ័យ!',
+      text: res.data?.message || 'បានទទួលជ្រាប និងបញ្ចប់ឯកសារដោយជោគជ័យ!',
+      confirmButtonText: 'យល់ព្រម',
+    });
     if (showDetailModal.value) showDetailModal.value = false;
     loadDocuments();
     loadStats();

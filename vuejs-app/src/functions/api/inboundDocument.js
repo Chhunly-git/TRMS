@@ -138,6 +138,16 @@ export function getViewResponseUrl(responseId) {
   return `${APP_API_URL}/inbound-documents/responses/${responseId}/view${getAuthTokenQuery()}`;
 }
 
+// 17.4 មើលឯកសារ PDF ចំណារតាមសាខា (Inline View Branch Annotated PDF)
+export function getViewAssignmentAnnotatedUrl(assignmentId) {
+  return `${APP_API_URL}/inbound-documents/assignments/${assignmentId}/view-annotated${getAuthTokenQuery()}`;
+}
+
+// 17.5 ទាញយកឯកសារ PDF ចំណារតាមសាខា (Download Branch Annotated PDF)
+export function getDownloadAssignmentAnnotatedUrl(assignmentId) {
+  return `${APP_API_URL}/inbound-documents/assignments/${assignmentId}/download-annotated${getAuthTokenQuery()}`;
+}
+
 // 18. លុបឯកសារចូល (មានមូលហេតុសវនកម្ម)
 export function apiDeleteInboundDocument(id, deleteReason = '') {
   return axios.delete(`${APP_API_URL}/inbound-documents/${id}`, {

@@ -23,6 +23,8 @@ class InboundDocumentAssignment extends Model
         'user_id',
         'working_group_id',
         'instruction',
+        'annotated_file_path',
+        'annotated_file_name',
         'status',
         'acknowledged_at',
         'completed_at',
@@ -56,7 +58,7 @@ class InboundDocumentAssignment extends Model
 
     public function childAssignments(): HasMany
     {
-        return $this->hasMany(InboundDocumentAssignment::class, 'parent_assignment_id')->with(['user', 'office', 'department']);
+        return $this->hasMany(InboundDocumentAssignment::class, 'parent_assignment_id')->with(['user', 'office', 'department', 'workingGroup']);
     }
 
     public function department(): BelongsTo
