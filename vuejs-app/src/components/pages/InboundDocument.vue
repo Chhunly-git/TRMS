@@ -1384,10 +1384,24 @@
           :style="isPdfResponse(selectedResponse) ? 'width: 96vw; max-width: 1400px;' : (responseReviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 650px;')"
         >
           <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column" style="max-height: 94vh;">
-            <div class="modal-header bg-dark-custom text-white py-2 px-4 flex-shrink-0 align-items-center d-flex justify-content-between">
+            <div
+              class="modal-header text-white py-2 px-4 flex-shrink-0 align-items-center d-flex justify-content-between"
+              :class="isPdfResponse(selectedResponse) ? (isDg ? 'bg-danger' : 'bg-primary') : 'bg-dark-custom'"
+            >
               <h5 class="modal-title font-khmer font-weight-bold mb-0 font-16">
-                <i class="fas fa-clipboard-check text-warning mr-2"></i>
-                <span v-if="isPdfResponse(selectedResponse)">ពិនិត្យ និងដាក់មតិយោបល់លើ PDF</span>
+                <i
+                  class="fas mr-2"
+                  :class="isPdfResponse(selectedResponse) ? (isDg ? 'fa-pen-nib' : 'fa-directions') : 'fa-clipboard-check text-warning'"
+                ></i>
+                <span v-if="isPdfResponse(selectedResponse)">
+                  {{ isDg ? 'ចំណារឯកភាពឯកឧត្តមអគ្គនាយកលើ PDF' : 'ចារឆ្លងឯកសារតាម PDF' }}
+                  <span
+                    class="badge badge-light ml-2 font-monospace font-12"
+                    :class="isDg ? 'text-danger' : 'text-primary'"
+                  >
+                    {{ selectedResponse?.response_number || 'PDF' }}
+                  </span>
+                </span>
                 <span v-else-if="responseReviewStep === 'form'">ពិនិត្យ និងចារឆ្លងលិខិតរដ្ឋបាល</span>
                 <span v-else>រៀបចំទីតាំងមតិយោបល់ & ហត្ថលេខាលើរបាយការណ៍</span>
               </h5>
@@ -1401,7 +1415,7 @@
               </div>
             </div>
 
-            <!-- PDF-MODE SPLIT-VIEW REVIEW -->
+            <!-- PDF-MODE SPLIT-VIEW REVIEW (គំរូដូចឯកសារចូល ១០០%) -->
             <template v-if="isPdfResponse(selectedResponse)">
               <div class="modal-body p-3 bg-light flex-grow-1 overflow-hidden font-khmer">
                 <div class="row h-100" style="max-height: calc(94vh - 125px);">
@@ -1418,70 +1432,179 @@
                     />
                   </div>
                   <div class="col-lg-5" style="max-height: calc(94vh - 135px); overflow-y: auto;">
-                    <div class="alert alert-secondary py-2 font-13 mb-3">
-                      <div class="font-weight-bold text-dark">{{ selectedResponse?.title }}</div>
-                      <div class="small text-muted mt-1">
-                        ឯកសារដើមលេខ៖ <strong>{{ selectedDoc?.general_inbound_number || '-' }}</strong> |
+                    <!-- 1. Document Summary & Previous Remarks Card -->
+                    <div class="card border rounded-lg p-2 bg-white mb-3 shadow-xs">
+                      <div class="font-weight-bold font-13 text-dark mb-1">
+                        <span class="text-muted font-weight-normal">កម្មវត្ថុ៖</span> {{ selectedResponse?.title }}
+                      </div>
+                      <div class="small text-muted">
+                        ឯកសារដើមលេខ៖ <strong class="text-primary">{{ selectedDoc?.general_inbound_number || '-' }}</strong>
+                        <span class="mx-2">•</span>
                         អ្នករៀបចំ៖ <strong>{{ selectedResponse?.drafted_by_user?.name_kh || selectedResponse?.drafted_by_user?.name || '-' }}</strong>
                       </div>
-                    </div>
-
-                    <div class="form-group mb-3">
-                      <label class="font-weight-bold text-dark font-13">សកម្មភាពសម្រេច <span class="text-danger">*</span></label>
-                      <div class="btn-group btn-group-toggle w-100">
-                        <label class="btn btn-outline-primary btn-sm font-khmer cursor-pointer" :class="{ active: reviewActionForm.action === 'FORWARD' }" v-if="!isDg">
-                          <input type="radio" value="FORWARD" v-model="reviewActionForm.action" />
-                          <i class="fas fa-share mr-1"></i> បញ្ជូនបន្ត
-                        </label>
-                        <label class="btn btn-outline-danger btn-sm font-khmer cursor-pointer" :class="{ active: reviewActionForm.action === 'RETURN' }">
-                          <input type="radio" value="RETURN" v-model="reviewActionForm.action" />
-                          <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់
-                        </label>
-                        <label class="btn btn-outline-success btn-sm font-khmer font-weight-bold cursor-pointer" :class="{ active: reviewActionForm.action === 'DG_APPROVE' }" v-if="isDg || isAdmin">
-                          <input type="radio" value="DG_APPROVE" v-model="reviewActionForm.action" />
-                          <i class="fas fa-signature mr-1"></i> ឯកភាព
-                        </label>
+                      <div v-if="inboundResponsePriorRemarks.length > 0" class="mt-2 pt-2 border-top">
+                        <span class="text-primary small font-weight-bold d-block mb-1">
+                          <i class="fas fa-history mr-1"></i>ប្រវត្តិមតិយោបល់មុនៗ ({{ inboundResponsePriorRemarks.length }})៖
+                        </span>
+                        <div style="max-height: 105px; overflow-y: auto;">
+                          <div
+                            v-for="app in inboundResponsePriorRemarks"
+                            :key="'inb_prior_' + app.id"
+                            class="p-1 px-2 mb-1 rounded bg-light border font-11"
+                          >
+                            <div class="d-flex justify-content-between align-items-center">
+                              <strong class="text-dark">
+                                {{ app.user?.name_kh || app.user?.name }}
+                                <span v-if="app.user?.position?.title_kh" class="text-muted font-weight-normal">({{ app.user.position.title_kh }})</span>
+                              </strong>
+                              <span class="text-muted font-10">{{ formatDateTimeKh(app.created_at) }}</span>
+                            </div>
+                            <div class="text-dark mt-0" style="white-space: pre-line;">{{ app.comment }}</div>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div class="form-group mb-3" v-if="reviewActionForm.action === 'FORWARD'">
-                      <label class="font-weight-bold text-dark font-13">ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span></label>
-                      <select class="form-control form-control-sm" v-model="reviewActionForm.forwarded_to_id" required>
-                        <option value="" disabled>-- សូមជ្រើសរើសថ្នាក់ដឹកនាំ --</option>
-                        <option v-for="u in nextResponseApprovers" :key="'inb_pdf_' + u.id" :value="u.id">
-                          {{ u.name_kh || u.name }} <span v-if="u.position?.title_kh">({{ u.position.title_kh }})</span>
-                        </option>
-                      </select>
+                    <!-- 2. Segmented Action Toggle -->
+                    <div class="form-group mb-3">
+                      <label class="font-weight-bold text-dark font-13 mb-1">សកម្មភាពសម្រេច <span class="text-danger">*</span></label>
+                      <div class="btn-group btn-group-sm w-100 shadow-xs">
+                        <button
+                          v-if="!isDg"
+                          type="button"
+                          class="btn font-khmer font-weight-bold"
+                          :class="reviewActionForm.action === 'FORWARD' ? 'btn-primary' : 'btn-outline-primary bg-white'"
+                          @click="onResponseReviewActionChange('FORWARD')"
+                        >
+                          <i class="fas fa-share mr-1"></i> ចារបញ្ជូនបន្ត
+                        </button>
+                        <button
+                          v-if="isDg"
+                          type="button"
+                          class="btn font-khmer font-weight-bold"
+                          :class="reviewActionForm.action === 'DG_APPROVE' ? 'btn-success' : 'btn-outline-success bg-white'"
+                          @click="onResponseReviewActionChange('DG_APPROVE')"
+                        >
+                          <i class="fas fa-check-double mr-1"></i> ឯកភាព
+                        </button>
+                        <button
+                          type="button"
+                          class="btn font-khmer font-weight-bold"
+                          :class="reviewActionForm.action === 'RETURN' ? 'btn-danger' : 'btn-outline-danger bg-white'"
+                          @click="onResponseReviewActionChange('RETURN')"
+                        >
+                          <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់
+                        </button>
+                      </div>
                     </div>
 
+                    <!-- 3. 1-Click Searchable Leader Pill Selector -->
+                    <div class="mb-3" v-if="reviewActionForm.action === 'FORWARD'">
+                      <div class="card border rounded-lg p-2 bg-white mb-0 shadow-xs">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                          <label class="font-weight-bold text-dark m-0 font-13">
+                            <i class="fas fa-user-tie text-primary mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span>
+                          </label>
+                          <span class="badge" :class="reviewActionForm.forwarded_to_id ? 'badge-primary' : 'badge-secondary'">
+                            {{ reviewActionForm.forwarded_to_id ? 'បានជ្រើស ១' : 'មិនទាន់ជ្រើស' }}
+                          </span>
+                        </div>
+                        <div v-if="availableResponseCandidates.length > 5" class="input-group input-group-sm mb-2">
+                          <input
+                            type="text"
+                            class="form-control"
+                            placeholder="ស្វែងរកឈ្មោះ ឬតួនាទីថ្នាក់ដឹកនាំ..."
+                            v-model="responseReviewCandidateSearch"
+                          />
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 145px; overflow-y: auto;">
+                          <button
+                            v-for="u in filteredResponseReviewCandidates"
+                            :key="'inb_pdf_pill_' + u.id"
+                            type="button"
+                            class="btn btn-xs text-left font-khmer border px-2 py-1"
+                            :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'btn-primary text-white font-weight-bold shadow-xs' : 'btn-light text-dark'"
+                            @click="selectResponseReviewRecipient(u)"
+                          >
+                            <i
+                              class="fas mr-1"
+                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"
+                            ></i>
+                            <span>{{ u.name_kh || u.name }}</span>
+                            <small
+                              v-if="u.position?.title_kh"
+                              class="ml-1"
+                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'text-white-50' : 'text-muted'"
+                            >
+                              ({{ u.position.title_kh }})
+                            </small>
+                          </button>
+                          <div v-if="filteredResponseReviewCandidates.length === 0" class="text-muted font-12 p-1">
+                            ពុំមានថ្នាក់ដឹកនាំដែលអាចឆ្លងបន្តបានឡើយ
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Response Number (DG Approve) -->
                     <div class="form-group mb-3" v-if="reviewActionForm.action === 'DG_APPROVE'">
                       <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ</label>
                       <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewActionForm.response_number" />
                     </div>
 
+                    <!-- 4. Smart Auto-Fill Comment Box + Prefix-Preserving Quick Phrases -->
                     <div class="form-group mb-2">
-                      <label class="font-weight-bold text-dark font-13 mb-1">មតិយោបល់ / ចំណារពិនិត្យ</label>
-                      <textarea class="form-control font-13" rows="3" placeholder="វាយមតិយោបល់ (ភ្ជាប់ផ្ទាល់ទៅប្រអប់ចំណារលើ PDF)..." v-model="reviewActionForm.comment"></textarea>
-                      <div class="d-flex flex-wrap gap-1 mt-1">
-                        <button type="button" class="btn btn-xs btn-outline-primary mr-1 mb-1 font-11 py-0 px-2" @click="reviewActionForm.comment = 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច'">គោរពជូន ឯ.ឧ អគ្គនាយក</button>
-                        <button type="button" class="btn btn-xs btn-outline-info mr-1 mb-1 font-11 py-0 px-2" @click="reviewActionForm.comment = 'សូមគោរពជូនលោកប្រធាននាយកដ្ឋាន\nមេត្តាពិនិត្យ និងសម្រេច'">គោរពជូន ប្រធាននាយកដ្ឋាន</button>
-                        <button type="button" class="btn btn-xs btn-outline-success mr-1 mb-1 font-11 py-0 px-2" @click="reviewActionForm.comment = 'បានពិនិត្យ និងឯកភាព'">បានពិនិត្យ និងឯកភាព</button>
-                        <button v-if="isDg" type="button" class="btn btn-xs btn-outline-success mr-1 mb-1 font-11 py-0 px-2 font-weight-bold" @click="reviewActionForm.comment = 'ឯកភាព'">ឯកភាព</button>
+                      <label class="font-weight-bold text-dark font-13 mb-1">
+                        {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
+                      </label>
+                      <textarea
+                        class="form-control font-13"
+                        rows="3"
+                        placeholder="ជ្រើសថ្នាក់ដឹកនាំខាងលើ ដើម្បីបំពេញឈ្មោះគោរពជូនស្វ័យប្រវត្តិ ឬវាយមតិយោបល់ (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
+                        v-model="reviewActionForm.comment"
+                      ></textarea>
+                      <div class="d-flex flex-wrap align-items-center mt-1">
+                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <button
+                          v-for="phrase in currentResponseReviewQuickPhrases"
+                          :key="'inb_ob_q_' + phrase"
+                          type="button"
+                          class="btn btn-xs mr-1 mb-1 font-11 py-0 px-2"
+                          :class="reviewActionForm.action === 'RETURN' ? 'btn-outline-danger' : (reviewActionForm.action === 'DG_APPROVE' ? 'btn-outline-success font-weight-bold' : 'btn-outline-primary')"
+                          @click="applyResponseReviewQuickPhrase(phrase)"
+                        >
+                          {{ phrase }}
+                        </button>
                       </div>
+                    </div>
+
+                    <!-- 5. Signature Setup Shortcut -->
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-white border mt-2">
+                      <div class="small text-muted">
+                        <i class="fas fa-signature text-primary mr-1"></i>
+                        {{ userStore.signature_image ? 'មានរូបហត្ថលេខារួចរាល់' : 'មិនទាន់មានរូបហត្ថលេខា' }}
+                      </div>
+                      <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" @click="showInboundReviewSignatureModal = true">
+                        <i class="fas fa-pen mr-1"></i> {{ userStore.signature_image ? 'កែប្រែហត្ថលេខា' : '+ បង្ហោះហត្ថលេខា' }}
+                      </button>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div class="modal-footer bg-white py-2 px-4 justify-content-between flex-shrink-0 font-khmer">
-                <button type="button" class="btn btn-secondary px-3" @click="showReviewResponseModal = false">បោះបង់</button>
-                <div>
-                  <button v-if="reviewActionForm.action !== 'RETURN'" type="button" class="btn btn-warning px-3 font-weight-bold mr-2 text-dark" @click="saveAndHoldResponseReview" :disabled="submittingReview">
+              <div class="modal-footer bg-light py-2 px-4 border-top justify-content-between flex-shrink-0 font-khmer">
+                <small class="text-muted d-none d-md-inline">
+                  <i class="fas fa-layer-group text-primary mr-1"></i>
+                  បើបានចារបន្ថែមលើ PDF ប្រព័ន្ធនឹងរក្សាទុកចំណាររបស់លោកអ្នកបន្តលើ PDF ដោយស្វ័យប្រវត្តិ។
+                </small>
+                <div class="ml-auto">
+                  <button type="button" class="btn btn-secondary mr-2 px-3" @click="showReviewResponseModal = false">បោះបង់</button>
+                  <button v-if="reviewActionForm.action !== 'RETURN'" type="button" class="btn btn-warning px-3 font-weight-bold mr-2 text-dark shadow-xs" @click="saveAndHoldResponseReview" :disabled="submittingReview">
                     <i class="fas fa-save mr-1"></i> រក្សាទុកក្នុងដៃសិន
                   </button>
-                  <button type="button" class="btn px-4 font-weight-bold" :class="reviewActionForm.action === 'RETURN' ? 'btn-danger' : 'btn-success'" @click="submitReviewAction" :disabled="submittingReview">
+                  <button type="button" class="btn px-4 font-weight-bold" :class="reviewActionForm.action === 'RETURN' ? 'btn-danger' : (reviewActionForm.action === 'DG_APPROVE' ? 'btn-success' : 'btn-primary')" @click="submitReviewAction" :disabled="submittingReview">
                     <span v-if="submittingReview" class="spinner-border spinner-border-sm mr-1"></span>
-                    <i v-else class="fas mr-1" :class="reviewActionForm.action === 'RETURN' ? 'fa-undo' : 'fa-paper-plane'"></i>
+                    <i v-else class="fas mr-1" :class="reviewActionForm.action === 'RETURN' ? 'fa-undo' : (reviewActionForm.action === 'DG_APPROVE' ? 'fa-check-double' : 'fa-paper-plane')"></i>
                     {{ reviewActionForm.action === 'RETURN' ? 'បញ្ជូនត្រឡប់កែសម្រួល' : (reviewActionForm.action === 'DG_APPROVE' ? 'ឯកភាព & រក្សាទុក PDF' : 'យល់ព្រម & ចារឆ្លងបន្ត') }}
                   </button>
                 </div>
@@ -5812,6 +5935,100 @@ const submitResponseDraftAction = async () => {
   }
 };
 
+const responseReviewCandidateSearch = ref('');
+let responseReviewLastAutoPrefix = '';
+
+const filteredResponseReviewCandidates = computed(() => {
+  const list = availableResponseCandidates.value || [];
+  const q = (responseReviewCandidateSearch.value || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter(u => {
+    const name = (u.name_kh || u.name || '').toLowerCase();
+    const pos = (u.position?.title_kh || '').toLowerCase();
+    const unit = (u.office?.name_kh || u.department?.name_kh || '').toLowerCase();
+    return name.includes(q) || pos.includes(q) || unit.includes(q);
+  });
+});
+
+const inboundResponsePriorRemarks = computed(() => {
+  const apps = selectedResponse.value?.approvals || [];
+  return apps.filter(a => a && ['SUBMIT', 'FORWARD', 'RETURN'].includes(a.action) && (a.comment || '').trim().length > 0);
+});
+
+const currentResponseReviewQuickPhrases = computed(() => {
+  if (reviewActionForm.action === 'DG_APPROVE') {
+    return ['ឯកភាព', 'បានពិនិត្យ និងសម្រេចឯកភាព', 'ឯកភាពតាមសំណើ'];
+  }
+  if (reviewActionForm.action === 'RETURN') {
+    return ['សូមពិនិត្យកែសម្រួលឡើងវិញ', 'សូមបំពេញព័ត៌មានបន្ថែម', 'សូមកែសម្រួលទម្រង់ និងខ្លឹមសារ'];
+  }
+  return ['មេត្តាពិនិត្យ និងសម្រេច', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'បានពិនិត្យ និងឯកភាព', 'សម្រាប់ជ្រាប'];
+});
+
+const buildResponseSalutation = (recipient) => {
+  if (!recipient) return '';
+  const lvl = recipient.position?.level != null ? Number(recipient.position.level) : 99;
+  const rawTitle = (recipient.position?.title_kh || '').trim();
+  if (lvl <= 1 || (rawTitle.includes('អគ្គនាយក') && !rawTitle.includes('អគ្គនាយករង'))) {
+    return 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក';
+  }
+  if (rawTitle) {
+    if (/^(ឯកឧត្តម|លោកជំទាវ|លោកស្រី|លោក|អ្នកនាង)/.test(rawTitle)) {
+      return `សូមគោរពជូន ${rawTitle}`;
+    }
+    if (lvl === 2) {
+      return `សូមគោរពជូន ឯកឧត្តម/លោកជំទាវ ${rawTitle}`;
+    }
+    return `សូមគោរពជូន លោក/លោកស្រី ${rawTitle}`;
+  }
+  return `សូមគោរពជូន ${recipient.name_kh || recipient.name || ''}`.trim();
+};
+
+const selectResponseReviewRecipient = (recipient) => {
+  if (!recipient) return;
+  reviewActionForm.forwarded_to_id = recipient.id;
+  const newPrefix = buildResponseSalutation(recipient);
+  const cur = (reviewActionForm.comment || '').trim();
+  let instruction = 'មេត្តាពិនិត្យ និងសម្រេច';
+  if (responseReviewLastAutoPrefix && cur.startsWith(responseReviewLastAutoPrefix)) {
+    const rest = cur.slice(responseReviewLastAutoPrefix.length).trim();
+    if (rest) instruction = rest;
+  } else if (cur && !cur.startsWith('សូមគោរពជូន')) {
+    instruction = cur;
+  }
+  responseReviewLastAutoPrefix = newPrefix;
+  reviewActionForm.comment = `${newPrefix}\n${instruction}`;
+};
+
+const applyResponseReviewQuickPhrase = (phrase) => {
+  if (reviewActionForm.action === 'FORWARD' && responseReviewLastAutoPrefix) {
+    reviewActionForm.comment = `${responseReviewLastAutoPrefix}\n${phrase}`;
+  } else {
+    reviewActionForm.comment = phrase;
+  }
+};
+
+const onResponseReviewActionChange = (newAction) => {
+  reviewActionForm.action = newAction;
+  if (newAction === 'DG_APPROVE') {
+    responseReviewLastAutoPrefix = '';
+    reviewActionForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
+  } else if (newAction === 'RETURN') {
+    responseReviewLastAutoPrefix = '';
+    reviewActionForm.comment = 'សូមពិនិត្យកែសម្រួលឡើងវិញ';
+  } else if (newAction === 'FORWARD') {
+    const selected = availableResponseCandidates.value.find(u => Number(u.id) === Number(reviewActionForm.forwarded_to_id));
+    if (selected) {
+      selectResponseReviewRecipient(selected);
+    } else if (availableResponseCandidates.value.length === 1) {
+      selectResponseReviewRecipient(availableResponseCandidates.value[0]);
+    } else {
+      responseReviewLastAutoPrefix = '';
+      reviewActionForm.comment = '';
+    }
+  }
+};
+
 const openReviewResponseModal = async (doc) => {
   if (!canReviewResponse(doc)) {
     Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចពិនិត្យ និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
@@ -5821,6 +6038,8 @@ const openReviewResponseModal = async (doc) => {
   selectedResponse.value = doc.latest_response;
   responseReviewStep.value = 'form';
   responseReviewWorkingHtml.value = '';
+  responseReviewCandidateSearch.value = '';
+  responseReviewLastAutoPrefix = '';
   if (cleanupResponseReviewDraggable) {
     cleanupResponseReviewDraggable();
     cleanupResponseReviewDraggable = null;
@@ -5828,9 +6047,7 @@ const openReviewResponseModal = async (doc) => {
   reviewActionForm.action = isDg.value ? 'DG_APPROVE' : 'FORWARD';
   reviewActionForm.forwarded_to_id = '';
   reviewActionForm.response_number = doc.latest_response?.response_number || '';
-  reviewActionForm.comment = isDg.value
-    ? 'បានពិនិត្យ និងសម្រេចឯកភាព'
-    : 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច';
+  reviewActionForm.comment = isDg.value ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : '';
   reviewActionForm.embed_into_document = (doc.latest_response?.response_type !== 'LETTER');
   reviewActionForm.placement = 'SIDE_BY_SIDE_LEFT';
   reviewActionForm.sign_date = getShortKhmerDateString(new Date());
@@ -5849,6 +6066,9 @@ const openReviewResponseModal = async (doc) => {
   try {
     const res = await apiGetNextResponseApprovers(doc.id);
     responseCandidates.value = res.data.candidates || [];
+    if (!isDg.value && availableResponseCandidates.value.length === 1) {
+      selectResponseReviewRecipient(availableResponseCandidates.value[0]);
+    }
     showReviewResponseModal.value = true;
   } catch (err) {
     console.error('Failed to load candidate approvers:', err);
