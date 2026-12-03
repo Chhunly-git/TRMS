@@ -22,6 +22,7 @@ use App\Http\Controllers\API\HikvisionAttendanceController;
 use App\Http\Controllers\API\WorkflowConfigController;
 use App\Http\Controllers\API\FileAccessController;
 use App\Http\Controllers\API\OutboundDocumentController;
+use App\Http\Controllers\API\TelegramController;
 
 use Illuminate\Support\Facades\Route;
 
@@ -65,6 +66,15 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
     Route::get('/manage/profile', [AuthController::class, 'getProfile']);
     Route::get('/my-profile', [AuthController::class, 'getProfile']);
     Route::get('/document-templates', [DocumentTemplateController::class, 'index']);
+
+    // ការកំណត់ Telegram ផ្ទាល់ខ្លួន (អនុញ្ញាតគ្រប់ User ទាំងអស់)
+    Route::prefix('telegram')->group(function () {
+        Route::get('/status', [TelegramController::class, 'status']);
+        Route::post('/link-token', [TelegramController::class, 'createLinkToken']);
+        Route::post('/verify-link', [TelegramController::class, 'verifyLink']);
+        Route::post('/settings', [TelegramController::class, 'updateSettings']);
+        Route::post('/test', [TelegramController::class, 'test']);
+    });
     
     // កាលវិភាគការងារ និងកិច្ចប្រជុំ (Work Schedules & Meetings)
     Route::prefix('work-schedules')->group(function () {
@@ -136,6 +146,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::get('/generate-number', [InboundDocumentController::class, 'generateNextNumber']);
         Route::get('/recipients-options', [InboundDocumentController::class, 'recipientsOptions']);
         Route::get('/stats', [InboundDocumentController::class, 'stats']);
+        Route::get('/deleted-history', [InboundDocumentController::class, 'deletedHistory']);
+        Route::get('/my-signature', [InboundDocumentController::class, 'mySignatureImage']);
         Route::post('/telegram-settings', [InboundDocumentController::class, 'updateTelegramSettings']);
         Route::post('/test-telegram', [InboundDocumentController::class, 'testTelegram']);
         Route::get('/sender-organizations', [InboundDocumentController::class, 'getSenderOrganizations']);
@@ -145,6 +157,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::get('/responses/{responseId}/view', [InboundDocumentController::class, 'viewResponseFile']);
         Route::get('/responses/{responseId}', [InboundDocumentController::class, 'getResponseDetail']);
         Route::match(['PUT', 'POST'], '/responses/{responseId}', [InboundDocumentController::class, 'updateResponseDraft']);
+        Route::get('/assignments/{assignmentId}/view-annotated', [InboundDocumentController::class, 'viewAssignmentAnnotatedFile']);
+        Route::get('/assignments/{assignmentId}/download-annotated', [InboundDocumentController::class, 'downloadAssignmentAnnotatedFile']);
         Route::get('/{id}/tracking-flow', [InboundDocumentController::class, 'getTrackingFlow']);
         Route::get('/', [InboundDocumentController::class, 'index']);
         Route::post('/', [InboundDocumentController::class, 'store']);

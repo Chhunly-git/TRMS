@@ -1,7 +1,7 @@
 <template>
   <aside class="main-sidebar custom-officer-sidebar elevation-4">
     <!-- Brand Logo -->
-    <router-link to="/dashboard" class="brand-link">
+    <router-link :to="userStore.firstAllowedRoute" class="brand-link">
       <img :src="logoImage" alt="TRMS Logo" class="brand-image img-circle elevation-3" style="opacity: .8">
       <span class="brand-text font-weight-light">TRMS</span>
     </router-link>
@@ -16,9 +16,12 @@
             style="width: 38px; height: 38px; object-fit: cover;">
         </div>
         <div class="info">
-          <router-link :to="{ name: 'setting' }" class="d-block text-truncate" style="max-width: 150px;">
+          <router-link v-if="userStore.can('setting')" :to="{ name: 'setting' }" class="d-block text-truncate" style="max-width: 150px;">
             {{ userStore.name_kh || userStore.name || 'មន្ត្រី' }}
           </router-link>
+          <span v-else class="d-block text-truncate text-white" style="max-width: 150px;">
+            {{ userStore.name_kh || userStore.name || 'មន្ត្រី' }}
+          </span>
         </div>
       </div>
 
@@ -46,7 +49,7 @@
           </li>
 
           <!-- ==================== ១. ការគ្រប់គ្រងទិន្នន័យមន្រ្តី ==================== -->
-          <li class="nav-item" :class="{ 'menu-open': openGroups.officers }">
+          <li class="nav-item" v-if="hasOfficerGroup" :class="{ 'menu-open': openGroups.officers }">
             <a
               href="javascript:void(0)"
               class="nav-link group-header"
@@ -55,7 +58,7 @@
             >
               <i class="nav-icon fas fa-user-tie text-success"></i>
               <p>
-                ១. គ្រប់គ្រងទិន្នន័យមន្រ្តី
+                គ្រប់គ្រងទិន្នន័យមន្រ្តី
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.officers }"></i>
               </p>
             </a>
@@ -85,7 +88,7 @@
               </li>
 
               <!-- វត្តមានរបស់ខ្ញុំ (User) -->
-              <li class="nav-item" v-else-if="userStore.can('my-attendances')">
+              <li class="nav-item" v-if="userStore.can('my-attendances')">
                 <router-link :to="{ name: 'my-attendances' }" active-class="active" class="nav-link sub-link">
                   <i class="far fa-circle nav-icon text-success"></i>
                   <p>វត្តមានរបស់ខ្ញុំ</p>
@@ -119,7 +122,7 @@
           </li>
 
           <!-- ==================== ២. ការគ្រប់គ្រងឯកសារ ==================== -->
-          <li class="nav-item" :class="{ 'menu-open': openGroups.documents }">
+          <li class="nav-item" v-if="hasDocumentGroup" :class="{ 'menu-open': openGroups.documents }">
             <a
               href="javascript:void(0)"
               class="nav-link group-header"
@@ -128,7 +131,7 @@
             >
               <i class="nav-icon fas fa-folder-open text-warning"></i>
               <p>
-                ២. ការគ្រប់គ្រងឯកសារ
+                ការគ្រប់គ្រងឯកសារ
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.documents }"></i>
               </p>
             </a>
@@ -142,7 +145,7 @@
               </li>
 
               <!-- ឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ -->
-              <li class="nav-item">
+              <li class="nav-item" v-if="userStore.can('outbound-documents')">
                 <router-link :to="{ name: 'outbound-documents' }" active-class="active" class="nav-link sub-link">
                   <i class="far fa-circle nav-icon text-success"></i>
                   <p>ឯកសារចេញ</p>
@@ -158,7 +161,7 @@
               </li>
 
               <!-- គំរូឯកសារទាញយក (User) -->
-              <li class="nav-item" v-else-if="userStore.can('document-templates')">
+              <li class="nav-item" v-if="userStore.can('document-templates')">
                 <router-link :to="{ name: 'document-templates' }" active-class="active" class="nav-link sub-link">
                   <i class="far fa-circle nav-icon text-info"></i>
                   <p>គំរូឯកសារ</p>
@@ -168,7 +171,7 @@
           </li>
 
           <!-- ==================== ៣. បន្ទប់ប្រជុំ & ការកក់ ==================== -->
-          <li class="nav-item" :class="{ 'menu-open': openGroups.meeting_rooms }">
+          <li class="nav-item" v-if="hasMeetingRoomGroup" :class="{ 'menu-open': openGroups.meeting_rooms }">
             <a
               href="javascript:void(0)"
               class="nav-link group-header"
@@ -177,7 +180,7 @@
             >
               <i class="nav-icon fas fa-door-open text-primary"></i>
               <p>
-                ៣. បន្ទប់ប្រជុំ & ការកក់
+                បន្ទប់ប្រជុំ & ការកក់
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.meeting_rooms }"></i>
               </p>
             </a>
@@ -201,7 +204,7 @@
           </li>
 
           <!-- ==================== ៤. ការកំណត់ ==================== -->
-          <li class="nav-item" :class="{ 'menu-open': openGroups.settings }">
+          <li class="nav-item" v-if="hasSettingGroup" :class="{ 'menu-open': openGroups.settings }">
             <a
               href="javascript:void(0)"
               class="nav-link group-header"
@@ -210,13 +213,13 @@
             >
               <i class="nav-icon fas fa-cogs text-info"></i>
               <p>
-                ៤. ការកំណត់
+                ការកំណត់
                 <i class="right fas fa-angle-left transition-transform" :class="{ 'rotate-90': openGroups.settings }"></i>
               </p>
             </a>
             <ul class="nav nav-treeview" :style="{ display: openGroups.settings ? 'block' : 'none' }">
               <!-- ការកំណត់គណនី -->
-              <li class="nav-item">
+              <li class="nav-item" v-if="userStore.can('setting')">
                 <router-link :to="{ name: 'setting' }" active-class="active" class="nav-link sub-link">
                   <i class="far fa-circle nav-icon text-info"></i>
                   <p>ការកំណត់គណនី</p>
@@ -255,8 +258,8 @@
                 </router-link>
               </li>
 
-              <!-- កំណត់ Workflow ឯកសារ (សម្រាប់តែ Admin និង អគ្គនាយក) -->
-              <li class="nav-item" v-if="isAdminOrDg">
+              <!-- កំណត់ Workflow ឯកសារ -->
+              <li class="nav-item" v-if="userStore.can('workflow-setup')">
                 <router-link :to="{ name: 'workflow-setup' }" active-class="active" class="nav-link sub-link">
                   <i class="far fa-circle nav-icon text-success"></i>
                   <p>កំណត់ Workflow ឯកសារ</p>
@@ -280,13 +283,14 @@
 
 <script setup>
 import { computed, reactive, watch, onMounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import emptyImage from '@/assets/images/emptyImage.png';
 import logoImage from '@/assets/images/logoImage.webp';
 import { useUserStore } from '@/stores/user';
 import { apiGetMyProfile } from '@/functions/api/user';
 
 const route = useRoute();
+const router = useRouter();
 const userStore = useUserStore();
 
 // Accordion open states - collapsed by default for a clean layout
@@ -314,13 +318,25 @@ const isAssistantActive = computed(() => {
   return route.name === 'inbound-documents' && route.query.tab === 'assistant_inbox';
 });
 
-// សិទ្ធិ Admin ឬ អគ្គនាយក (DG - Position Level 1)
-const isAdminOrDg = computed(() => {
-  const isAdmin = (userStore.level && userStore.level.toUpperCase() === 'ADMIN');
-  const posLevel = userStore.position?.level ? Number(userStore.position.level) : null;
-  const isDg = posLevel === 1;
-  return isAdmin || isDg;
-});
+// ពិនិត្យថាតើ Main Menu នីមួយៗមាន Sub-menu យ៉ាងតិច ១ ដែរឬទេ (បើគ្មាន Sub-menu -> លាក់ Main Menu ទាំងស្រុង)
+const hasOfficerGroup = computed(() =>
+  ['profile', 'users', 'attendances', 'my-attendances', 'leave-requests', 'weekly-reports', 'work-schedules']
+    .some((k) => userStore.can(k))
+);
+
+const hasDocumentGroup = computed(() =>
+  ['inbound-documents', 'outbound-documents', 'manage-document-templates', 'document-templates']
+    .some((k) => userStore.can(k))
+);
+
+const hasMeetingRoomGroup = computed(() =>
+  ['meeting-rooms', 'manage-meeting-rooms'].some((k) => userStore.can(k))
+);
+
+const hasSettingGroup = computed(() =>
+  ['setting', 'departments', 'divisions', 'positions', 'working-groups', 'workflow-setup', 'backups']
+    .some((k) => userStore.can(k))
+);
 
 // Computed active status for parent group headers
 const isOfficerGroupActive = computed(() => {
@@ -375,6 +391,12 @@ onMounted(async () => {
       const myData = res.data.user || res.data.data || res.data;
       if (myData) {
         userStore.setState(myData);
+        // ប្រសិនបើ Admin ទើបដកសិទ្ធិទំព័រដែលកំពុងស្ថិតនៅ -> បញ្ជូនទៅទំព័រដែលអនុញ្ញាតដំបូងភ្លាមៗ
+        if (route.meta?.permission && !userStore.can(route.meta.permission)) {
+          router.replace(userStore.firstAllowedRoute);
+        } else if (route.name === 'no-access' && userStore.firstAllowedRoute.name !== 'no-access') {
+          router.replace(userStore.firstAllowedRoute);
+        }
       }
     } catch (err) {
       console.error("Failed to restore profile/permissions in sidebar:", err);
@@ -424,7 +446,7 @@ const onImageError = (event) => {
 <style scoped>
 .custom-officer-sidebar {
   background-color: #112d26 !important;
-  font-family: 'Kantumruy Pro', 'Battambang', cursive, sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .custom-officer-sidebar .brand-link,

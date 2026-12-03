@@ -251,7 +251,15 @@
                   </td>
                   <td>
                     <div><i class="fas fa-phone-volume" style="font-size: small;"></i> {{ item.phone || '---' }}</div>
-                    <small class="text-muted"><i class="fas fa-envelope mr-1 small"></i>{{ item.email }}</small>
+                    <small class="text-muted d-block"><i class="fas fa-envelope mr-1 small"></i>{{ item.email }}</small>
+                    <div class="mt-1">
+                      <span v-if="item.telegram_chat_id" class="badge badge-info" :title="'Chat ID: ' + item.telegram_chat_id">
+                        <i class="fab fa-telegram-plane mr-1"></i>{{ item.telegram_username ? '@' + item.telegram_username.replace(/^@/, '') : 'បានភ្ជាប់ Telegram' }}
+                      </span>
+                      <span v-else class="badge badge-light border text-muted" title="មិនទាន់ភ្ជាប់ Telegram">
+                        <i class="fab fa-telegram-plane mr-1"></i>មិនទាន់ភ្ជាប់
+                      </span>
+                    </div>
                   </td>
                   <td class="text-center">
                     <!-- ស្ថានភាពមន្ត្រី (Officer Status) -->
@@ -492,10 +500,24 @@
                     placeholder="ផ្ទះលេខ, ផ្លូវ, ភូមិ/ឃុំ, ស្រុក/ខណ្ឌ, ខេត្ត/រាជធានី..."></textarea>
                 </div>
               </div>
-              <div class="col-md-4 form-group">
+              <div class="row mb-3">
+                <div class="col-md-4 form-group">
                   <label class="form-label font-weight-bold">លេខទូរស័ព្ទ</label>
                   <input type="text" class="form-control" v-model="form.phone" placeholder="012 345 678" />
                 </div>
+                <div class="col-md-4 form-group">
+                  <label class="form-label font-weight-bold">
+                    <i class="fab fa-telegram-plane text-info mr-1"></i>Telegram Chat ID
+                  </label>
+                  <input type="text" class="form-control font-monospace" v-model="form.telegram_chat_id" placeholder="ឧ. 123456789" />
+                </div>
+                <div class="col-md-4 form-group">
+                  <label class="form-label font-weight-bold">
+                    <i class="fab fa-telegram text-info mr-1"></i>Telegram Username
+                  </label>
+                  <input type="text" class="form-control" v-model="form.telegram_username" placeholder="ឧ. username" />
+                </div>
+              </div>
               <div class="row mb-3">
                 <div class="col-md-3 form-group">
                   <label class="form-label font-weight-bold">លេខអត្តសញ្ញាណប័ណ្ណ</label>
@@ -1484,85 +1506,88 @@
 
             <!-- Quick Action Toolbar -->
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
-              <div class="font-weight-bold text-dark mb-1">
-                <i class="fas fa-list-check text-success mr-1"></i>
-                ម៉ឺនុយអនុញ្ញាត៖
-                <span class="badge badge-success ml-1">{{ selectedPermissions.length }} / {{ allPermissionKeys.length }} ម៉ឺនុយ</span>
+              <div class="font-weight-bold text-dark mb-1 d-flex align-items-center flex-wrap" style="gap: 6px;">
+                <span>
+                  <i class="fas fa-list-check text-success mr-1"></i>
+                  ម៉ឺនុយអនុញ្ញាត៖
+                </span>
+                <span class="badge badge-success">{{ selectedPermissions.length }} / {{ allPermissionKeys.length }} ម៉ឺនុយ</span>
+                <span
+                  v-if="permissionTargetUser.level !== 'ADMIN'"
+                  class="badge"
+                  :class="permissionTargetUser.permissions_customized ? 'badge-info' : 'badge-secondary'"
+                >
+                  {{ permissionTargetUser.permissions_customized ? 'បានកំណត់ផ្ទាល់ខ្លួន' : 'កំពុងប្រើលំនាំដើម' }}
+                </span>
               </div>
-              <div class="btn-group btn-group-sm mb-1">
+              <div class="btn-group btn-group-sm mb-1" v-if="permissionTargetUser.level !== 'ADMIN'">
                 <button type="button" class="btn btn-outline-primary" @click="selectAllPermissions">
-                  <i class="fas fa-check-double mr-1"></i> ជ្រើសរើសទាំងអស់
+                  <i class="fas fa-check-double mr-1"></i> បើកទាំងអស់
                 </button>
                 <button type="button" class="btn btn-outline-success" @click="resetToDefaultPermissions">
                   <i class="fas fa-undo mr-1"></i> លំនាំដើមមន្ត្រី
                 </button>
                 <button type="button" class="btn btn-outline-danger" @click="clearAllPermissions">
-                  <i class="fas fa-times mr-1"></i> ដកចេញទាំងអស់
+                  <i class="fas fa-times mr-1"></i> បិទទាំងអស់
                 </button>
               </div>
             </div>
 
-            <!-- Group 1: General Menus -->
-            <div class="card border-0 shadow-sm rounded-lg mb-3">
-              <div class="card-header bg-white font-weight-bold text-success border-bottom-0 pb-1">
-                <i class="fas fa-th-large mr-1"></i> ១. ម៉ឺនុយទូទៅ (General Menus)
-              </div>
-              <div class="card-body pt-2 pb-2">
-                <div class="row">
-                  <div class="col-md-6 mb-2" v-for="item in generalMenuItems" :key="item.key">
-                    <div class="permission-item-card p-2 rounded border d-flex align-items-center justify-content-between cursor-pointer"
-                         :class="{ 'border-success bg-white shadow-sm': selectedPermissions.includes(item.key), 'bg-light text-muted': !selectedPermissions.includes(item.key) }"
-                         @click="togglePermission(item.key)">
-                      <div class="d-flex align-items-center">
-                        <div class="perm-icon mr-2 text-center" :class="item.iconClass">
-                          <i :class="item.icon"></i>
-                        </div>
-                        <div>
-                          <div class="font-weight-bold font-size-sm" :class="selectedPermissions.includes(item.key) ? 'text-dark' : 'text-secondary'">
-                            {{ item.label }}
-                          </div>
-                          <small class="font-size-xs text-muted">{{ item.desc }}</small>
-                        </div>
-                      </div>
-                      <div class="custom-control custom-checkbox mr-1">
-                        <input type="checkbox" class="custom-control-input" :id="'perm_' + item.key"
-                               :checked="selectedPermissions.includes(item.key)"
-                               @change.stop="togglePermission(item.key)">
-                        <label class="custom-control-label cursor-pointer" :for="'perm_' + item.key"></label>
-                      </div>
-                    </div>
-                  </div>
+            <!-- Dynamic Menu Permission Groups (matching LeftSidebar 1:1) -->
+            <div
+              v-for="group in menuPermissionGroups"
+              :key="group.id"
+              class="card border-0 shadow-sm rounded-lg mb-3"
+            >
+              <div class="card-header bg-white d-flex justify-content-between align-items-center border-bottom py-2">
+                <div class="font-weight-bold" :class="group.headerClass">
+                  <i :class="[group.icon, 'mr-1']"></i> {{ group.title }}
+                  <span class="badge badge-light border ml-1 text-dark">
+                    {{ countGroupSelected(group) }} / {{ group.items.length }}
+                  </span>
                 </div>
+                <button
+                  v-if="permissionTargetUser.level !== 'ADMIN'"
+                  type="button"
+                  class="btn btn-xs"
+                  :class="isGroupAllSelected(group) ? 'btn-outline-danger' : 'btn-outline-primary'"
+                  @click="toggleGroupPermissions(group)"
+                >
+                  <i class="fas mr-1" :class="isGroupAllSelected(group) ? 'fa-toggle-off' : 'fa-toggle-on'"></i>
+                  {{ isGroupAllSelected(group) ? 'បិទក្រុមនេះ' : 'បើកក្រុមនេះ' }}
+                </button>
               </div>
-            </div>
-
-            <!-- Group 2: Management Menus -->
-            <div class="card border-0 shadow-sm rounded-lg mb-0">
-              <div class="card-header bg-white font-weight-bold text-primary border-bottom-0 pb-1">
-                <i class="fas fa-tools mr-1"></i> ២. ម៉ឺនុយការគ្រប់គ្រង (Management Menus)
-              </div>
-              <div class="card-body pt-2 pb-2">
+              <div class="card-body pt-2 pb-1">
                 <div class="row">
-                  <div class="col-md-6 mb-2" v-for="item in managementMenuItems" :key="item.key">
-                    <div class="permission-item-card p-2 rounded border d-flex align-items-center justify-content-between cursor-pointer"
-                         :class="{ 'border-primary bg-white shadow-sm': selectedPermissions.includes(item.key), 'bg-light text-muted': !selectedPermissions.includes(item.key) }"
-                         @click="togglePermission(item.key)">
-                      <div class="d-flex align-items-center">
-                        <div class="perm-icon mr-2 text-center" :class="item.iconClass">
+                  <div class="col-md-6 mb-2" v-for="item in group.items" :key="item.key">
+                    <div
+                      class="permission-item-card p-2 rounded border d-flex align-items-center justify-content-between"
+                      :class="[
+                        permissionTargetUser.level === 'ADMIN' ? 'opacity-75' : 'cursor-pointer',
+                        selectedPermissions.includes(item.key) ? (group.borderClass + ' bg-white shadow-sm') : 'bg-light text-muted'
+                      ]"
+                      @click="permissionTargetUser.level !== 'ADMIN' && togglePermission(item.key)"
+                    >
+                      <div class="d-flex align-items-center pr-2" style="min-width: 0;">
+                        <div class="perm-icon mr-2 text-center flex-shrink-0" :class="item.iconClass">
                           <i :class="item.icon"></i>
                         </div>
-                        <div>
+                        <div style="min-width: 0;">
                           <div class="font-weight-bold font-size-sm" :class="selectedPermissions.includes(item.key) ? 'text-dark' : 'text-secondary'">
                             {{ item.label }}
                           </div>
-                          <small class="font-size-xs text-muted">{{ item.desc }}</small>
+                          <small class="font-size-xs text-muted d-block">{{ item.desc }}</small>
                         </div>
                       </div>
-                      <div class="custom-control custom-checkbox mr-1">
-                        <input type="checkbox" class="custom-control-input" :id="'perm_' + item.key"
-                               :checked="selectedPermissions.includes(item.key)"
-                               @change.stop="togglePermission(item.key)">
-                        <label class="custom-control-label cursor-pointer" :for="'perm_' + item.key"></label>
+                      <div class="custom-control custom-switch flex-shrink-0" style="pointer-events: none;">
+                        <input
+                          type="checkbox"
+                          class="custom-control-input"
+                          :id="'perm_' + item.key"
+                          :checked="selectedPermissions.includes(item.key)"
+                          tabindex="-1"
+                        />
+                        <label class="custom-control-label" :for="'perm_' + item.key"></label>
                       </div>
                     </div>
                   </div>
@@ -1743,6 +1768,11 @@ import { apiGetDepartments } from '@/functions/api/department';
 import { apiGetOffices, apiGetOfficesByDepartment } from '@/functions/api/office';
 import { apiGetPositions } from '@/functions/api/position';
 import { useUserStore } from '@/stores/user';
+import {
+  MENU_PERMISSION_GROUPS,
+  ALL_PERMISSION_KEYS,
+  DEFAULT_OFFICER_PERMISSIONS,
+} from '@/constants/menuPermissions';
 
 const userStore = useUserStore();
 
@@ -2136,38 +2166,27 @@ const permissionTargetUser = ref(null);
 const selectedPermissions = ref([]);
 const savingPermissions = ref(false);
 
-const generalMenuItems = [
-  { key: 'dashboard', label: 'Dashboard', desc: 'ផ្ទាំងគ្រប់គ្រងទិន្នន័យទូទៅ', icon: 'fas fa-tachometer-alt', iconClass: 'text-info' },
-  { key: 'profile', label: 'ព័ត៌មានផ្ទាល់ខ្លួន', desc: 'មើល និងព្រីនប្រវត្តិរូបផ្ទាល់ខ្លួន', icon: 'fas fa-id-card', iconClass: 'text-success' },
-  { key: 'my-attendances', label: 'វត្តមានរបស់ខ្ញុំ', desc: 'កត់ត្រា និងតាមដានវត្តមានផ្ទាល់ខ្លួន', icon: 'fas fa-calendar-check', iconClass: 'text-primary' },
-  { key: 'document-templates', label: 'គំរូឯកសារ', desc: 'ទាញយកទម្រង់គំរូឯកសារផ្សេងៗ', icon: 'fas fa-folder-open', iconClass: 'text-warning' },
-  { key: 'work-schedules', label: 'កាលវិភាគការងារ', desc: 'កត់ត្រា និងគ្រប់គ្រងកាលវិភាគ/កិច្ចប្រជុំ', icon: 'fas fa-calendar-alt', iconClass: 'text-warning' },
-  { key: 'meeting-rooms', label: 'បន្ទប់ប្រជុំ & ការកក់', desc: 'មើលកាលវិភាគ និងស្នើសុំកក់បន្ទប់ប្រជុំ', icon: 'fas fa-door-open', iconClass: 'text-info' },
-  { key: 'weekly-reports', label: 'របាយការណ៍ប្រចាំសប្តាហ៍', desc: 'កត់ត្រា និងតាមដានរបាយការណ៍/កិច្ចការប្រចាំសប្តាហ៍', icon: 'fas fa-clipboard-list', iconClass: 'text-info' },
-  { key: 'leave-requests', label: 'ច្បាប់ឈប់សម្រាក', desc: 'ស្នើសុំ និងតាមដានច្បាប់ឈប់សម្រាក', icon: 'fas fa-calendar-minus', iconClass: 'text-warning' },
-  { key: 'inbound-documents', label: 'ឯកសារចូល', desc: 'ពិនិត្យ និងតាមដានលំហូរឯកសារចូល', icon: 'fas fa-file-import', iconClass: 'text-success' },
-];
+const menuPermissionGroups = MENU_PERMISSION_GROUPS;
+const allPermissionKeys = ALL_PERMISSION_KEYS;
 
-const managementMenuItems = [
-  { key: 'inbound-documents-receptionist', label: 'អ្នកទទួលឯកសារ (ឯកសារចូល)', desc: 'ចុះបញ្ជីឯកសារចូលថ្មី (001/26), Scan ឯកសារដើម និងបញ្ជូនបន្ត', icon: 'fas fa-inbox', iconClass: 'text-info' },
-  { key: 'inbound-documents-assistant', label: 'ជំនួយការអគ្គនាយក (ឯកសារចូល)', desc: 'ចុះលេខចូលជំនួយការអគ្គនាយក (AA/E/NF/A/R/T/L/AS), ដាក់ជូនអគ្គនាយក, Scan ចំណារ & ចែកចាយ', icon: 'fas fa-user-shield', iconClass: 'text-danger' },
-  { key: 'manage-document-templates', label: 'គ្រប់គ្រងគំរូឯកសារ', desc: 'បន្ថែម កែប្រែ ឬលុបគំរូឯកសារ', icon: 'fas fa-file-invoice', iconClass: 'text-warning' },
-  { key: 'manage-meeting-rooms', label: 'គ្រប់គ្រងបន្ទប់ប្រជុំ', desc: 'ពិនិត្យ អនុម័ត/បដិសេធ និងចាត់ចែងបន្ទប់ប្រជុំ', icon: 'fas fa-tasks', iconClass: 'text-success' },
-  { key: 'users', label: 'អ្នកប្រើប្រាស់ / មន្ត្រី', desc: 'គ្រប់គ្រងទិន្នន័យមន្ត្រីទាំងអស់', icon: 'fas fa-users-cog', iconClass: 'text-primary' },
-  { key: 'attendances', label: 'គ្រប់គ្រងវត្តមាន', desc: 'គ្រប់គ្រង កត់ត្រា និង Import វត្តមាន', icon: 'fas fa-calendar-alt', iconClass: 'text-success' },
-  { key: 'departments', label: 'នាយកដ្ឋាន', desc: 'គ្រប់គ្រងបញ្ជីនាយកដ្ឋាន', icon: 'fas fa-building', iconClass: 'text-secondary' },
-  { key: 'divisions', label: 'ការិយាល័យ', desc: 'គ្រប់គ្រងបញ្ជីការិយាល័យ', icon: 'fas fa-door-closed', iconClass: 'text-info' },
-  { key: 'positions', label: 'តួនាទី', desc: 'គ្រប់គ្រងបញ្ជីតួនាទីមន្ត្រី', icon: 'fas fa-id-badge', iconClass: 'text-danger' },
-  { key: 'working-groups', label: 'ក្រុមការងារ', desc: 'បង្កើត កែសម្រួល និងចាត់ចែងសមាជិកក្រុមការងារ', icon: 'fas fa-users', iconClass: 'text-indigo' },
-  { key: 'backups', label: 'Backups', desc: 'ទាញយក និងគ្រប់គ្រង Backup', icon: 'fas fa-database', iconClass: 'text-dark' },
-];
+const countGroupSelected = (group) => {
+  return group.items.filter((item) => selectedPermissions.value.includes(item.key)).length;
+};
 
-const allPermissionKeys = [
-  'dashboard', 'profile', 'my-attendances', 'document-templates', 'work-schedules', 'meeting-rooms', 'weekly-reports', 'leave-requests', 'inbound-documents',
-  'inbound-documents-receptionist', 'inbound-documents-assistant',
-  'manage-document-templates', 'manage-meeting-rooms', 'users', 'attendances',
-  'departments', 'divisions', 'positions', 'working-groups', 'backups'
-];
+const isGroupAllSelected = (group) => {
+  return group.items.every((item) => selectedPermissions.value.includes(item.key));
+};
+
+const toggleGroupPermissions = (group) => {
+  if (isGroupAllSelected(group)) {
+    const groupKeys = new Set(group.items.map((i) => i.key));
+    selectedPermissions.value = selectedPermissions.value.filter((k) => !groupKeys.has(k));
+  } else {
+    const next = new Set(selectedPermissions.value);
+    group.items.forEach((i) => next.add(i.key));
+    selectedPermissions.value = Array.from(next);
+  }
+};
 
 const openPermissionModal = (user) => {
   if (!userStore.isAdmin && user.level === 'ADMIN') {
@@ -2181,11 +2200,12 @@ const openPermissionModal = (user) => {
   }
   permissionTargetUser.value = user;
   if (user.level === 'ADMIN') {
-    selectedPermissions.value = [...allPermissionKeys];
-  } else if (Array.isArray(user.permissions) && user.permissions.length > 0) {
-    selectedPermissions.value = [...user.permissions];
+    selectedPermissions.value = [...ALL_PERMISSION_KEYS];
+  } else if (Array.isArray(user.permissions)) {
+    // គោរព Array ពិតប្រាកដពី Backend (រួមទាំង [] = 0 ម៉ឺនុយ)
+    selectedPermissions.value = user.permissions.filter((k) => ALL_PERMISSION_KEYS.includes(k));
   } else {
-    selectedPermissions.value = ['profile', 'my-attendances', 'document-templates', 'work-schedules', 'meeting-rooms', 'weekly-reports'];
+    selectedPermissions.value = [...DEFAULT_OFFICER_PERMISSIONS];
   }
   showPermissionModal.value = true;
 };
@@ -2206,11 +2226,11 @@ const togglePermission = (key) => {
 };
 
 const selectAllPermissions = () => {
-  selectedPermissions.value = [...allPermissionKeys];
+  selectedPermissions.value = [...ALL_PERMISSION_KEYS];
 };
 
 const resetToDefaultPermissions = () => {
-  selectedPermissions.value = ['profile', 'my-attendances', 'document-templates', 'work-schedules', 'meeting-rooms', 'weekly-reports'];
+  selectedPermissions.value = [...DEFAULT_OFFICER_PERMISSIONS];
 };
 
 const clearAllPermissions = () => {
@@ -2221,7 +2241,8 @@ const savePermissions = async () => {
   if (!permissionTargetUser.value) return;
   savingPermissions.value = true;
   try {
-    await apiUpdateUserPermissions(permissionTargetUser.value.id, selectedPermissions.value);
+    const res = await apiUpdateUserPermissions(permissionTargetUser.value.id, selectedPermissions.value);
+    const updatedUser = res.data?.user;
     Swal.fire({
       icon: 'success',
       title: 'ជោគជ័យ',
@@ -2232,7 +2253,13 @@ const savePermissions = async () => {
     // Update permissions in local users list
     const idx = users.value.findIndex(u => u.id === permissionTargetUser.value.id);
     if (idx > -1) {
-      users.value[idx].permissions = [...selectedPermissions.value];
+      users.value[idx].permissions = updatedUser && Array.isArray(updatedUser.permissions)
+        ? [...updatedUser.permissions]
+        : [...selectedPermissions.value];
+      users.value[idx].permissions_customized = true;
+    }
+    if (updatedUser && Number(updatedUser.id) === Number(userStore.id)) {
+      userStore.setState(updatedUser);
     }
     closePermissionModal();
   } catch (error) {
@@ -2295,6 +2322,8 @@ const defaultFormData = {
   birth_place: '',
   current_address: '',
   phone: '',
+  telegram_chat_id: '',
+  telegram_username: '',
   national_id_number: '',
   national_id_expired_date: '',
   national_id_file: null,
@@ -2631,6 +2660,8 @@ const openEditModal = async (user) => {
       birth_place: u.birth_place || '',
       current_address: u.current_address || '',
       phone: u.phone || '',
+      telegram_chat_id: u.telegram_chat_id || '',
+      telegram_username: u.telegram_username || '',
       national_id_number: u.national_id_number || '',
       national_id_expired_date: u.national_id_expired_date ? String(u.national_id_expired_date).split('T')[0] : '',
       national_id_file: null,
@@ -3128,24 +3159,22 @@ onMounted(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
-
 .khmer-layout,
 .custom-table,
 .modal-content,
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Battambang', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-family: var(--font-khmer) !important;
   font-size: 0.94rem;
   -webkit-font-smoothing: antialiased;
 }
 
 .khmer-page-title {
-  font-family: 'Battambang', cursive, sans-serif !important;
+  font-family: var(--font-khmer) !important;
   font-size: 1.45rem;
 }
 
 .name-khmer {
-  font-family: 'Kantumruy Pro', sans-serif !important;
+  font-family: var(--font-khmer) !important;
   font-weight: 600;
   color: #1b3d36;
 }

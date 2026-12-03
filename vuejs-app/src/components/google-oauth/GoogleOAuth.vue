@@ -32,7 +32,7 @@ onMounted(async () => {
     userStore.setState(response.data.user);
     userStore.setSanctumToken(response.data.token);
     CloseModal();
-    return router.replace({ name: 'dashboard' });
+    return router.replace(userStore.firstAllowedRoute);
   } catch (e) {
     return MessageModal({ icon: "error", title: "Error", text: "Google authentication failed. Please try again." }, () => {
       return router.replace({ name: 'auth.signin' });

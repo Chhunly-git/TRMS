@@ -1761,20 +1761,18 @@ function getApprovalRemarkForStage(req, stage) {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Moul&display=swap');
-
-/* Apply Khmer fonts exactly like User.vue */
+/* Apply global Khmer UI font */
 .khmer-layout,
 .custom-table,
 .modal-content,
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Battambang', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-family: var(--font-khmer) !important;
   font-size: 0.94rem;
   -webkit-font-smoothing: antialiased;
 }
 
 .khmer-page-title {
-  font-family: 'Battambang', cursive, sans-serif !important;
+  font-family: var(--font-khmer) !important;
   font-size: 1.45rem;
 }
 

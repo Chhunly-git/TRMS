@@ -14,6 +14,14 @@
           </div>
           <div class="col-sm-6 text-right">
             <button
+              v-if="isAdmin || isDg || canAssist || canRegister"
+              class="btn btn-outline-secondary shadow-sm font-khmer mr-2"
+              @click="openDeletedHistoryModal"
+              title="មើលប្រវត្តិឯកសារចូលដែលបានលុប (សវនកម្មលេខចូល)"
+            >
+              <i class="fas fa-history mr-1"></i> ប្រវត្តិលុប
+            </button>
+            <button
               class="btn btn-outline-info shadow-sm font-khmer mr-2"
               @click="openTelegramModal"
               title="កំណត់ និងតេស្តការជូនដំណឹងតាម Telegram Bot"
@@ -350,7 +358,7 @@
                     <th style="min-width: 160px;">ប្រភព</th>
                     <th>កម្មវត្ថុ</th>
                     <th style="min-width: 175px;">ស្ថានភាព</th>
-                    <th style="width: 150px;" class="text-center">សកម្មភាព</th>
+                    <th style="width: 215px;" class="text-center">សកម្មភាព</th>
                   </tr>
                 </thead>
                 <tbody class="font-khmer">
@@ -374,7 +382,11 @@
                   <tr v-for="doc in documents.data" :key="doc.id">
                     <!-- 1. លេខឯកសារ -->
                     <td>
-                      <span class="badge badge-dark font-13 px-2 py-1 shadow-2xs font-monospace">
+                      <span
+                        class="badge badge-dark font-13 px-2 py-1 shadow-2xs font-monospace cursor-pointer"
+                        title="ចុចដើម្បីមើលព័ត៌មានលម្អិត"
+                        @click="openDetailModal(doc)"
+                      >
                         {{ doc.general_inbound_number || '---' }}
                       </span>
                     </td>
@@ -491,6 +503,18 @@
                         </div>
                       </div>
 
+                      <!-- វឌ្ឍនភាពសាខាច្រើន (Parallel Branches Progress Badge) -->
+                      <div v-if="getMultiBranchProgress(doc)" class="mt-1">
+                        <span
+                          class="badge px-1 py-1 font-10"
+                          :class="getMultiBranchProgress(doc).done === getMultiBranchProgress(doc).total ? 'badge-success' : 'badge-info'"
+                          :title="getMultiBranchProgress(doc).tooltip"
+                        >
+                          <i class="fas fa-code-branch mr-1"></i>
+                          សាខា៖ {{ getMultiBranchProgress(doc).done }}/{{ getMultiBranchProgress(doc).total }} បញ្ចប់
+                        </span>
+                      </div>
+
                       <!-- ជំនួយការបានពិនិត្យ / មិនទាន់ពិនិត្យ (សម្រាប់ DG / Assistant) -->
                       <div v-if="(isDg || canAssist || isAdmin) && doc.status !== 'COMPLETED'" class="mt-1">
                         <span v-if="doc.assistant_reviewed_at" class="badge badge-success px-1 py-1 font-10">
@@ -502,115 +526,108 @@
                       </div>
                     </td>
 
-                    <!-- 8. សកម្មភាព -->
-                    <td class="text-center">
-                      <div class="btn-group btn-group-sm">
-                        <!-- View Detail Button -->
-                        <button
-                          class="btn btn-outline-info"
-                          title="មើលព័ត៌មានលម្អិត & ប្រវត្តិលំហូរ"
-                          @click="openDetailModal(doc)"
-                        >
-                          <i class="fas fa-eye"></i>
-                        </button>
-
-                        <!-- Tracking Flow Button -->
-                        <button
-                          class="btn btn-outline-info"
-                          title="តាមដានលំហូរឯកសារ (Tracking Flow)"
-                          @click="openTrackingModal(doc)"
-                        >
-                          <i class="fas fa-project-diagram text-info"></i>
-                        </button>
-
-                        <!-- Step 1: Send to DG & Assistant (by Receptionist) -->
-                        <button
-                          v-if="canRegister && doc.status === 'RECEPTION_DRAFT'"
-                          class="btn btn-outline-primary"
-                          title="បញ្ជូនទៅអគ្គនាយក និងជំនួយការ"
-                          @click="sendToAssistantAction(doc)"
-                        >
-                          <i class="fas fa-paper-plane"></i>
-                        </button>
-
-                        <!-- Step 3: DG Annotation & Dispatch (ឯកឧត្តមអគ្គនាយកកត់ត្រាចំណារ & ចាត់ចែងចែកចាយ) -->
+                    <!-- 8. សកម្មភាព (1-Click Fast Actions + Quick PDF + More Menu) -->
+                    <td class="text-center text-nowrap">
+                      <div class="d-inline-flex align-items-center justify-content-center gap-1">
+                        <!-- Primary 1-Click Action Pill (Context-Aware per Leader/User Role) -->
+                        <!-- 1. ឯកឧត្តមអគ្គនាយក៖ ចំណាត់ការ & ចារផ្ទាល់លើ PDF -->
                         <button
                           v-if="(isDg || isAdmin) && doc.status === 'SUBMITTED_TO_DG'"
-                          class="btn btn-outline-danger"
-                          title="កត់ត្រាចំណារ និងចាត់ចែង (ឯកឧត្តមអគ្គនាយក)"
+                          class="btn btn-sm btn-danger font-weight-bold px-2 shadow-2xs mr-1"
+                          title="កត់ត្រាចំណារលើ PDF និងចាត់ចែងភ្លាមៗ"
                           @click="openDgAnnotateModal(doc)"
                         >
-                          <i class="fas fa-signature"></i>
+                          <i class="fas fa-pen-nib mr-1"></i>ចំណាត់ការ
                         </button>
 
-                        <!-- ជំនួយការអគ្គនាយកចុច «បានពិនិត្យរួចរាល់» -->
+                        <!-- 2. ថ្នាក់ដឹកនាំពិនិត្យលិខិតឆ្លើយតប -->
                         <button
-                          v-if="canAssist && !doc.dispatched_at && !doc.assistant_reviewed_at && doc.status !== 'COMPLETED'"
-                          class="btn btn-outline-success"
-                          title="ជំនួយការចុច៖ បានពិនិត្យរួចរាល់"
-                          @click="markAssistantReviewedAction(doc)"
-                        >
-                          <i class="fas fa-check"></i>
-                        </button>
-
-                        <!-- ទាញយកការចាត់ចែងមកវិញ (Recall) -->
-                        <button
-                          v-if="canRecallInbound(doc)"
-                          class="btn btn-outline-danger"
-                          title="ទាញយកការចាត់ចែងមកវិញ (Recall)"
-                          @click="recallInboundAction(doc)"
-                        >
-                          <i class="fas fa-undo"></i>
-                        </button>
-
-                        <!-- Step 6B: Process Review Action on Response -->
-                        <button
-                          v-if="canReviewResponse(doc)"
-                          class="btn btn-outline-primary"
+                          v-else-if="canReviewResponse(doc)"
+                          class="btn btn-sm btn-primary font-weight-bold px-2 shadow-2xs mr-1"
                           title="ពិនិត្យ និងចារឆ្លងលិខិតឆ្លើយតប"
                           @click="openReviewResponseModal(doc)"
                         >
-                          <i class="fas fa-clipboard-check"></i>
+                          <i class="fas fa-clipboard-check mr-1"></i>ពិនិត្យលិខិត
                         </button>
 
-                        <!-- View / Preview PDF Button -->
+                        <!-- 3. ថ្នាក់ដឹកនាំ (នាយកដ្ឋាន / ការិយាល័យ / ក្រុមការងារ)៖ ចំណារបន្ត 1-Click -->
                         <button
-                          v-if="doc.annotated_file_path || doc.original_file_path"
-                          class="btn btn-outline-info"
-                          :title="doc.annotated_file_path ? 'មើលឯកសារមានចំណារ (PDF)' : 'មើលឯកសារ Scan ដើម (PDF)'"
-                          @click="doc.annotated_file_path ? previewAnnotatedDoc(doc) : previewOriginalDoc(doc)"
+                          v-else-if="canForward(doc)"
+                          class="btn btn-sm btn-info text-white font-weight-bold px-2 shadow-2xs mr-1"
+                          title="ចំណារបន្ត និងចាត់ចែងទៅមន្ត្រីក្រោមឱវាទ"
+                          @click="openForwardModal(doc)"
                         >
-                          <i class="fas fa-file-pdf text-danger"></i>
+                          <i class="fas fa-share mr-1"></i>ចំណារបន្ត
                         </button>
 
-                        <!-- Download Scans Menu / Button -->
+                        <!-- 4. ជំនួយការអគ្គនាយក៖ ពិនិត្យរួចរាល់ 1-Click -->
                         <button
-                          v-if="doc.original_file_path"
-                          class="btn btn-outline-secondary"
-                          title="ទាញយកឯកសារ Scan ដើម"
-                          @click="downloadOriginal(doc)"
+                          v-else-if="canAssist && !doc.dispatched_at && !doc.assistant_reviewed_at && doc.status !== 'COMPLETED'"
+                          class="btn btn-sm btn-success font-weight-bold px-2 shadow-2xs mr-1"
+                          title="ជំនួយការចុច៖ បានពិនិត្យរួចរាល់"
+                          @click="markAssistantReviewedAction(doc)"
                         >
-                          <i class="fas fa-download text-secondary"></i>
+                          <i class="fas fa-check mr-1"></i>ពិនិត្យរួច
                         </button>
 
-                        <!-- Edit Button (DG / Receptionist / Assistant / Admin) -->
+                        <!-- 5. អ្នកទទួលសម្រាប់ជ្រាប (Path A)៖ ទទួលជ្រាប 1-Click -->
                         <button
-                          v-if="canEditDocument(doc)"
-                          class="btn btn-outline-warning text-dark"
-                          title="កែប្រែព័ត៌មានឯកសារ (ករណីបញ្ចូលខុស)"
-                          @click="openEditModal(doc)"
+                          v-else-if="canAcknowledge(doc)"
+                          class="btn btn-sm btn-success font-weight-bold px-2 shadow-2xs mr-1"
+                          title="ទទួលជ្រាប និងបញ្ចប់ដំណើរការឯកសារ"
+                          @click="acknowledgeAction(doc)"
                         >
-                          <i class="fas fa-edit"></i>
+                          <i class="fas fa-check-double mr-1"></i>ទទួលជ្រាប
                         </button>
 
-                        <!-- Delete Button (DG / Receptionist / Assistant / Admin) -->
-                        <button
-                          v-if="canDeleteDocument(doc)"
-                          class="btn btn-outline-danger"
-                          title="លុបឯកសារ (ករណីបញ្ចូលខុស)"
-                          @click="deleteDocumentAction(doc)"
+                        <!-- 6. មន្ត្រីទទួលបន្ទុកឆ្លើយតប (Path B)៖ ធ្វើរបាយការណ៍ 1-Click -->
+                        <router-link
+                          v-else-if="canCreateReport(doc)"
+                          :to="{ name: 'outbound-documents', query: { link_inbound_id: doc.id } }"
+                          class="btn btn-sm btn-primary font-weight-bold px-2 shadow-2xs mr-1"
+                          title="បង្កើតរបាយការណ៍ ឬលិខិតឆ្លើយតប"
                         >
-                          <i class="fas fa-trash-alt"></i>
+                          <i class="fas fa-file-export mr-1"></i>ធ្វើរបាយការណ៍
+                        </router-link>
+
+                        <!-- 7. អ្នកទទួលឯកសារបញ្ជូនពី Draft -->
+                        <button
+                          v-else-if="canRegister && doc.status === 'RECEPTION_DRAFT'"
+                          class="btn btn-sm btn-primary font-weight-bold px-2 shadow-2xs mr-1"
+                          title="បញ្ជូនទៅអគ្គនាយក និងជំនួយការ"
+                          @click="sendToAssistantAction(doc)"
+                        >
+                          <i class="fas fa-paper-plane mr-1"></i>បញ្ជូន
+                        </button>
+
+                        <!-- Fallback Primary CTA: View Detail -->
+                        <button
+                          v-else
+                          class="btn btn-sm btn-outline-info px-2 mr-1"
+                          title="មើលព័ត៌មានលម្អិត & ប្រវត្តិលំហូរ"
+                          @click="openDetailModal(doc)"
+                        >
+                          <i class="fas fa-eye mr-1"></i>លម្អិត
+                        </button>
+
+                        <!-- Secondary Fast Action: Direct Smart Branch PDF Preview -->
+                        <button
+                          v-if="getEffectivePdfForViewer(doc)"
+                          class="btn btn-sm btn-outline-danger px-2 mr-1"
+                          :title="getEffectivePdfForViewer(doc)?.label"
+                          @click="previewEffectiveDoc(doc)"
+                        >
+                          <i class="fas fa-file-pdf"></i>
+                        </button>
+
+                        <!-- More Actions Dropdown Trigger (Teleported Popover — Never Clipped) -->
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-light border px-2"
+                          title="សកម្មភាពបន្ថែម"
+                          @click.stop="toggleRowActionMenu($event, doc)"
+                        >
+                          <i class="fas fa-ellipsis-v text-secondary"></i>
                         </button>
                       </div>
                     </td>
@@ -1083,201 +1100,273 @@
     <!-- ==================== MODAL 3: ចំណារឯកឧត្តមអគ្គនាយក (DG ANNOTATION) ==================== -->
     <Teleport to="body">
       <div class="custom-modal-backdrop" v-if="showDgAnnotateModal">
-        <div class="modal-dialog modal-lg modal-dialog-centered my-auto" style="width: 100%; max-width: 800px;">
-          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden">
-            <div class="modal-header bg-danger text-white py-3 px-4 flex-shrink-0 align-items-center">
-              <h5 class="modal-title font-khmer font-weight-bold mb-0">
+        <div
+          class="modal-dialog modal-xl modal-dialog-centered my-auto"
+          :style="selectedDoc?.original_file_path || selectedDoc?.annotated_file_path ? 'width: 96vw; max-width: 1400px;' : 'width: 100%; max-width: 820px;'"
+        >
+          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column" style="max-height: 94vh;">
+            <div class="modal-header bg-danger text-white py-2 px-4 flex-shrink-0 align-items-center">
+              <h5 class="modal-title font-khmer font-weight-bold mb-0 font-16">
                 <i class="fas fa-pen-nib mr-2"></i>ចំណារឯកឧត្តមអគ្គនាយក
+                <span class="badge badge-light text-danger ml-2 font-monospace">{{ selectedDoc?.general_inbound_number }}</span>
               </h5>
               <button type="button" class="close text-white" @click="showDgAnnotateModal = false">
                 <span aria-hidden="true">&times;</span>
               </button>
             </div>
-            <div class="modal-body p-4 font-khmer" style="max-height: calc(85vh - 120px); overflow-y: auto;">
-              <div class="alert alert-secondary py-2 font-13 mb-3">
-                លេខឯកសារ៖ <strong class="text-primary">{{ selectedDoc?.general_inbound_number }}</strong><br />
-                កម្មវត្ថុ៖ {{ selectedDoc?.title }}
-              </div>
 
-              <form @submit.prevent="submitDgAnnotate">
-                <!-- ខ្លឹមសារចំណារ -->
-                <div class="mb-3">
-                  <label class="form-label font-weight-bold">ខ្លឹមសារចំណាររបស់ឯកឧត្តមអគ្គនាយក <span class="text-danger">*</span></label>
-                  <textarea
-                    class="form-control"
-                    rows="3"
-                    placeholder="សូមកត់ត្រាខ្លឹមសារចំណារ..."
-                    v-model="dgAnnotateForm.dg_annotation"
-                    required
-                  ></textarea>
-                </div>
+            <form @submit.prevent="submitDgAnnotate" class="d-flex flex-column flex-grow-1 overflow-hidden">
+              <div class="modal-body p-3 font-khmer flex-grow-1 overflow-hidden">
+                <div class="row h-100" style="max-height: calc(94vh - 125px);">
+                  <!-- Left Panel: Interactive Direct PDF Annotator (if file exists) -->
+                  <div
+                    v-if="selectedDoc?.original_file_path || selectedDoc?.annotated_file_path"
+                    class="col-lg-7 mb-3 mb-lg-0 d-flex flex-column"
+                    style="height: calc(94vh - 135px); min-height: 440px;"
+                  >
+                    <PdfAnnotator
+                      ref="dgPdfAnnotatorRef"
+                      :file-url="selectedDoc?.annotated_file_path ? getViewAnnotatedUrl(selectedDoc.id) : getViewOriginalUrl(selectedDoc.id)"
+                      :is-annotated="Boolean(selectedDoc?.annotated_file_path)"
+                      :annotation-text="dgAnnotateForm.dg_annotation"
+                      :signer-name="userStore.name_kh || userStore.name || ''"
+                      :signer-title="userStore.position?.title_kh || ''"
+                      :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showInboundReviewSignatureModal = true"
+                    />
+                  </div>
 
-                <!-- កាលបរិច្ឆេទកំណត់ / Deadline -->
-                <div class="mb-3">
-                  <label class="form-label font-weight-bold text-danger">
-                    <i class="far fa-calendar-times mr-1"></i>កាលបរិច្ឆេទកំណត់ / Deadline (បើមាន)
-                  </label>
-                  <input
-                    type="date"
-                    class="form-control border-danger-subtle font-weight-bold"
-                    v-model="dgAnnotateForm.deadline"
-                  />
-                  <small class="text-muted">កំណត់កាលបរិច្ឆេទដែលត្រូវចាត់ចែង ឬឆ្លើយតបឱ្យបានរួចរាល់ (បើមាន)</small>
-                </div>
+                  <!-- Right Panel: Targets, Smart Annotation Box, Quick Phrases & Deadline -->
+                  <div
+                    :class="selectedDoc?.original_file_path || selectedDoc?.annotated_file_path ? 'col-lg-5' : 'col-12'"
+                    style="max-height: calc(94vh - 135px); overflow-y: auto;"
+                  >
+                    <div class="alert alert-secondary py-2 px-3 font-13 mb-3">
+                      <strong>កម្មវត្ថុ៖</strong> {{ selectedDoc?.title }}
+                    </div>
 
-                <!-- ជ្រើសរើសភាគីពាក់ព័ន្ធដើម្បីចាត់ចែង (នាយកដ្ឋាន, ការិយាល័យ, មន្ត្រី, ក្រុមការងារ) -->
-                <div class="mb-3">
-                  <div class="card border rounded-lg p-3 bg-light">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                      <label class="form-label font-weight-bold text-dark m-0">
-                        <i class="fas fa-sitemap text-danger mr-1"></i> ចំណារចាត់ចែងទៅកាន់ភាគីពាក់ព័ន្ធ (ជ្រើសរើសដើម្បីចាត់ចែង)
+                    <!-- ជ្រើសរើសភាគីពាក់ព័ន្ធដើម្បីចាត់ចែង (ជ្រើសភ្លាម -> ចូលប្រអប់ចំណារស្វ័យប្រវត្តិ!) -->
+                    <div class="mb-3">
+                      <div class="card border rounded-lg p-2 bg-light mb-0">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                          <label class="form-label font-weight-bold text-dark m-0 font-13">
+                            <i class="fas fa-sitemap text-danger mr-1"></i> ចំណារចាត់ចែងទៅកាន់ភាគីពាក់ព័ន្ធ
+                          </label>
+                          <span class="badge badge-dark">
+                            សរុប {{ dgAnnotateForm.department_ids.length + dgAnnotateForm.office_ids.length + dgAnnotateForm.user_ids.length + (dgAnnotateForm.working_group_ids ? dgAnnotateForm.working_group_ids.length : 0) }} គោលដៅ
+                          </span>
+                        </div>
+
+                        <!-- Section 1: Departments -->
+                        <div class="mb-2 bg-white p-2 rounded border">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-primary"><i class="fas fa-building mr-1"></i> ១. នាយកដ្ឋានគោលដៅ៖</strong>
+                            <span class="badge badge-primary">{{ dgAnnotateForm.department_ids.length }}</span>
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 95px; overflow-y: auto;">
+                            <label
+                              v-for="d in recipientOptions.departments"
+                              :key="'dg_dept_' + d.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="dgAnnotateForm.department_ids.includes(d.id) ? 'btn-primary text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="d.id"
+                                v-model="dgAnnotateForm.department_ids"
+                                @change="syncDgTargetsToAnnotation"
+                              />
+                              <i class="fas" :class="dgAnnotateForm.department_ids.includes(d.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ d.name_kh }}
+                            </label>
+                          </div>
+                        </div>
+
+                        <!-- Section 2: Offices -->
+                        <div class="mb-2 bg-white p-2 rounded border">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-info"><i class="fas fa-door-closed mr-1"></i> ២. ការិយាល័យគោលដៅ៖</strong>
+                            <span class="badge badge-info">{{ dgAnnotateForm.office_ids.length }}</span>
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 95px; overflow-y: auto;">
+                            <label
+                              v-for="o in recipientOptions.offices"
+                              :key="'dg_off_' + o.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="dgAnnotateForm.office_ids.includes(o.id) ? 'btn-info text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="o.id"
+                                v-model="dgAnnotateForm.office_ids"
+                                @change="syncDgTargetsToAnnotation"
+                              />
+                              <i class="fas" :class="dgAnnotateForm.office_ids.includes(o.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ o.name_kh }}
+                            </label>
+                          </div>
+                        </div>
+
+                        <!-- Section 3: Officers -->
+                        <div class="bg-white p-2 rounded border mb-2">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-success"><i class="fas fa-user-check mr-1"></i> ៣. មន្ត្រីទទួលបន្ទុកជាក់លាក់៖</strong>
+                            <span class="badge badge-success">{{ dgAnnotateForm.user_ids.length }}</span>
+                          </div>
+                          <div class="input-group input-group-sm mb-1">
+                            <input
+                              type="text"
+                              class="form-control"
+                              placeholder="ស្វែងរកឈ្មោះមន្ត្រី..."
+                              v-model="officerDgSearch"
+                            />
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 110px; overflow-y: auto;">
+                            <label
+                              v-for="u in filteredDgOfficerOptions"
+                              :key="'dg_usr_' + u.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="dgAnnotateForm.user_ids.includes(u.id) ? 'btn-success text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="u.id"
+                                v-model="dgAnnotateForm.user_ids"
+                                @change="syncDgTargetsToAnnotation"
+                              />
+                              <i class="fas" :class="dgAnnotateForm.user_ids.includes(u.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ u.name_kh || u.name }} <small v-if="u.position?.title_kh">({{ u.position.title_kh }})</small>
+                            </label>
+                          </div>
+                        </div>
+
+                        <!-- Section 4: Working Groups -->
+                        <div class="bg-white p-2 rounded border">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-indigo"><i class="fas fa-users-cog mr-1"></i> ៤. ក្រុមការងារ (Working Groups)៖</strong>
+                            <span class="badge badge-indigo text-white">{{ dgAnnotateForm.working_group_ids.length }}</span>
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 95px; overflow-y: auto;">
+                            <label
+                              v-for="wg in recipientOptions.working_groups"
+                              :key="'dg_wg_' + wg.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="dgAnnotateForm.working_group_ids.includes(wg.id) ? 'btn-indigo text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="wg.id"
+                                v-model="dgAnnotateForm.working_group_ids"
+                                @change="syncDgTargetsToAnnotation"
+                              />
+                              <i class="fas" :class="dgAnnotateForm.working_group_ids.includes(wg.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ wg.name_kh }}
+                              <span class="badge badge-light border ml-1 text-xs" v-if="wg.leader_name_kh && wg.leader_name_kh !== 'មិនទាន់កំណត់'">
+                                ប្រធាន៖ {{ wg.leader_name_kh }}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- ខ្លឹមសារចំណារ + Quick Phrases -->
+                    <div class="mb-3">
+                      <label class="form-label font-weight-bold font-13 mb-1">
+                        ខ្លឹមសារចំណាររបស់ឯកឧត្តមអគ្គនាយក <span class="text-danger">*</span>
                       </label>
-                      <span class="badge badge-dark">
-                        សរុប {{ dgAnnotateForm.department_ids.length + dgAnnotateForm.office_ids.length + dgAnnotateForm.user_ids.length + (dgAnnotateForm.working_group_ids ? dgAnnotateForm.working_group_ids.length : 0) }} គោលដៅ
-                      </span>
-                    </div>
-                    <small class="text-muted d-block mb-3">
-                      * ឯកឧត្តមអគ្គនាយកអាចជ្រើសរើសគោលដៅចាត់ចែងភ្លាមៗ (នាយកដ្ឋាន, ការិយាល័យ, មន្ត្រី ឬក្រុមការងារ)។
-                    </small>
-
-                    <!-- Section 1: Departments -->
-                    <div class="mb-3 bg-white p-2 rounded border">
-                      <div class="d-flex justify-content-between align-items-center mb-1">
-                        <strong class="font-13 text-primary"><i class="fas fa-building mr-1"></i> ១. នាយកដ្ឋានគោលដៅ៖</strong>
-                        <span class="badge badge-primary">{{ dgAnnotateForm.department_ids.length }} បានជ្រើស</span>
-                      </div>
-                      <div class="d-flex flex-wrap gap-2" style="max-height: 120px; overflow-y: auto;">
-                        <label
-                          v-for="d in recipientOptions.departments"
-                          :key="'dg_dept_' + d.id"
-                          class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
-                          :class="dgAnnotateForm.department_ids.includes(d.id) ? 'btn-primary text-white' : 'btn-light text-dark'"
+                      <textarea
+                        class="form-control font-13"
+                        rows="3"
+                        placeholder="ជ្រើសគោលដៅខាងលើ ដើម្បីបំពេញឈ្មោះស្វ័យប្រវត្តិ ឬវាយខ្លឹមសារចំណារ..."
+                        v-model="dgAnnotateForm.dg_annotation"
+                        required
+                      ></textarea>
+                      <!-- Quick Phrases -->
+                      <div class="d-flex flex-wrap align-items-center mt-1">
+                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <button
+                          v-for="phrase in quickAnnotationPhrases"
+                          :key="'dg_q_' + phrase"
+                          type="button"
+                          class="btn btn-xs btn-outline-primary mr-1 mb-1 font-11 py-0 px-2"
+                          @click="applyDgQuickPhrase(phrase)"
                         >
-                          <input
-                            type="checkbox"
-                            class="d-none"
-                            :value="d.id"
-                            v-model="dgAnnotateForm.department_ids"
-                            @change="syncDgTargetsToAnnotation"
-                          />
-                          <i class="fas" :class="dgAnnotateForm.department_ids.includes(d.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
-                          {{ d.name_kh }}
-                        </label>
+                          {{ phrase }}
+                        </button>
                       </div>
                     </div>
 
-                    <!-- Section 2: Offices -->
-                    <div class="mb-3 bg-white p-2 rounded border">
-                      <div class="d-flex justify-content-between align-items-center mb-1">
-                        <strong class="font-13 text-info"><i class="fas fa-door-closed mr-1"></i> ២. ការិយាល័យគោលដៅ៖</strong>
-                        <span class="badge badge-info">{{ dgAnnotateForm.office_ids.length }} បានជ្រើស</span>
-                      </div>
-                      <div class="d-flex flex-wrap gap-2" style="max-height: 130px; overflow-y: auto;">
-                        <label
-                          v-for="o in recipientOptions.offices"
-                          :key="'dg_off_' + o.id"
-                          class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
-                          :class="dgAnnotateForm.office_ids.includes(o.id) ? 'btn-info text-white' : 'btn-light text-dark'"
-                        >
-                          <input
-                            type="checkbox"
-                            class="d-none"
-                            :value="o.id"
-                            v-model="dgAnnotateForm.office_ids"
-                            @change="syncDgTargetsToAnnotation"
-                          />
-                          <i class="fas" :class="dgAnnotateForm.office_ids.includes(o.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
-                          {{ o.name_kh }}
+                    <!-- កាលបរិច្ឆេទកំណត់ (Deadline) & ប្រភេទចំណារ -->
+                    <div class="row mb-2">
+                      <div class="col-sm-6 mb-2">
+                        <label class="form-label font-weight-bold text-danger font-12 mb-1">
+                          <i class="far fa-calendar-times mr-1"></i>កាលកំណត់ (Deadline)
                         </label>
-                      </div>
-                    </div>
-
-                    <!-- Section 3: Officers -->
-                    <div class="bg-white p-2 rounded border mb-3">
-                      <div class="d-flex justify-content-between align-items-center mb-1">
-                        <strong class="font-13 text-success"><i class="fas fa-user-check mr-1"></i> ៣. មន្ត្រីទទួលបន្ទុកជាក់លាក់៖</strong>
-                        <span class="badge badge-success">{{ dgAnnotateForm.user_ids.length }} បានជ្រើស</span>
-                      </div>
-                      <div class="input-group input-group-sm mb-2">
                         <input
-                          type="text"
-                          class="form-control"
-                          placeholder="ស្វែងរកឈ្មោះមន្ត្រី..."
-                          v-model="officerDgSearch"
+                          type="date"
+                          class="form-control form-control-sm border-danger-subtle font-weight-bold"
+                          v-model="dgAnnotateForm.deadline"
                         />
                       </div>
-                      <div class="d-flex flex-wrap gap-2" style="max-height: 140px; overflow-y: auto;">
-                        <label
-                          v-for="u in filteredDgOfficerOptions"
-                          :key="'dg_usr_' + u.id"
-                          class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
-                          :class="dgAnnotateForm.user_ids.includes(u.id) ? 'btn-success text-white' : 'btn-light text-dark'"
-                        >
-                          <input
-                            type="checkbox"
-                            class="d-none"
-                            :value="u.id"
-                            v-model="dgAnnotateForm.user_ids"
-                            @change="syncDgTargetsToAnnotation"
-                          />
-                          <i class="fas" :class="dgAnnotateForm.user_ids.includes(u.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
-                          {{ u.name_kh || u.name }} <small v-if="u.position?.title_kh">({{ u.position.title_kh }})</small>
+                      <div class="col-sm-6 mb-2">
+                        <label class="form-label font-weight-bold text-dark font-12 mb-1">
+                          <i class="fas fa-reply mr-1 text-warning"></i>តម្រូវការឆ្លើយតប
                         </label>
+                        <div class="btn-group btn-group-sm d-flex w-100">
+                          <button
+                            type="button"
+                            class="btn flex-fill"
+                            :class="!dgAnnotateForm.is_response_required ? 'btn-success font-weight-bold' : 'btn-outline-secondary'"
+                            @click="dgAnnotateForm.is_response_required = false"
+                          >
+                            សម្រាប់ជ្រាប
+                          </button>
+                          <button
+                            type="button"
+                            class="btn flex-fill"
+                            :class="dgAnnotateForm.is_response_required ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-secondary'"
+                            @click="dgAnnotateForm.is_response_required = true"
+                          >
+                            ត្រូវឆ្លើយតប
+                          </button>
+                        </div>
                       </div>
                     </div>
 
-                    <!-- Section 4: Working Groups -->
-                    <div class="bg-white p-2 rounded border">
-                      <div class="d-flex justify-content-between align-items-center mb-1">
-                        <strong class="font-13 text-indigo"><i class="fas fa-users-cog mr-1"></i> ៤. ក្រុមការងារ (Working Groups)៖</strong>
-                        <span class="badge badge-indigo text-white">{{ dgAnnotateForm.working_group_ids.length }} បានជ្រើស</span>
-                      </div>
-                      <div class="d-flex flex-wrap gap-2" style="max-height: 130px; overflow-y: auto;">
-                        <label
-                          v-for="wg in recipientOptions.working_groups"
-                          :key="'dg_wg_' + wg.id"
-                          class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
-                          :class="dgAnnotateForm.working_group_ids.includes(wg.id) ? 'btn-indigo text-white' : 'btn-light text-dark'"
-                        >
-                          <input
-                            type="checkbox"
-                            class="d-none"
-                            :value="wg.id"
-                            v-model="dgAnnotateForm.working_group_ids"
-                            @change="syncDgTargetsToAnnotation"
-                          />
-                          <i class="fas" :class="dgAnnotateForm.working_group_ids.includes(wg.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
-                          {{ wg.name_kh }}
-                          <span class="badge badge-light border ml-1 text-xs" v-if="wg.leader_name_kh && wg.leader_name_kh !== 'មិនទាន់កំណត់'">
-                            ប្រធាន៖ {{ wg.leader_name_kh }}
-                          </span>
-                        </label>
-                      </div>
+                    <!-- Dispatch Notes (Optional) -->
+                    <div class="mb-2" v-if="dgAnnotateForm.department_ids.length > 0 || dgAnnotateForm.office_ids.length > 0 || dgAnnotateForm.user_ids.length > 0 || dgAnnotateForm.working_group_ids.length > 0">
+                      <label class="form-label font-weight-bold font-12 mb-1">សេចក្តីណែនាំបន្ថែម (បើមាន)</label>
+                      <textarea
+                        class="form-control form-control-sm"
+                        rows="2"
+                        placeholder="កំណត់សម្គាល់បន្ថែម..."
+                        v-model="dgAnnotateForm.dispatch_notes"
+                      ></textarea>
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <!-- Dispatch Notes -->
-                <div class="mb-3" v-if="dgAnnotateForm.department_ids.length > 0 || dgAnnotateForm.office_ids.length > 0 || dgAnnotateForm.user_ids.length > 0 || dgAnnotateForm.working_group_ids.length > 0">
-                  <label class="form-label font-weight-bold">សេចក្តីណែនាំបន្ថែមសម្រាប់អ្នកទទួល</label>
-                  <textarea
-                    class="form-control"
-                    rows="2"
-                    placeholder="កំណត់សម្គាល់បន្ថែម ឬសេចក្តីណែនាំ..."
-                    v-model="dgAnnotateForm.dispatch_notes"
-                  ></textarea>
-                </div>
-
-                <div class="modal-footer px-0 pb-0 pt-3 border-top">
-                  <button type="button" class="btn btn-secondary" @click="showDgAnnotateModal = false">បោះបង់</button>
+              <div class="modal-footer bg-light py-2 px-4 border-top flex-shrink-0 font-khmer justify-content-between">
+                <small class="text-muted">
+                  <i class="fas fa-file-pdf text-danger mr-1"></i>
+                  បើបានដាក់ប្រអប់ចំណារ ឬគូសលើ PDF ប្រព័ន្ធនឹងភ្ជាប់ចូលឯកសារ PDF ដោយស្វ័យប្រវត្តិ។
+                </small>
+                <div>
+                  <button type="button" class="btn btn-secondary mr-2" @click="showDgAnnotateModal = false">បោះបង់</button>
                   <button type="submit" class="btn btn-danger font-weight-bold" :disabled="submitting">
                     <span v-if="submitting" class="spinner-border spinner-border-sm mr-1"></span>
                     <i class="fas" :class="(dgAnnotateForm.department_ids.length > 0 || dgAnnotateForm.office_ids.length > 0 || dgAnnotateForm.user_ids.length > 0 || dgAnnotateForm.working_group_ids.length > 0) ? 'fa-paper-plane mr-1' : 'fa-save mr-1'"></i>
                     {{ (dgAnnotateForm.department_ids.length > 0 || dgAnnotateForm.office_ids.length > 0 || dgAnnotateForm.user_ids.length > 0 || dgAnnotateForm.working_group_ids.length > 0) ? 'រក្សាទុកចំណារ និងចាត់ចែងភ្លាមៗ' : 'រក្សាទុកចំណារ' }}
                   </button>
                 </div>
-              </form>
-            </div>
+              </div>
+            </form>
           </div>
         </div>
       </div>
@@ -1290,16 +1379,34 @@
     <!-- ==================== MODAL 6: ថ្នាក់ដឹកនាំពិនិត្យ និងចារឆ្លង (LEADERSHIP REVIEW & APPROVAL) ==================== -->
     <Teleport to="body">
       <div class="custom-modal-backdrop" v-if="showReviewResponseModal">
-        <div class="modal-dialog modal-dialog-centered my-auto" :style="responseReviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 650px;'">
-          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden">
-            <div class="modal-header bg-dark-custom text-white py-3 px-4 flex-shrink-0 align-items-center d-flex justify-content-between">
-              <h5 class="modal-title font-khmer font-weight-bold mb-0">
-                <i class="fas fa-clipboard-check text-warning mr-2"></i>
-                <span v-if="responseReviewStep === 'form'">ពិនិត្យ និងចារឆ្លងលិខិតរដ្ឋបាល</span>
+        <div
+          class="modal-dialog modal-dialog-centered my-auto"
+          :style="isPdfResponse(selectedResponse) ? 'width: 96vw; max-width: 1400px;' : (responseReviewStep === 'position' ? 'width: 100%; max-width: 980px;' : 'width: 100%; max-width: 650px;')"
+        >
+          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column" style="max-height: 94vh;">
+            <div
+              class="modal-header text-white py-2 px-4 flex-shrink-0 align-items-center d-flex justify-content-between"
+              :class="isPdfResponse(selectedResponse) ? (isDg ? 'bg-danger' : 'bg-primary') : 'bg-dark-custom'"
+            >
+              <h5 class="modal-title font-khmer font-weight-bold mb-0 font-16">
+                <i
+                  class="fas mr-2"
+                  :class="isPdfResponse(selectedResponse) ? (isDg ? 'fa-pen-nib' : 'fa-directions') : 'fa-clipboard-check text-warning'"
+                ></i>
+                <span v-if="isPdfResponse(selectedResponse)">
+                  {{ isDg ? 'ចំណារឯកភាពឯកឧត្តមអគ្គនាយកលើ PDF' : 'ចារឆ្លងឯកសារតាម PDF' }}
+                  <span
+                    class="badge badge-light ml-2 font-monospace font-12"
+                    :class="isDg ? 'text-danger' : 'text-primary'"
+                  >
+                    {{ selectedResponse?.response_number || 'PDF' }}
+                  </span>
+                </span>
+                <span v-else-if="responseReviewStep === 'form'">ពិនិត្យ និងចារឆ្លងលិខិតរដ្ឋបាល</span>
                 <span v-else>រៀបចំទីតាំងមតិយោបល់ & ហត្ថលេខាលើរបាយការណ៍</span>
               </h5>
               <div class="d-flex align-items-center">
-                <span v-if="responseReviewStep === 'position'" class="badge badge-light text-primary font-weight-bold mr-3 px-2 py-1">
+                <span v-if="!isPdfResponse(selectedResponse) && responseReviewStep === 'position'" class="badge badge-light text-primary font-weight-bold mr-3 px-2 py-1">
                   ជំហានទី ២ / ២
                 </span>
                 <button type="button" class="close text-white" @click="showReviewResponseModal = false">
@@ -1308,6 +1415,204 @@
               </div>
             </div>
 
+            <!-- PDF-MODE SPLIT-VIEW REVIEW (គំរូដូចឯកសារចូល ១០០%) -->
+            <template v-if="isPdfResponse(selectedResponse)">
+              <div class="modal-body p-3 bg-light flex-grow-1 overflow-hidden font-khmer">
+                <div class="row h-100" style="max-height: calc(94vh - 125px);">
+                  <div class="col-lg-7 mb-3 mb-lg-0 d-flex flex-column" style="height: calc(94vh - 135px); min-height: 440px;">
+                    <PdfAnnotator
+                      ref="responsePdfAnnotatorRef"
+                      :file-url="getViewResponseUrl(selectedResponse.id)"
+                      :is-annotated="(selectedResponse?.approvals?.length || 0) > 1"
+                      :annotation-text="reviewActionForm.comment"
+                      :signer-name="userStore.name_kh || userStore.name || ''"
+                      :signer-title="userStore.position?.title_kh || ''"
+                      :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showInboundReviewSignatureModal = true"
+                    />
+                  </div>
+                  <div class="col-lg-5" style="max-height: calc(94vh - 135px); overflow-y: auto;">
+                    <!-- 1. Document Summary & Previous Remarks Card -->
+                    <div class="card border rounded-lg p-2 bg-white mb-3 shadow-xs">
+                      <div class="font-weight-bold font-13 text-dark mb-1">
+                        <span class="text-muted font-weight-normal">កម្មវត្ថុ៖</span> {{ selectedResponse?.title }}
+                      </div>
+                      <div class="small text-muted">
+                        ឯកសារដើមលេខ៖ <strong class="text-primary">{{ selectedDoc?.general_inbound_number || '-' }}</strong>
+                        <span class="mx-2">•</span>
+                        អ្នករៀបចំ៖ <strong>{{ selectedResponse?.drafted_by_user?.name_kh || selectedResponse?.drafted_by_user?.name || '-' }}</strong>
+                      </div>
+                      <div v-if="inboundResponsePriorRemarks.length > 0" class="mt-2 pt-2 border-top">
+                        <span class="text-primary small font-weight-bold d-block mb-1">
+                          <i class="fas fa-history mr-1"></i>ប្រវត្តិមតិយោបល់មុនៗ ({{ inboundResponsePriorRemarks.length }})៖
+                        </span>
+                        <div style="max-height: 105px; overflow-y: auto;">
+                          <div
+                            v-for="app in inboundResponsePriorRemarks"
+                            :key="'inb_prior_' + app.id"
+                            class="p-1 px-2 mb-1 rounded bg-light border font-11"
+                          >
+                            <div class="d-flex justify-content-between align-items-center">
+                              <strong class="text-dark">
+                                {{ app.user?.name_kh || app.user?.name }}
+                                <span v-if="app.user?.position?.title_kh" class="text-muted font-weight-normal">({{ app.user.position.title_kh }})</span>
+                              </strong>
+                              <span class="text-muted font-10">{{ formatDateTimeKh(app.created_at) }}</span>
+                            </div>
+                            <div class="text-dark mt-0" style="white-space: pre-line;">{{ app.comment }}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- 2. Segmented Action Toggle -->
+                    <div class="form-group mb-3">
+                      <label class="font-weight-bold text-dark font-13 mb-1">សកម្មភាពសម្រេច <span class="text-danger">*</span></label>
+                      <div class="btn-group btn-group-sm w-100 shadow-xs">
+                        <button
+                          v-if="!isDg"
+                          type="button"
+                          class="btn font-khmer font-weight-bold"
+                          :class="reviewActionForm.action === 'FORWARD' ? 'btn-primary' : 'btn-outline-primary bg-white'"
+                          @click="onResponseReviewActionChange('FORWARD')"
+                        >
+                          <i class="fas fa-share mr-1"></i> ចារបញ្ជូនបន្ត
+                        </button>
+                        <button
+                          v-if="isDg"
+                          type="button"
+                          class="btn font-khmer font-weight-bold"
+                          :class="reviewActionForm.action === 'DG_APPROVE' ? 'btn-success' : 'btn-outline-success bg-white'"
+                          @click="onResponseReviewActionChange('DG_APPROVE')"
+                        >
+                          <i class="fas fa-check-double mr-1"></i> ឯកភាព
+                        </button>
+                        <button
+                          type="button"
+                          class="btn font-khmer font-weight-bold"
+                          :class="reviewActionForm.action === 'RETURN' ? 'btn-danger' : 'btn-outline-danger bg-white'"
+                          @click="onResponseReviewActionChange('RETURN')"
+                        >
+                          <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- 3. 1-Click Searchable Leader Pill Selector -->
+                    <div class="mb-3" v-if="reviewActionForm.action === 'FORWARD'">
+                      <div class="card border rounded-lg p-2 bg-white mb-0 shadow-xs">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                          <label class="font-weight-bold text-dark m-0 font-13">
+                            <i class="fas fa-user-tie text-primary mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span>
+                          </label>
+                          <span class="badge" :class="reviewActionForm.forwarded_to_id ? 'badge-primary' : 'badge-secondary'">
+                            {{ reviewActionForm.forwarded_to_id ? 'បានជ្រើស ១' : 'មិនទាន់ជ្រើស' }}
+                          </span>
+                        </div>
+                        <div v-if="availableResponseCandidates.length > 5" class="input-group input-group-sm mb-2">
+                          <input
+                            type="text"
+                            class="form-control"
+                            placeholder="ស្វែងរកឈ្មោះ ឬតួនាទីថ្នាក់ដឹកនាំ..."
+                            v-model="responseReviewCandidateSearch"
+                          />
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 145px; overflow-y: auto;">
+                          <button
+                            v-for="u in filteredResponseReviewCandidates"
+                            :key="'inb_pdf_pill_' + u.id"
+                            type="button"
+                            class="btn btn-xs text-left font-khmer border px-2 py-1"
+                            :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'btn-primary text-white font-weight-bold shadow-xs' : 'btn-light text-dark'"
+                            @click="selectResponseReviewRecipient(u)"
+                          >
+                            <i
+                              class="fas mr-1"
+                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"
+                            ></i>
+                            <span>{{ u.name_kh || u.name }}</span>
+                            <small
+                              v-if="u.position?.title_kh"
+                              class="ml-1"
+                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'text-white-50' : 'text-muted'"
+                            >
+                              ({{ u.position.title_kh }})
+                            </small>
+                          </button>
+                          <div v-if="filteredResponseReviewCandidates.length === 0" class="text-muted font-12 p-1">
+                            ពុំមានថ្នាក់ដឹកនាំដែលអាចឆ្លងបន្តបានឡើយ
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Response Number (DG Approve) -->
+                    <div class="form-group mb-3" v-if="reviewActionForm.action === 'DG_APPROVE'">
+                      <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ</label>
+                      <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewActionForm.response_number" />
+                    </div>
+
+                    <!-- 4. Smart Auto-Fill Comment Box + Prefix-Preserving Quick Phrases -->
+                    <div class="form-group mb-2">
+                      <label class="font-weight-bold text-dark font-13 mb-1">
+                        {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
+                      </label>
+                      <textarea
+                        class="form-control font-13"
+                        rows="3"
+                        placeholder="ជ្រើសថ្នាក់ដឹកនាំខាងលើ ដើម្បីបំពេញឈ្មោះគោរពជូនស្វ័យប្រវត្តិ ឬវាយមតិយោបល់ (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
+                        v-model="reviewActionForm.comment"
+                      ></textarea>
+                      <div class="d-flex flex-wrap align-items-center mt-1">
+                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <button
+                          v-for="phrase in currentResponseReviewQuickPhrases"
+                          :key="'inb_ob_q_' + phrase"
+                          type="button"
+                          class="btn btn-xs mr-1 mb-1 font-11 py-0 px-2"
+                          :class="reviewActionForm.action === 'RETURN' ? 'btn-outline-danger' : (reviewActionForm.action === 'DG_APPROVE' ? 'btn-outline-success font-weight-bold' : 'btn-outline-primary')"
+                          @click="applyResponseReviewQuickPhrase(phrase)"
+                        >
+                          {{ phrase }}
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- 5. Signature Setup Shortcut -->
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded bg-white border mt-2">
+                      <div class="small text-muted">
+                        <i class="fas fa-signature text-primary mr-1"></i>
+                        {{ userStore.signature_image ? 'មានរូបហត្ថលេខារួចរាល់' : 'មិនទាន់មានរូបហត្ថលេខា' }}
+                      </div>
+                      <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" @click="showInboundReviewSignatureModal = true">
+                        <i class="fas fa-pen mr-1"></i> {{ userStore.signature_image ? 'កែប្រែហត្ថលេខា' : '+ បង្ហោះហត្ថលេខា' }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="modal-footer bg-light py-2 px-4 border-top justify-content-between flex-shrink-0 font-khmer">
+                <small class="text-muted d-none d-md-inline">
+                  <i class="fas fa-layer-group text-primary mr-1"></i>
+                  បើបានចារបន្ថែមលើ PDF ប្រព័ន្ធនឹងរក្សាទុកចំណាររបស់លោកអ្នកបន្តលើ PDF ដោយស្វ័យប្រវត្តិ។
+                </small>
+                <div class="ml-auto">
+                  <button type="button" class="btn btn-secondary mr-2 px-3" @click="showReviewResponseModal = false">បោះបង់</button>
+                  <button v-if="reviewActionForm.action !== 'RETURN'" type="button" class="btn btn-warning px-3 font-weight-bold mr-2 text-dark shadow-xs" @click="saveAndHoldResponseReview" :disabled="submittingReview">
+                    <i class="fas fa-save mr-1"></i> រក្សាទុកក្នុងដៃសិន
+                  </button>
+                  <button type="button" class="btn px-4 font-weight-bold" :class="reviewActionForm.action === 'RETURN' ? 'btn-danger' : (reviewActionForm.action === 'DG_APPROVE' ? 'btn-success' : 'btn-primary')" @click="submitReviewAction" :disabled="submittingReview">
+                    <span v-if="submittingReview" class="spinner-border spinner-border-sm mr-1"></span>
+                    <i v-else class="fas mr-1" :class="reviewActionForm.action === 'RETURN' ? 'fa-undo' : (reviewActionForm.action === 'DG_APPROVE' ? 'fa-check-double' : 'fa-paper-plane')"></i>
+                    {{ reviewActionForm.action === 'RETURN' ? 'បញ្ជូនត្រឡប់កែសម្រួល' : (reviewActionForm.action === 'DG_APPROVE' ? 'ឯកភាព & រក្សាទុក PDF' : 'យល់ព្រម & ចារឆ្លងបន្ត') }}
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- EXISTING HTML-EDITOR RESPONSE REVIEW -->
+            <template v-else>
             <!-- STEP 1: FORM -->
             <div class="modal-body p-4 font-khmer" v-if="responseReviewStep === 'form'">
               <!-- Document Summary -->
@@ -1578,13 +1883,16 @@
                 </template>
               </div>
             </div>
+            </template>
           </div>
         </div>
       </div>
     </Teleport>
 
-    <!-- Inbound Review Signature Modal -->
-    <SignatureModal v-model:show="showInboundReviewSignatureModal" />
+    <!-- Inbound Review / Annotation Signature Modal -->
+    <Teleport to="body">
+      <SignatureModal v-model:show="showInboundReviewSignatureModal" @saved="onInboundSignatureSaved" />
+    </Teleport>
 
     <!-- ==================== MODAL 7: មើលព័ត៌មានលម្អិត & ប្រវត្តិលំហូរ (DETAIL & AUDIT) ==================== -->
     <Teleport to="body">
@@ -1713,13 +2021,13 @@
                           </a>
                         </div>
 
-                        <!-- Annotated Scan -->
+                        <!-- Annotated Scan (Master DG PDF) -->
                         <div class="btn-group mb-2" v-if="selectedDoc.annotated_file_path">
                           <button
                             type="button"
                             class="btn btn-sm btn-outline-danger font-khmer"
                             @click="previewAnnotatedDoc(selectedDoc)"
-                            title="មើលឯកសារមានចំណារ"
+                            title="មើលឯកសារមានចំណារឯកឧត្តមអគ្គនាយក"
                           >
                             <i class="fas fa-signature text-danger mr-1"></i> មើលចំណារអគ្គនាយក (PDF)
                           </button>
@@ -1738,45 +2046,138 @@
                 </div>
               </div>
 
-              <!-- Right Column: Flow Movements & Response History -->
+              <!-- Right Column: Parallel Branch Progress & PDFs (Tab 1) | Activity Timeline (Tab 2) | Response Flow (Tab 3) -->
               <div class="col-lg-5 mb-3">
                 <div class="card border rounded-lg h-100 shadow-sm d-flex flex-column">
-                  <!-- Tab Header: Inbound Movements & Response Flow -->
+                  <!-- Tab Header -->
                   <div class="card-header bg-light py-2 px-3 border-bottom d-flex justify-content-between align-items-center flex-shrink-0">
                     <div class="d-flex align-items-center flex-wrap gap-1">
                       <button
+                        v-if="getVisibleBranchTree(selectedDoc).length > 0"
                         type="button"
-                        class="btn btn-sm mr-1 font-khmer font-weight-bold"
-                        :class="detailFlowTab === 'inbound' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
-                        @click="detailFlowTab = 'inbound'"
+                        class="btn btn-sm mr-1 mb-1 font-khmer font-weight-bold"
+                        :class="detailFlowTab === 'branches' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
+                        @click="detailFlowTab = 'branches'"
                       >
-                        <i class="fas fa-history mr-1"></i> លំហូរឯកសារចូល
-                        <span class="badge badge-light ml-1" v-if="selectedDoc.movements?.length">{{ selectedDoc.movements.length }}</span>
+                        <i class="fas fa-code-branch mr-1"></i> វឌ្ឍនភាពសាខា & PDF
+                        <span class="badge badge-light ml-1">{{ getVisibleBranchTree(selectedDoc).length }}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-sm mr-1 mb-1 font-khmer font-weight-bold"
+                        :class="detailFlowTab === 'timeline' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
+                        @click="detailFlowTab = 'timeline'"
+                      >
+                        <i class="fas fa-history mr-1"></i> ប្រវត្តិសកម្មភាព
+                        <span class="badge badge-light ml-1" v-if="getVisibleMovements(selectedDoc).length">{{ getVisibleMovements(selectedDoc).length }}</span>
                       </button>
 
                       <button
                         v-if="selectedDoc.responses && selectedDoc.responses.length > 0"
                         type="button"
-                        class="btn btn-sm font-khmer font-weight-bold"
+                        class="btn btn-sm mb-1 font-khmer font-weight-bold"
                         :class="detailFlowTab === 'responses' ? 'btn-info text-white shadow-xs' : 'btn-outline-info'"
                         @click="detailFlowTab = 'responses'"
                       >
-                        <i class="fas fa-file-signature mr-1"></i> លំហូរឆ្លងរបាយការណ៍
+                        <i class="fas fa-file-signature mr-1"></i> របាយការណ៍
                         <span class="badge badge-light ml-1">{{ selectedDoc.responses.length }}</span>
                       </button>
                     </div>
-
-                    <span class="badge badge-warning text-dark font-11" v-if="selectedDoc.responses && selectedDoc.responses.length > 0 && detailFlowTab === 'inbound'">
-                      <i class="fas fa-reply mr-1"></i> មានរបាយការណ៍
-                    </span>
                   </div>
 
-                  <div class="card-body p-3 overflow-auto flex-grow-1 font-13" style="max-height: 540px;">
-                    <!-- TAB 1: Inbound Movements Flow with User Holding Duration -->
-                    <div v-if="detailFlowTab === 'inbound'">
-                      <div class="timeline" v-if="selectedDoc.movements && selectedDoc.movements.length > 0">
+                  <div class="card-body p-3 overflow-auto flex-grow-1 font-13" style="max-height: 560px;">
+                    <!-- TAB 1: Parallel Branches Progress & Per-Branch Annotated PDFs -->
+                    <div v-if="detailFlowTab === 'branches'">
+                      <div v-if="getVisibleBranchTree(selectedDoc).length > 0">
                         <div
-                          v-for="(m, mIdx) in selectedDoc.movements"
+                          v-for="branch in getVisibleBranchTree(selectedDoc)"
+                          :key="'branch_' + branch.root.id"
+                          class="border rounded p-2 mb-2 bg-light"
+                        >
+                          <div class="d-flex justify-content-between align-items-start flex-wrap gap-1">
+                            <div>
+                              <strong class="text-dark font-13">{{ branch.root.target_label_kh }}</strong>
+                              <span class="badge ml-2 font-11" :class="getAssignmentStatusBadge(branch.root.status).cls">
+                                {{ getAssignmentStatusBadge(branch.root.status).label }}
+                              </span>
+                              <div v-if="branch.root.instruction" class="small text-muted mt-1">
+                                <i class="fas fa-comment-alt mr-1"></i>{{ branch.root.instruction }}
+                              </div>
+                            </div>
+                            <div v-if="branch.root.annotated_file_path" class="btn-group btn-group-xs">
+                              <button
+                                type="button"
+                                class="btn btn-xs btn-outline-primary font-khmer"
+                                @click="previewAssignmentAnnotatedDoc(branch.root)"
+                                title="មើល PDF ចំណារសាខានេះ"
+                              >
+                                <i class="fas fa-file-pdf text-danger mr-1"></i>PDF សាខា
+                              </button>
+                              <a
+                                :href="getDownloadAssignmentAnnotatedUrl(branch.root.id)"
+                                download
+                                class="btn btn-xs btn-outline-secondary"
+                                title="ទាញយក PDF សាខា"
+                              >
+                                <i class="fas fa-download"></i>
+                              </a>
+                            </div>
+                          </div>
+
+                          <!-- Sub-assignments inside this branch -->
+                          <div v-if="branch.children.length > 0" class="pl-3 mt-2 border-left border-primary">
+                            <div
+                              v-for="child in branch.children"
+                              :key="'sub_' + child.id"
+                              class="bg-white border rounded px-2 py-1 mb-1 d-flex justify-content-between align-items-center flex-wrap gap-1"
+                            >
+                              <div class="font-12">
+                                <i class="fas fa-level-up-alt fa-rotate-90 text-muted mr-1"></i>
+                                <strong class="text-dark">{{ child.target_label_kh }}</strong>
+                                <span class="badge ml-1 font-10" :class="getAssignmentStatusBadge(child.status).cls">
+                                  {{ getAssignmentStatusBadge(child.status).label }}
+                                </span>
+                                <div v-if="child.assigned_by_user" class="small text-muted pl-3">
+                                  ចាត់ដោយ៖ {{ child.assigned_by_user.name_kh || child.assigned_by_user.name }}
+                                </div>
+                                <div v-if="child.instruction" class="small text-secondary pl-3">
+                                  <em>«{{ child.instruction }}»</em>
+                                </div>
+                              </div>
+                              <div v-if="child.annotated_file_path" class="btn-group btn-group-xs">
+                                <button
+                                  type="button"
+                                  class="btn btn-xs btn-outline-danger font-khmer"
+                                  @click="previewAssignmentAnnotatedDoc(child)"
+                                  title="មើល PDF មានចំណារបន្តរបស់សាខានេះ"
+                                >
+                                  <i class="fas fa-file-pdf mr-1"></i>PDF ចំណារបន្ត
+                                </button>
+                                <a
+                                  :href="getDownloadAssignmentAnnotatedUrl(child.id)"
+                                  download
+                                  class="btn btn-xs btn-outline-secondary"
+                                  title="ទាញយក PDF ចំណារបន្ត"
+                                >
+                                  <i class="fas fa-download"></i>
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div v-else class="text-muted text-center py-4">
+                        <i class="fas fa-code-branch fa-2x text-black-50 mb-2 d-block"></i>
+                        មិនទាន់មានការចាត់ចែងតាមសាខាឡើយ
+                      </div>
+                    </div>
+
+                    <!-- TAB 2: Branch-Scoped Activity Timeline (Audit Log) -->
+                    <div v-else-if="detailFlowTab === 'timeline'">
+                      <div class="timeline" v-if="getVisibleMovements(selectedDoc).length > 0">
+                        <div
+                          v-for="(m, mIdx) in getVisibleMovements(selectedDoc)"
                           :key="m.id"
                           class="mb-3 pl-3 border-left border-primary position-relative timeline-step"
                         >
@@ -1794,14 +2195,14 @@
                             <span class="text-secondary ml-1" v-if="m.user?.position?.title_kh">({{ m.user.position.title_kh }})</span>
                           </div>
 
-                          <!-- Holding duration badge: រយៈពេលដែលស្ថិតនៅក្នុងដៃ User -->
+                          <!-- Holding duration badge -->
                           <div class="my-1">
                             <span
                               class="badge font-11 py-1 px-2 shadow-2xs"
-                              :class="mIdx === selectedDoc.movements.length - 1 && selectedDoc.status !== 'COMPLETED' ? 'badge-warning text-dark' : 'badge-light border text-dark'"
+                              :class="mIdx === getVisibleMovements(selectedDoc).length - 1 && selectedDoc.status !== 'COMPLETED' ? 'badge-warning text-dark' : 'badge-light border text-dark'"
                             >
-                              <i class="fas fa-stopwatch mr-1" :class="mIdx === selectedDoc.movements.length - 1 && selectedDoc.status !== 'COMPLETED' ? 'text-danger' : 'text-primary'"></i>
-                              <strong>រយៈពេលកាន់កាប់៖</strong> {{ getMovementDuration(m, mIdx, selectedDoc.movements, selectedDoc) }}
+                              <i class="fas fa-stopwatch mr-1" :class="mIdx === getVisibleMovements(selectedDoc).length - 1 && selectedDoc.status !== 'COMPLETED' ? 'text-danger' : 'text-primary'"></i>
+                              <strong>រយៈពេលកាន់កាប់៖</strong> {{ getMovementDuration(m, mIdx, getVisibleMovements(selectedDoc), selectedDoc) }}
                             </span>
                           </div>
 
@@ -2048,7 +2449,7 @@
       </div>
     </Teleport>
 
-    <!-- 8. Modal ចាត់ចែង និងបញ្ជូនបន្តតាមឋានានុក្រម (Cascading Forward Modal) -->
+    <!-- 8. Modal ចាត់ចែង និងបញ្ជូនបន្តតាមឋានានុក្រម (Cascading Forward Modal + Direct PDF Annotator) -->
     <Teleport to="body">
       <div
         class="modal fade show d-block font-khmer"
@@ -2056,163 +2457,203 @@
         v-if="showForwardModal && selectedDoc"
         style="background: rgba(0, 0, 0, 0.6); z-index: 1060;"
       >
-        <div class="modal-dialog modal-lg modal-dialog-centered my-auto" style="width: 100%; max-width: 800px;">
-          <div class="modal-content border-0 shadow-2xl rounded-lg overflow-hidden">
-            <div class="modal-header bg-primary text-white py-3">
-              <h5 class="modal-title font-weight-bold">
-                <i class="fas fa-directions mr-2"></i>ចាត់ចែង និងបញ្ជូនបន្តតាមឋានានុក្រម
+        <div
+          class="modal-dialog modal-xl modal-dialog-centered my-auto"
+          :style="selectedDoc?.annotated_file_path || selectedDoc?.original_file_path ? 'width: 96vw; max-width: 1400px;' : 'width: 100%; max-width: 820px;'"
+        >
+          <div class="modal-content border-0 shadow-2xl rounded-lg overflow-hidden d-flex flex-column" style="max-height: 94vh;">
+            <div class="modal-header bg-primary text-white py-2 px-4 flex-shrink-0 align-items-center">
+              <h5 class="modal-title font-weight-bold font-16 mb-0">
+                <i class="fas fa-directions mr-2"></i>ចំណារបន្ត និងចាត់ចែងតាមឋានានុក្រម
+                <span class="badge badge-light text-primary ml-2 font-monospace">{{ selectedDoc.general_inbound_number }}</span>
               </h5>
               <button type="button" class="close text-white" @click="showForwardModal = false">
                 <span>&times;</span>
               </button>
             </div>
 
-            <form @submit.prevent="handleForwardSubmit">
-              <div class="modal-body p-4">
-                <!-- Summary Card -->
-                <div class="card bg-light border-0 rounded-lg p-3 mb-3">
-                  <div class="row">
-                    <div class="col-sm-6 mb-2">
-                      <span class="text-muted small d-block">លេខឯកសារ</span>
-                      <span class="font-weight-bold text-dark font-15">{{ selectedDoc.general_inbound_number }}</span>
+            <form @submit.prevent="handleForwardSubmit" class="d-flex flex-column flex-grow-1 overflow-hidden">
+              <div class="modal-body p-3 flex-grow-1 overflow-hidden">
+                <div class="row h-100" style="max-height: calc(94vh - 125px);">
+                  <!-- Left Panel: Branch-Isolated Direct PDF Annotator (inherits Master DG PDF or superior branch PDF!) -->
+                  <div
+                    v-if="getEffectivePdfForViewer(selectedDoc)"
+                    class="col-lg-7 mb-3 mb-lg-0 d-flex flex-column"
+                    style="height: calc(94vh - 135px); min-height: 440px;"
+                  >
+                    <PdfAnnotator
+                      ref="forwardPdfAnnotatorRef"
+                      :file-url="getEffectivePdfForViewer(selectedDoc)?.url || ''"
+                      :is-annotated="Boolean(getEffectivePdfForViewer(selectedDoc)?.isAnnotated)"
+                      :annotation-text="forwardForm.forwarding_notes"
+                      :signer-name="userStore.name_kh || userStore.name || ''"
+                      :signer-title="userStore.position?.title_kh || ''"
+                      :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showInboundReviewSignatureModal = true"
+                    />
+                  </div>
+
+                  <!-- Right Panel: Forward Target Selection & Smart Notes -->
+                  <div
+                    :class="getEffectivePdfForViewer(selectedDoc) ? 'col-lg-5' : 'col-12'"
+                    style="max-height: calc(94vh - 135px); overflow-y: auto;"
+                  >
+                    <!-- Summary Card -->
+                    <div class="card bg-light border-0 rounded-lg p-2 mb-3">
+                      <div class="font-13 font-weight-bold text-dark mb-1">{{ selectedDoc.title }}</div>
+                      <div v-if="selectedDoc.dg_annotation" class="mt-1">
+                        <span class="text-danger small font-weight-bold d-block">ចំណារឯកឧត្តមអគ្គនាយក៖</span>
+                        <div class="p-2 bg-white rounded border border-danger-subtle font-12 text-dark">
+                          {{ selectedDoc.dg_annotation }}
+                        </div>
+                      </div>
                     </div>
-                    <div class="col-12 mb-2">
-                      <span class="text-muted small d-block">កម្មវត្ថុ</span>
-                      <span class="font-weight-bold text-dark">{{ selectedDoc.title }}</span>
+
+                    <!-- Target Type Selector -->
+                    <div class="form-group mb-3">
+                      <label class="font-weight-bold text-dark font-13">
+                        ជ្រើសរើសប្រភេទគោលដៅចាត់ចែងបន្ត <span class="text-danger">*</span>
+                      </label>
+                      <div class="d-flex flex-wrap gap-2">
+                        <div
+                          v-for="opt in forwardTargetTypeOptions"
+                          :key="opt.value"
+                          class="custom-control custom-radio mr-3 mb-1"
+                        >
+                          <input
+                            type="radio"
+                            :id="'fwdTarget_' + opt.value"
+                            name="fwd_target_type"
+                            class="custom-control-input"
+                            :value="opt.value"
+                            v-model="forwardForm.target_type"
+                            @change="syncForwardTargetsToNotes"
+                          />
+                          <label class="custom-control-label cursor-pointer font-13" :for="'fwdTarget_' + opt.value">
+                            <i :class="opt.icon" class="mr-1"></i>{{ opt.label }}
+                          </label>
+                        </div>
+                      </div>
                     </div>
-                    <div class="col-12" v-if="selectedDoc.dg_annotation">
-                      <span class="text-muted small d-block font-weight-bold text-danger">ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក៖</span>
-                      <div class="p-2 bg-white rounded border border-danger-subtle font-13 text-dark">
-                        {{ selectedDoc.dg_annotation }}
+
+                    <!-- Department Dropdown -->
+                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'DEPARTMENT'">
+                      <label class="font-weight-bold text-dark font-13">នាយកដ្ឋានគោលដៅ <span class="text-danger">*</span></label>
+                      <select class="form-control form-control-sm" v-model="forwardForm.target_department_id" @change="syncForwardTargetsToNotes" required>
+                        <option value="" disabled>-- សូមជ្រើសរើសនាយកដ្ឋាន --</option>
+                        <option v-for="d in recipientOptions.departments" :key="d.id" :value="d.id">
+                          {{ d.name_kh }}
+                        </option>
+                      </select>
+                    </div>
+
+                    <!-- Office Dropdown -->
+                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'OFFICE'">
+                      <label class="font-weight-bold text-dark font-13">ការិយាល័យគោលដៅ <span class="text-danger">*</span></label>
+                      <select class="form-control form-control-sm" v-model="forwardForm.target_office_id" @change="syncForwardTargetsToNotes" required>
+                        <option value="" disabled>-- សូមជ្រើសរើសការិយាល័យ --</option>
+                        <option v-for="o in availableForwardOffices" :key="o.id" :value="o.id">
+                          {{ o.name_kh }} <span v-if="o.department?.name_kh">({{ o.department.name_kh }})</span>
+                        </option>
+                      </select>
+                      <div v-if="availableForwardOffices.length === 0" class="text-danger font-12 mt-1">
+                        ពុំមានការិយាល័យចំណុះដែលអាចចាត់បន្តបានឡើយ
+                      </div>
+                    </div>
+
+                    <!-- Officer Selection (Single or Multiple) -->
+                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER'">
+                      <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="font-weight-bold text-dark m-0 font-13">
+                          {{ forwardForm.target_type === 'WG_MEMBER' ? 'សមាជិកក្រុមការងារទទួលបន្ទុក' : 'មន្ត្រីក្រោមឱវាទទទួលបន្ទុកចាត់ចែង' }} <span class="text-danger">*</span>
+                        </label>
+                        <span class="badge badge-primary">{{ forwardForm.user_ids.length }} នាក់បានជ្រើស</span>
+                      </div>
+                      <div class="input-group input-group-sm mb-2">
+                        <input
+                          type="text"
+                          class="form-control"
+                          placeholder="ស្វែងរកឈ្មោះមន្ត្រី..."
+                          v-model="officerForwardSearch"
+                        />
+                      </div>
+                      <div class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 170px; overflow-y: auto;">
+                        <label
+                          v-for="u in filteredForwardOfficers"
+                          :key="u.id"
+                          class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                          :class="forwardForm.user_ids.includes(u.id) ? 'btn-success text-white' : 'btn-light text-dark'"
+                        >
+                          <input
+                            type="checkbox"
+                            class="d-none"
+                            :value="u.id"
+                            v-model="forwardForm.user_ids"
+                            @change="syncForwardTargetsToNotes"
+                          />
+                          <i class="fas" :class="forwardForm.user_ids.includes(u.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                          {{ u.name_kh || u.name }}
+                          <small v-if="u.position?.title_kh" class="ml-1">({{ u.position.title_kh }})</small>
+                          <small v-if="u.office?.name_kh" class="text-muted ml-1">- {{ u.office.name_kh }}</small>
+                        </label>
+                        <div v-if="filteredForwardOfficers.length === 0" class="text-muted font-12 p-2">
+                          ពុំមានមន្ត្រីក្រោមឱវាទដែលអាចចាត់ចែងបន្តបានឡើយ
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Working Group Selection -->
+                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'WORKING_GROUP'">
+                      <label class="font-weight-bold text-dark font-13">ក្រុមការងារគោលដៅ <span class="text-danger">*</span></label>
+                      <select class="form-control form-control-sm" v-model="forwardForm.target_working_group_id" @change="syncForwardTargetsToNotes" required>
+                        <option value="" disabled>-- សូមជ្រើសរើសក្រុមការងារ --</option>
+                        <option v-for="wg in recipientOptions.working_groups" :key="wg.id" :value="wg.id">
+                          {{ wg.name_kh }} <span v-if="wg.leader_name_kh">(ប្រធាន៖ {{ wg.leader_name_kh }})</span>
+                        </option>
+                      </select>
+                    </div>
+
+                    <!-- Forwarding Notes / Instruction + Quick Phrases -->
+                    <div class="form-group mb-0">
+                      <label class="font-weight-bold text-dark font-13 mb-1">ចំណារណែនាំបន្ត (Forwarding Notes)</label>
+                      <textarea
+                        class="form-control font-13"
+                        rows="3"
+                        v-model="forwardForm.forwarding_notes"
+                        placeholder="ជ្រើសគោលដៅខាងលើ ដើម្បីបំពេញឈ្មោះស្វ័យប្រវត្តិ ឬវាយចំណារបន្ត..."
+                      ></textarea>
+                      <div class="d-flex flex-wrap align-items-center mt-1">
+                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <button
+                          v-for="phrase in quickAnnotationPhrases"
+                          :key="'fwd_q_' + phrase"
+                          type="button"
+                          class="btn btn-xs btn-outline-primary mr-1 mb-1 font-11 py-0 px-2"
+                          @click="applyForwardQuickPhrase(phrase)"
+                        >
+                          {{ phrase }}
+                        </button>
                       </div>
                     </div>
                   </div>
                 </div>
-
-                <!-- Target Type Selector -->
-                <div class="form-group mb-3">
-                  <label class="font-weight-bold text-dark">
-                    ជ្រើសរើសប្រភេទគោលដៅចាត់ចែងបន្ត <span class="text-danger">*</span>
-                  </label>
-                  <div class="d-flex flex-wrap gap-3">
-                    <div
-                      v-for="opt in forwardTargetTypeOptions"
-                      :key="opt.value"
-                      class="custom-control custom-radio mr-3 mb-2"
-                    >
-                      <input
-                        type="radio"
-                        :id="'fwdTarget_' + opt.value"
-                        name="fwd_target_type"
-                        class="custom-control-input"
-                        :value="opt.value"
-                        v-model="forwardForm.target_type"
-                      />
-                      <label class="custom-control-label cursor-pointer" :for="'fwdTarget_' + opt.value">
-                        <i :class="opt.icon" class="mr-1"></i>{{ opt.label }}
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Department Dropdown (Admin / Leadership only) -->
-                <div class="form-group mb-3" v-if="forwardForm.target_type === 'DEPARTMENT'">
-                  <label class="font-weight-bold text-dark">នាយកដ្ឋានគោលដៅ <span class="text-danger">*</span></label>
-                  <select class="form-control" v-model="forwardForm.target_department_id" required>
-                    <option value="" disabled>-- សូមជ្រើសរើសនាយកដ្ឋាន --</option>
-                    <option v-for="d in recipientOptions.departments" :key="d.id" :value="d.id">
-                      {{ d.name_kh }}
-                    </option>
-                  </select>
-                </div>
-
-                <!-- Office Dropdown -->
-                <div class="form-group mb-3" v-if="forwardForm.target_type === 'OFFICE'">
-                  <label class="font-weight-bold text-dark">ការិយាល័យគោលដៅ <span class="text-danger">*</span></label>
-                  <select class="form-control" v-model="forwardForm.target_office_id" required>
-                    <option value="" disabled>-- សូមជ្រើសរើសការិយាល័យ --</option>
-                    <option v-for="o in availableForwardOffices" :key="o.id" :value="o.id">
-                      {{ o.name_kh }} <span v-if="o.department?.name_kh">({{ o.department.name_kh }})</span>
-                    </option>
-                  </select>
-                  <div v-if="availableForwardOffices.length === 0" class="text-danger font-13 mt-1">
-                    ពុំមានការិយាល័យចំណុះដែលអាចចាត់បន្តបានឡើយ
-                  </div>
-                </div>
-
-                <!-- Officer Selection (Single or Multiple) -->
-                <div class="form-group mb-3" v-if="forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER'">
-                  <div class="d-flex justify-content-between align-items-center mb-1">
-                    <label class="font-weight-bold text-dark m-0">
-                      {{ forwardForm.target_type === 'WG_MEMBER' ? 'សមាជិកក្រុមការងារទទួលបន្ទុក' : 'មន្ត្រីក្រោមឱវាទទទួលបន្ទុកចាត់ចែង' }} <span class="text-danger">*</span>
-                    </label>
-                    <span class="badge badge-primary">{{ forwardForm.user_ids.length }} នាក់បានជ្រើស</span>
-                  </div>
-                  <div class="input-group input-group-sm mb-2">
-                    <input
-                      type="text"
-                      class="form-control"
-                      placeholder="ស្វែងរកឈ្មោះមន្ត្រី..."
-                      v-model="officerForwardSearch"
-                    />
-                  </div>
-                  <div class="d-flex flex-wrap gap-2 border rounded p-2 bg-white" style="max-height: 180px; overflow-y: auto;">
-                    <label
-                      v-for="u in filteredForwardOfficers"
-                      :key="u.id"
-                      class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
-                      :class="forwardForm.user_ids.includes(u.id) ? 'btn-success text-white' : 'btn-light text-dark'"
-                    >
-                      <input
-                        type="checkbox"
-                        class="d-none"
-                        :value="u.id"
-                        v-model="forwardForm.user_ids"
-                      />
-                      <i class="fas" :class="forwardForm.user_ids.includes(u.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
-                      {{ u.name_kh || u.name }}
-                      <small v-if="u.position?.title_kh" class="ml-1">({{ u.position.title_kh }})</small>
-                      <small v-if="u.office?.name_kh" class="text-muted ml-1">- {{ u.office.name_kh }}</small>
-                    </label>
-                    <div v-if="filteredForwardOfficers.length === 0" class="text-muted font-13 p-2">
-                      ពុំមានមន្ត្រីក្រោមឱវាទដែលអាចចាត់ចែងបន្តបានឡើយ
-                    </div>
-                  </div>
-                  <small class="text-muted">អាចជ្រើសរើសមន្ត្រីម្នាក់ ឬច្រើននាក់ដើម្បីចាត់ចែងបន្ត</small>
-                </div>
-
-                <!-- Working Group Selection (Admin / Leadership only) -->
-                <div class="form-group mb-3" v-if="forwardForm.target_type === 'WORKING_GROUP'">
-                  <label class="font-weight-bold text-dark">ក្រុមការងារគោលដៅ <span class="text-danger">*</span></label>
-                  <select class="form-control" v-model="forwardForm.target_working_group_id" required>
-                    <option value="" disabled>-- សូមជ្រើសរើសក្រុមការងារ --</option>
-                    <option v-for="wg in recipientOptions.working_groups" :key="wg.id" :value="wg.id">
-                      {{ wg.name_kh }} <span v-if="wg.leader_name_kh">(ប្រធាន៖ {{ wg.leader_name_kh }})</span>
-                    </option>
-                  </select>
-                </div>
-
-                <!-- Forwarding Notes / Instruction -->
-                <div class="form-group mb-0">
-                  <label class="font-weight-bold text-dark">ចំណារណែនាំបន្ត (Forwarding Notes / Instruction)</label>
-                  <textarea
-                    class="form-control"
-                    rows="3"
-                    v-model="forwardForm.forwarding_notes"
-                    placeholder="ឧ. ជូនលោកប្រធាននាយកដ្ឋានពិនិត្យ និងចាត់ចែងបន្ត / ជូនលោក X រៀបចំសេចក្តីព្រាងឆ្លើយតប..."
-                  ></textarea>
-                </div>
               </div>
 
-              <div class="modal-footer font-khmer bg-light">
-                <button type="button" class="btn btn-secondary" @click="showForwardModal = false">
-                  បោះបង់
-                </button>
-                <button type="submit" class="btn btn-primary px-4" :disabled="forwarding">
-                  <i class="fas fa-paper-plane mr-1" v-if="!forwarding"></i>
-                  <i class="fas fa-spinner fa-spin mr-1" v-else></i>
-                  បញ្ជូនបន្ត
-                </button>
+              <div class="modal-footer font-khmer bg-light py-2 px-4 border-top flex-shrink-0 justify-content-between">
+                <small class="text-muted">
+                  <i class="fas fa-layer-group text-primary mr-1"></i>
+                  បើបានចារបន្ថែមលើ PDF ប្រព័ន្ធនឹងរក្សាទុកចំណាររបស់លោកអ្នកបន្តលើ PDF ដោយស្វ័យប្រវត្តិ។
+                </small>
+                <div>
+                  <button type="button" class="btn btn-secondary mr-2" @click="showForwardModal = false">
+                    បោះបង់
+                  </button>
+                  <button type="submit" class="btn btn-primary font-weight-bold px-4" :disabled="forwarding">
+                    <i class="fas fa-paper-plane mr-1" v-if="!forwarding"></i>
+                    <i class="fas fa-spinner fa-spin mr-1" v-else></i>
+                    បញ្ជូនបន្ត
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -2227,8 +2668,9 @@
         tabindex="-1"
         v-if="showTelegramModal"
         style="background: rgba(0, 0, 0, 0.6); z-index: 1060;"
+        @click.self="showTelegramModal = false"
       >
-        <div class="modal-dialog modal-md modal-dialog-centered my-auto" style="width: 100%; max-width: 600px;">
+        <div class="modal-dialog modal-lg modal-dialog-centered my-auto" style="width: 100%; max-width: 680px;">
           <div class="modal-content border-0 shadow-2xl rounded-lg overflow-hidden">
             <div class="modal-header bg-info text-white py-3">
               <h5 class="modal-title font-weight-bold">
@@ -2239,96 +2681,236 @@
               </button>
             </div>
 
-            <form @submit.prevent="saveTelegramSettings">
-              <div class="modal-body p-4">
-                <!-- Telegram Bot Info Banner -->
-                <div class="alert alert-light border border-info p-3 rounded mb-3">
-                  <div class="d-flex align-items-center mb-2">
-                    <i class="fab fa-telegram fa-2x text-info mr-2"></i>
-                    <div>
-                      <strong class="text-dark d-block">TRMS Official Telegram Bot</strong>
-                      <a href="https://t.me/trms_regulator_bot" target="_blank" class="text-primary font-weight-bold">
-                        @trms_regulator_bot <i class="fas fa-external-link-alt font-11"></i>
-                      </a>
-                    </div>
-                  </div>
-                  <div class="small text-muted" style="line-height: 1.5;">
-                    របៀបភ្ជាប់៖
-                    <ol class="pl-3 mb-0 mt-1">
-                      <li>ចុច link <b>@trms_regulator_bot</b> រួចចុច <b>Start</b> ក្នុង Telegram</li>
-                      <li>ស្វែងរក Chat ID របស់អ្នក (តាមរយៈ bot <code>@userinfobot</code>)</li>
-                      <li>ចម្លង Chat ID មកដាក់ក្នុងប្រអប់ខាងក្រោម រួចចុច <b>សាកល្បងផ្ញើសារ</b></li>
-                    </ol>
-                  </div>
-                </div>
+            <div class="modal-body p-4">
+              <TelegramSettingsCard />
+            </div>
 
-                <!-- Chat ID Input -->
-                <div class="form-group mb-3">
-                  <label class="font-weight-bold text-dark">
-                    Telegram Chat ID <span class="text-danger">*</span>
-                  </label>
-                  <div class="input-group">
-                    <div class="input-group-prepend">
-                      <span class="input-group-text"><i class="fas fa-id-badge"></i></span>
-                    </div>
-                    <input
-                      type="text"
-                      class="form-control font-monospace"
-                      v-model="telegramForm.chat_id"
-                      placeholder="ឧ. 123456789"
-                      required
-                    />
-                  </div>
-                  <small class="form-text text-muted">Telegram Chat ID គឺជាលេខសម្គាល់គណនី Telegram របស់អ្នក។</small>
-                </div>
+            <div class="modal-footer font-khmer bg-light py-2">
+              <button type="button" class="btn btn-secondary px-4" @click="showTelegramModal = false">
+                បិទ
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
-                <!-- Username Input -->
-                <div class="form-group mb-3">
-                  <label class="font-weight-bold text-dark">
-                    Telegram Username (បើមាន)
-                  </label>
-                  <div class="input-group">
-                    <div class="input-group-prepend">
-                      <span class="input-group-text">@</span>
-                    </div>
+    <!-- 9B. Teleported Row Action Popover Menu (មិនជាប់ Clip ក្នុង table-responsive) -->
+    <Teleport to="body">
+      <div
+        v-if="rowActionMenu.doc"
+        class="position-fixed w-100 h-100"
+        style="top: 0; left: 0; z-index: 1055;"
+        @click="closeRowActionMenu"
+      >
+        <div
+          class="dropdown-menu show shadow-lg border font-khmer py-1"
+          :style="{
+            position: 'fixed',
+            top: rowActionMenu.top + 'px',
+            left: rowActionMenu.left + 'px',
+            minWidth: '210px',
+            zIndex: 1056
+          }"
+          @click.stop
+        >
+          <a class="dropdown-item py-2 font-13" href="javascript:void(0)" @click="openDetailModal(rowActionMenu.doc); closeRowActionMenu()">
+            <i class="fas fa-eye text-info mr-2 fa-fw"></i>មើលព័ត៌មានលម្អិត
+          </a>
+          <a class="dropdown-item py-2 font-13" href="javascript:void(0)" @click="openTrackingModal(rowActionMenu.doc); closeRowActionMenu()">
+            <i class="fas fa-project-diagram text-primary mr-2 fa-fw"></i>តាមដានលំហូរឯកសារ
+          </a>
+          <a
+            v-if="canAcknowledge(rowActionMenu.doc)"
+            class="dropdown-item py-2 font-13 text-success font-weight-bold"
+            href="javascript:void(0)"
+            @click="acknowledgeAction(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-check-double mr-2 fa-fw"></i>ទទួលជ្រាប និងបញ្ចប់
+          </a>
+          <a
+            v-if="canForward(rowActionMenu.doc)"
+            class="dropdown-item py-2 font-13 text-info font-weight-bold"
+            href="javascript:void(0)"
+            @click="openForwardModal(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-share mr-2 fa-fw"></i>ចំណារបន្ត / ចាត់ចែង
+          </a>
+          <router-link
+            v-if="canCreateReport(rowActionMenu.doc)"
+            :to="{ name: 'outbound-documents', query: { link_inbound_id: rowActionMenu.doc.id } }"
+            class="dropdown-item py-2 font-13 text-primary font-weight-bold"
+            @click="closeRowActionMenu()"
+          >
+            <i class="fas fa-file-export mr-2 fa-fw"></i>បង្កើតរបាយការណ៍ / លិខិត
+          </router-link>
+          <a
+            v-if="canAssist && !rowActionMenu.doc.dispatched_at && !rowActionMenu.doc.assistant_reviewed_at && rowActionMenu.doc.status !== 'COMPLETED'"
+            class="dropdown-item py-2 font-13 text-success"
+            href="javascript:void(0)"
+            @click="markAssistantReviewedAction(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-check mr-2 fa-fw"></i>ជំនួយការ៖ ពិនិត្យរួចរាល់
+          </a>
+          <div class="dropdown-divider my-1" v-if="rowActionMenu.doc.original_file_path || rowActionMenu.doc.annotated_file_path || getEffectivePdfForViewer(rowActionMenu.doc)"></div>
+          <a
+            v-if="getEffectivePdfForViewer(rowActionMenu.doc)?.isBranchPdf"
+            class="dropdown-item py-2 font-13 text-primary font-weight-bold"
+            href="javascript:void(0)"
+            @click="previewEffectiveDoc(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-code-branch text-primary mr-2 fa-fw"></i>មើល PDF ចំណារសាខា
+          </a>
+          <a
+            v-if="rowActionMenu.doc.annotated_file_path"
+            class="dropdown-item py-2 font-13"
+            href="javascript:void(0)"
+            @click="previewAnnotatedDoc(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-file-signature text-danger mr-2 fa-fw"></i>មើល PDF ចំណារអគ្គនាយក
+          </a>
+          <a
+            v-if="rowActionMenu.doc.original_file_path"
+            class="dropdown-item py-2 font-13"
+            href="javascript:void(0)"
+            @click="previewOriginalDoc(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-file-pdf text-secondary mr-2 fa-fw"></i>មើល PDF ដើម
+          </a>
+          <a
+            v-if="rowActionMenu.doc.original_file_path"
+            class="dropdown-item py-2 font-13"
+            href="javascript:void(0)"
+            @click="downloadOriginal(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-download text-secondary mr-2 fa-fw"></i>ទាញយកឯកសារដើម
+          </a>
+          <div class="dropdown-divider my-1" v-if="canRecallInbound(rowActionMenu.doc) || canEditDocument(rowActionMenu.doc) || canDeleteDocument(rowActionMenu.doc)"></div>
+          <a
+            v-if="canRecallInbound(rowActionMenu.doc)"
+            class="dropdown-item py-2 font-13 text-danger"
+            href="javascript:void(0)"
+            @click="recallInboundAction(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-undo mr-2 fa-fw"></i>ទាញយកការចាត់ចែងមកវិញ
+          </a>
+          <a
+            v-if="canEditDocument(rowActionMenu.doc)"
+            class="dropdown-item py-2 font-13 text-dark"
+            href="javascript:void(0)"
+            @click="openEditModal(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-edit text-warning mr-2 fa-fw"></i>កែប្រែព័ត៌មានឯកសារ
+          </a>
+          <a
+            v-if="canDeleteDocument(rowActionMenu.doc)"
+            class="dropdown-item py-2 font-13 text-danger font-weight-bold"
+            href="javascript:void(0)"
+            @click="deleteDocumentAction(rowActionMenu.doc); closeRowActionMenu()"
+          >
+            <i class="fas fa-trash-alt mr-2 fa-fw"></i>លុបឯកសារចូល
+          </a>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 9C. Modal ប្រវត្តិឯកសារចូលដែលបានលុប (Deleted Inbound Documents Audit Log) -->
+    <Teleport to="body">
+      <div
+        class="modal fade show d-block font-khmer"
+        tabindex="-1"
+        v-if="showDeletedHistoryModal"
+        style="background: rgba(0, 0, 0, 0.6); z-index: 1065;"
+        @click.self="showDeletedHistoryModal = false"
+      >
+        <div class="modal-dialog modal-xl modal-dialog-centered my-auto" style="width: 95vw; max-width: 1100px;">
+          <div class="modal-content border-0 shadow-2xl rounded-lg overflow-hidden d-flex flex-column" style="max-height: 88vh;">
+            <div class="modal-header bg-dark text-white py-3 px-4 flex-shrink-0 align-items-center">
+              <h5 class="modal-title font-weight-bold mb-0 font-16">
+                <i class="fas fa-history text-warning mr-2"></i>ប្រវត្តិឯកសារចូលដែលបានលុប (Audit Log)
+              </h5>
+              <button type="button" class="close text-white" @click="showDeletedHistoryModal = false">
+                <span>&times;</span>
+              </button>
+            </div>
+
+            <div class="modal-body p-3 flex-grow-1" style="overflow-y: auto;">
+              <div class="row mb-3 align-items-center">
+                <div class="col-md-6">
+                  <div class="input-group input-group-sm">
                     <input
                       type="text"
                       class="form-control"
-                      v-model="telegramForm.username"
-                      placeholder="ឧ. username"
+                      placeholder="ស្វែងរកលេខចូល, កម្មវត្ថុ, អង្គភាព ឬមូលហេតុលុប..."
+                      v-model="deletedHistorySearch"
+                      @keyup.enter="loadDeletedHistory(1)"
                     />
+                    <div class="input-group-append">
+                      <button class="btn btn-primary" type="button" @click="loadDeletedHistory(1)">
+                        <i class="fas fa-search"></i>
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                <!-- Test Button & Status Message -->
-                <div class="d-flex align-items-center justify-content-between p-2 bg-light rounded mb-2">
-                  <span class="small text-muted">
-                    <i class="fas fa-info-circle mr-1"></i>សាកល្បងមុនពេលរក្សាទុក
-                  </span>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-outline-info"
-                    :disabled="testingTelegram || !telegramForm.chat_id"
-                    @click="testTelegramConnection"
-                  >
-                    <i class="fas fa-spinner fa-spin mr-1" v-if="testingTelegram"></i>
-                    <i class="fas fa-paper-plane mr-1" v-else></i>
-                    សាកល្បងផ្ញើសារ (Test)
-                  </button>
+                <div class="col-md-6 text-md-right mt-2 mt-md-0">
+                  <small class="text-muted">
+                    <i class="fas fa-shield-alt text-info mr-1"></i>
+                    ឯកសារចាស់ដែលបានលុបមិនត្រូវបានប្រើលេខចូលឡើងវិញឡើយ (លើកលែងលេខចុងក្រោយដែលមិនទាន់ចំណាត់ការ)
+                  </small>
                 </div>
               </div>
 
-              <div class="modal-footer font-khmer bg-light">
-                <button type="button" class="btn btn-secondary" @click="showTelegramModal = false">
-                  បោះបង់
-                </button>
-                <button type="submit" class="btn btn-primary px-4" :disabled="savingTelegram">
-                  <i class="fas fa-spinner fa-spin mr-1" v-if="savingTelegram"></i>
-                  <i class="fas fa-save mr-1" v-else></i>
-                  រក្សាទុក
-                </button>
+              <div class="table-responsive border rounded">
+                <table class="table table-sm table-hover mb-0 font-13">
+                  <thead class="thead-light">
+                    <tr>
+                      <th style="width: 110px;">លេខចូល</th>
+                      <th>កម្មវត្ថុ & ប្រភព</th>
+                      <th style="width: 145px;">អ្នកលុប / កាលបរិច្ឆេទ</th>
+                      <th style="min-width: 220px;">មូលហេតុនៃការលុប</th>
+                      <th style="width: 135px;" class="text-center">ស្ថានភាពលេខ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-if="loadingDeletedHistory">
+                      <td colspan="5" class="text-center py-4 text-muted">
+                        <span class="spinner-border spinner-border-sm mr-2"></span>កំពុងទាញយកប្រវត្តិ...
+                      </td>
+                    </tr>
+                    <tr v-else-if="!deletedHistoryData.data || deletedHistoryData.data.length === 0">
+                      <td colspan="5" class="text-center py-4 text-muted">
+                        មិនទាន់មានប្រវត្តិឯកសារចូលដែលបានលុបឡើយ
+                      </td>
+                    </tr>
+                    <tr v-for="item in deletedHistoryData.data" :key="'del_' + item.id">
+                      <td>
+                        <span class="badge badge-secondary font-monospace font-12">{{ item.general_inbound_number || '---' }}</span>
+                      </td>
+                      <td>
+                        <div class="font-weight-bold text-dark">{{ item.title }}</div>
+                        <small class="text-muted">{{ item.sender_organization }}</small>
+                      </td>
+                      <td>
+                        <div class="font-weight-bold text-danger font-12">{{ item.deleted_by_user?.name_kh || item.deleted_by_user?.name || '---' }}</div>
+                        <small class="text-muted">{{ item.deleted_at ? formatDateTimeKh(item.deleted_at) : '' }}</small>
+                      </td>
+                      <td>
+                        <div class="text-dark">{{ item.delete_reason || '---' }}</div>
+                      </td>
+                      <td class="text-center">
+                        <span v-if="!item.general_inbound_seq" class="badge badge-info font-11">ប្រើលេខឡើងវិញបាន</span>
+                        <span v-else class="badge badge-warning text-dark font-11">រក្សាទុកមិនប្រើឡើងវិញ</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-            </form>
+            </div>
+
+            <div class="modal-footer bg-light py-2 px-4 flex-shrink-0 justify-content-between">
+              <small class="text-muted">សរុប {{ deletedHistoryData.total || 0 }} កំណត់ត្រា</small>
+              <button type="button" class="btn btn-secondary btn-sm px-4" @click="showDeletedHistoryModal = false">បិទ</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2633,6 +3215,8 @@ import Swal from 'sweetalert2';
 import axios from 'axios';
 import { useUserStore } from '@/stores/user';
 import SignatureModal from '@/components/common/SignatureModal.vue';
+import TelegramSettingsCard from '@/components/common/TelegramSettingsCard.vue';
+import PdfAnnotator from '@/components/common/PdfAnnotator.vue';
 import WordEditor from '@/components/common/WordEditor.vue';
 import { DOC_CSS, DOC_VERSION_MARK, extractDocNumberPrefix } from '@/utils/letterComposer';
 import DocumentTrackingFlowModal from '@/components/common/DocumentTrackingFlowModal.vue';
@@ -2671,6 +3255,7 @@ import {
   apiRecallInboundDocument,
   apiUpdateInboundDocument,
   apiDeleteInboundDocument,
+  apiGetDeletedInboundDocuments,
   apiUpdateTelegramSettings,
   apiTestTelegramConnection,
   apiGetSenderOrganizations,
@@ -2681,7 +3266,9 @@ import {
   getResponseDownloadUrl,
   getViewOriginalUrl,
   getViewAnnotatedUrl,
-  getViewResponseUrl
+  getViewResponseUrl,
+  getViewAssignmentAnnotatedUrl,
+  getDownloadAssignmentAnnotatedUrl
 } from '@/functions/api/inboundDocument';
 
 const userStore = useUserStore();
@@ -2707,6 +3294,83 @@ const submitting = ref(false);
 const activeTab = ref('all');
 const detailFlowTab = ref('inbound');
 const showResponseHtmlModal = ref(false);
+
+// --- Direct PDF Annotator Refs & Quick Phrases ---
+const dgPdfAnnotatorRef = ref(null);
+const forwardPdfAnnotatorRef = ref(null);
+const responsePdfAnnotatorRef = ref(null);
+const onInboundSignatureSaved = () => {
+  dgPdfAnnotatorRef.value?.reloadSignature?.();
+  forwardPdfAnnotatorRef.value?.reloadSignature?.();
+  responsePdfAnnotatorRef.value?.reloadSignature?.();
+};
+const isPdfResponse = (resp) => {
+  if (!resp) return false;
+  return Number(resp.format_version) === 3 || (!resp.content && Boolean(resp.file_path));
+};
+const quickAnnotationPhrases = [
+  'ពិនិត្យ និងចាត់ចែង',
+  'ពិនិត្យ និងរាយការណ៍',
+  'សម្រាប់ជ្រាប',
+  'ចូលរួមប្រជុំ',
+  'រៀបចំសេចក្តីព្រាងឆ្លើយតប',
+  'សហការអនុវត្ត',
+];
+let dgLastAutoPrefix = '';
+let forwardLastAutoPrefix = '';
+
+// --- Row Action Popover Menu (Teleported so never clipped inside table-responsive) ---
+const rowActionMenu = reactive({
+  doc: null,
+  top: 0,
+  left: 0,
+});
+const toggleRowActionMenu = (event, doc) => {
+  if (rowActionMenu.doc && rowActionMenu.doc.id === doc.id) {
+    rowActionMenu.doc = null;
+    return;
+  }
+  const rect = event.currentTarget.getBoundingClientRect();
+  const menuW = 220;
+  const menuEstimatedH = 340;
+  let left = rect.right - menuW;
+  if (left < 12) left = 12;
+  let top = rect.bottom + 4;
+  if (top + menuEstimatedH > window.innerHeight && rect.top > menuEstimatedH) {
+    top = Math.max(12, rect.top - menuEstimatedH);
+  }
+  rowActionMenu.doc = doc;
+  rowActionMenu.top = Math.round(top);
+  rowActionMenu.left = Math.round(left);
+};
+const closeRowActionMenu = () => {
+  rowActionMenu.doc = null;
+};
+
+// --- Deleted Audit Log Modal State ---
+const showDeletedHistoryModal = ref(false);
+const loadingDeletedHistory = ref(false);
+const deletedHistorySearch = ref('');
+const deletedHistoryData = ref({ data: [], total: 0 });
+const openDeletedHistoryModal = () => {
+  showDeletedHistoryModal.value = true;
+  loadDeletedHistory(1);
+};
+const loadDeletedHistory = async (page = 1) => {
+  loadingDeletedHistory.value = true;
+  try {
+    const res = await apiGetDeletedInboundDocuments({
+      page,
+      per_page: 20,
+      search: deletedHistorySearch.value || undefined,
+    });
+    deletedHistoryData.value = res.data || { data: [], total: 0 };
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចទាញយកប្រវត្តិលុបបានឡើយ!' });
+  } finally {
+    loadingDeletedHistory.value = false;
+  }
+};
 const responseHtmlContent = ref('');
 const responseHtmlTitle = ref('');
 
@@ -3481,34 +4145,51 @@ const canAcknowledge = (doc) => {
   if (!doc) return false;
   if (doc.status !== 'DISPATCHED' || doc.is_response_required) return false;
   if (['COMPLETED', 'CANCELLED'].includes(doc.status)) return false;
-  if (doc.acknowledged_at || doc.acknowledged_by) return false;
-  if (hasUserForwarded(doc)) return false; // Point 3: already forwarded!
+  if (hasUserForwarded(doc)) return false; // already forwarded downwards
 
   const userId = Number(userStore.id);
-  const userDeptId = userStore.department_id ? Number(userStore.department_id) : null;
-  const userOfficeId = userStore.office_id ? Number(userStore.office_id) : null;
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
   const userPosLevel = userStore.position?.level != null ? Number(userStore.position.level) : 999;
 
   if (isAdmin.value) return true;
 
-  // 1. If targeted specifically to this user
-  if (doc.target_user_id && Number(doc.target_user_id) === userId) {
-    return true;
-  }
-  // 2. Direct pending assignment to user
-  if (doc.assignments?.some(a => Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) {
-    return true;
-  }
-  // 3. If targeted to office/department and not yet forwarded to specific officers
-  const hasOfficerAssignments = doc.assignments?.some(a => a.target_type === 'USER' && a.status !== 'RECALLED');
-  if (!hasOfficerAssignments) {
-    if (doc.target_office_id && userOfficeId && Number(doc.target_office_id) === userOfficeId) {
-      return userPosLevel <= 8;
+  const activeAssignments = (doc.assignments || []).filter(a => a.status !== 'RECALLED');
+
+  // If document has branch assignments, evaluate strictly within the user's OWN branch!
+  if (activeAssignments.length > 0) {
+    // 1. Direct pending assignment to this user
+    if (activeAssignments.some(a => a.target_type === 'USER' && Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) {
+      return true;
     }
-    if (doc.target_department_id && userDeptId && Number(doc.target_department_id) === userDeptId) {
-      return userPosLevel <= 5;
+    // 2. Office-level pending assignment (only if THIS office has not yet forwarded to officers)
+    if (userPosLevel <= 8 && userOfficeId) {
+      const myOfficePending = activeAssignments.some(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId && a.status === 'PENDING');
+      const hasMyOfficeOfficers = activeAssignments.some(a => a.target_type === 'USER' && Number(a.office_id || a.office?.id) === userOfficeId);
+      if (myOfficePending && !hasMyOfficeOfficers) return true;
     }
+    // 3. Department-level pending assignment (only if THIS department has not yet forwarded downwards)
+    if (userPosLevel <= 5 && userDeptId) {
+      const myDeptPending = activeAssignments.some(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId && a.status === 'PENDING');
+      const hasMyDeptChildren = activeAssignments.some(a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && Number(a.department_id || a.department?.id) === userDeptId);
+      if (myDeptPending && !hasMyDeptChildren) return true;
+    }
+    // 4. Working group pending assignment
+    const myWgPending = activeAssignments.some(a =>
+      a.target_type === 'WORKING_GROUP'
+      && a.status === 'PENDING'
+      && a.working_group?.members?.some(m => Number(m.user_id) === userId && m.status === 'ACTIVE')
+    );
+    if (myWgPending) return true;
+
+    return false;
   }
+
+  // Legacy single-target fallback (no assignments rows)
+  if (doc.acknowledged_at || doc.acknowledged_by) return false;
+  if (doc.target_user_id && Number(doc.target_user_id) === userId) return true;
+  if (doc.target_office_id && userOfficeId && Number(doc.target_office_id) === userOfficeId) return userPosLevel <= 8;
+  if (doc.target_department_id && userDeptId && Number(doc.target_department_id) === userDeptId) return userPosLevel <= 5;
   return false;
 };
 
@@ -3563,7 +4244,7 @@ const canDraftResponse = (doc) => canCreateReport(doc);
 const canReviewResponse = (doc) => {
   const latest = doc.latest_response;
   if (!latest || latest.status !== 'UNDER_REVIEW') return false;
-  return isAdmin.value || latest.current_approver_id === userStore.id;
+  return Number(latest.current_approver_id) === Number(userStore.id);
 };
 
 const canDeleteResponse = (resp) => {
@@ -3607,7 +4288,19 @@ const deleteResponseAction = async (resp) => {
 const canRecallInbound = (doc) => {
   if (!doc || doc.status === 'COMPLETED' || doc.status === 'CANCELLED') return false;
   const userId = Number(userStore.id);
-  if (isDg.value && doc.dispatched_by === userId) return true;
+  if (isDg.value || isAdmin.value) {
+    // អគ្គនាយក/Admin អាច Recall បាននៅពេលបានចារ ឬចាត់ចែងរួចហើយ និងមិនទាន់ត្រឡប់ទៅស្ថានភាពដើម
+    const isDgActioned = doc.status !== 'SUBMITTED_TO_DG' && (
+      Number(doc.dispatched_by) === userId || isAdmin.value || doc.status === 'DG_ANNOTATED'
+    );
+    if (isDgActioned) {
+      // លាក់បើអ្នកទទួលបានចាត់ការបន្ត ឬទទួលជ្រាបរួចហើយ
+      const hasProgressed = doc.assignments?.some(
+        a => a.status !== 'RECALLED' && (a.parent_assignment_id || ['IN_PROGRESS', 'ACKNOWLEDGED', 'COMPLETED'].includes(a.status))
+      );
+      if (!hasProgressed) return true;
+    }
+  }
   return doc.assignments?.some(a => Number(a.assigned_by || a.assigned_by_user_id) === userId && a.status === 'PENDING');
 };
 
@@ -3644,8 +4337,8 @@ const recallInboundAction = async (doc) => {
   });
   if (result.isConfirmed) {
     try {
-      await apiRecallInboundDocument(doc.id);
-      Swal.fire('ជោគជ័យ', 'បានទាញយកមកវិញដោយជោគជ័យ!', 'success');
+      const res = await apiRecallInboundDocument(doc.id);
+      Swal.fire('ជោគជ័យ', res.data?.message || 'បានទាញយកមកវិញដោយជោគជ័យ!', 'success');
       loadDocuments();
       loadStats();
     } catch (err) {
@@ -3659,7 +4352,7 @@ const canForward = (doc) => {
   if (['COMPLETED', 'CANCELLED'].includes(doc.status)) return false;
   if (['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT', 'SUBMITTED_TO_DG', 'DG_ANNOTATED'].includes(doc.status)) return false;
   if (isDg.value) return false; // DG dispatches via DG Annotation modal, so DG does not use cascading forward button
-  if (hasUserForwarded(doc)) return false; // Point 3: already forwarded!
+  if (hasUserForwarded(doc)) return false; // already forwarded by this user
 
   const userId = Number(userStore.id);
   const userPos = userStore.position;
@@ -3667,30 +4360,46 @@ const canForward = (doc) => {
   const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
   const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
 
-  // 1. User specifically assigned with PENDING status
-  const docUserId = Number(doc.target_user_id || doc.target_user?.id);
-  if (docUserId === userId) return true;
-  if (doc.assignments?.some(a => Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) return true;
+  const activeAssignments = (doc.assignments || []).filter(a => a.status !== 'RECALLED');
 
-  // 2. Working Group leader / deputy leader
-  if (isUserLeaderOfAssignedWorkingGroup(doc)) {
+  // 1. User specifically assigned with PENDING status
+  if (activeAssignments.some(a => a.target_type === 'USER' && Number(a.user_id || a.user?.id) === userId && a.status === 'PENDING')) {
+    return true;
+  }
+  if (activeAssignments.length === 0 && Number(doc.target_user_id || doc.target_user?.id) === userId) {
     return true;
   }
 
-  // 3. Office leadership (Level <= 8): can forward if doc is targeted to this office and not yet forwarded to officers
-  const hasOfficerAssignments = doc.assignments?.some(a => a.target_type === 'USER' && a.status !== 'RECALLED');
-  if (userLevel <= 8 && userOfficeId && !hasOfficerAssignments) {
-    const docOfficeId = Number(doc.target_office_id || doc.target_office?.id);
-    if (docOfficeId === userOfficeId || doc.assignments?.some(a => Number(a.office_id || a.office?.id) === userOfficeId)) {
+  // 2. Working Group leader / deputy leader (only while WG assignment is still PENDING)
+  if (isUserLeaderOfAssignedWorkingGroup(doc)) {
+    const wgPending = activeAssignments.some(a => a.target_type === 'WORKING_GROUP' && a.status === 'PENDING');
+    if (wgPending || activeAssignments.length === 0) return true;
+  }
+
+  // 3. Office leadership (Level <= 8): scoped strictly to THIS user's OWN office branch!
+  if (userLevel <= 8 && userOfficeId) {
+    const myOfficeAssignments = activeAssignments.filter(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId);
+    const myOfficePending = myOfficeAssignments.some(a => a.status === 'PENDING');
+    const hasMyOfficeOfficers = activeAssignments.some(a => a.target_type === 'USER' && Number(a.office_id || a.office?.id) === userOfficeId);
+    if (myOfficePending && !hasMyOfficeOfficers) {
+      return true;
+    }
+    if (activeAssignments.length === 0 && Number(doc.target_office_id || doc.target_office?.id) === userOfficeId) {
       return true;
     }
   }
 
-  // 4. Department Leadership (Level <= 5): can forward if doc is in their department and not yet forwarded downwards
-  const hasSubAssignments = doc.assignments?.some(a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && a.status !== 'RECALLED');
-  if (userLevel <= 5 && userDeptId && !hasSubAssignments) {
-    const docDeptId = Number(doc.target_department_id || doc.target_department?.id);
-    if (docDeptId === userDeptId || doc.assignments?.some(a => Number(a.department_id || a.department?.id) === userDeptId)) {
+  // 4. Department Leadership (Level <= 5): scoped strictly to THIS user's OWN department branch!
+  if (userLevel <= 5 && userDeptId) {
+    const myDeptAssignments = activeAssignments.filter(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId);
+    const myDeptPending = myDeptAssignments.some(a => a.status === 'PENDING');
+    const hasMyDeptSubAssignments = activeAssignments.some(
+      a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && Number(a.department_id || a.department?.id) === userDeptId
+    );
+    if (myDeptPending && !hasMyDeptSubAssignments) {
+      return true;
+    }
+    if (activeAssignments.length === 0 && Number(doc.target_department_id || doc.target_department?.id) === userDeptId) {
       return true;
     }
   }
@@ -3698,32 +4407,206 @@ const canForward = (doc) => {
   return false;
 };
 
-// សិទ្ធិលុបឯកសារចូល (ករណីបញ្ចូលខុស)
-// - អគ្គនាយក ឬ Admin អាចលុបបានគ្រប់ពេល
-// - អ្នកទទួល ឬជំនួយការ ករណីមិនទាន់បញ្ជូនទៅអគ្គនាយក អាចលុបចេញបាន
-const canDeleteDocument = (doc) => {
-  if (!doc) return false;
-  // 1. អគ្គនាយក ឬ Admin
-  if (isAdmin.value || isDg.value) return true;
-
-  // 2. អ្នកទទួល ឬជំនួយការ ឬអ្នកដែលបានចុះឈ្មោះផ្ទាល់ (ប្រសិនបើមិនទាន់បញ្ជូនទៅអគ្គនាយក)
-  const notYetSubmittedToDg = ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT'].includes(doc.status);
-  const isReceptionOrAssistant = canRegister.value || canAssist.value || (doc.registered_by === userStore.id);
-
-  return notYetSubmittedToDg && isReceptionOrAssistant;
+// --- Multi-Branch PDF Resolver & Parallel Branch Progress Helpers ---
+const getAssignmentStatusBadge = (status) => {
+  switch (status) {
+    case 'ACKNOWLEDGED':
+      return { label: 'ទទួលជ្រាបរួច', cls: 'badge-success' };
+    case 'COMPLETED':
+      return { label: 'បញ្ចប់រួចរាល់', cls: 'badge-success' };
+    case 'IN_PROGRESS':
+      return { label: 'បានចំណារបន្ត', cls: 'badge-info' };
+    case 'RECALLED':
+      return { label: 'បានទាញមកវិញ', cls: 'badge-secondary' };
+    default:
+      return { label: 'រង់ចាំអនុវត្ត', cls: 'badge-warning text-dark' };
+  }
 };
 
-// សិទ្ធិកែប្រែព័ត៌មានឯកសារចូល (ករណីបញ្ចូលខុស)
-// - អគ្គនាយក ឬ Admin អាចកែប្រែបានគ្រប់ពេល
-// - អ្នកទទួល ឬជំនួយការ ករណីមិនទាន់បញ្ជូនទៅអគ្គនាយក អាចកែប្រែបាន
+const getEffectivePdfForViewer = (doc) => {
+  if (!doc) return null;
+  const userId = Number(userStore.id);
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
+  const isSuper = isAdmin.value || isDg.value || canAssist.value;
+
+  const activeAssignments = (doc.assignments || []).filter(a => a.status !== 'RECALLED');
+  const byId = new Map(activeAssignments.map(a => [Number(a.id), a]));
+
+  const findBranchPdfUpward = (assignment) => {
+    let curr = assignment;
+    let guard = 0;
+    while (curr && guard < 6) {
+      if (curr.annotated_file_path) return curr;
+      curr = curr.parent_assignment_id ? byId.get(Number(curr.parent_assignment_id)) : null;
+      guard++;
+    }
+    return null;
+  };
+
+  if (!isSuper && activeAssignments.length > 0) {
+    // Match deepest assignment for viewer's own branch: USER -> OFFICE -> DEPARTMENT -> WORKING_GROUP -> assigned_by viewer
+    const match = activeAssignments.slice().reverse().find(a => a.target_type === 'USER' && Number(a.user_id || a.user?.id) === userId)
+      || (userOfficeId ? activeAssignments.slice().reverse().find(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId) : null)
+      || (userDeptId ? activeAssignments.slice().reverse().find(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId) : null)
+      || activeAssignments.slice().reverse().find(a => a.target_type === 'WORKING_GROUP' && a.working_group?.members?.some(m => Number(m.user_id) === userId && m.status === 'ACTIVE'))
+      || activeAssignments.slice().reverse().find(a => Number(a.assigned_by) === userId);
+
+    if (match) {
+      const pdfAssignment = findBranchPdfUpward(match);
+      if (pdfAssignment) {
+        return {
+          url: getViewAssignmentAnnotatedUrl(pdfAssignment.id),
+          downloadUrl: getDownloadAssignmentAnnotatedUrl(pdfAssignment.id),
+          isAnnotated: true,
+          isBranchPdf: true,
+          label: 'មើល PDF ចំណារសាខា (អគ្គនាយក + ថ្នាក់ដឹកនាំសាខា)',
+        };
+      }
+    }
+  }
+
+  if (doc.annotated_file_path) {
+    return {
+      url: getViewAnnotatedUrl(doc.id),
+      downloadUrl: getAnnotatedDownloadUrl(doc.id),
+      isAnnotated: true,
+      isBranchPdf: false,
+      label: 'មើលឯកសារមានចំណារឯកឧត្តមអគ្គនាយក (PDF)',
+    };
+  }
+  if (doc.original_file_path) {
+    return {
+      url: getViewOriginalUrl(doc.id),
+      downloadUrl: getOriginalDownloadUrl(doc.id),
+      isAnnotated: false,
+      isBranchPdf: false,
+      label: 'មើលឯកសារ Scan ដើម (PDF)',
+    };
+  }
+  return null;
+};
+
+const previewEffectiveDoc = (doc) => {
+  const effective = getEffectivePdfForViewer(doc);
+  if (!effective) return;
+  openPdfPreview(
+    `${effective.label} — លេខ ${doc.general_inbound_number || doc.id}`,
+    effective.url,
+    effective.downloadUrl
+  );
+};
+
+const previewAssignmentAnnotatedDoc = (assignment) => {
+  if (!assignment || !assignment.annotated_file_path) return;
+  openPdfPreview(
+    `ឯកសារមានចំណារសាខា៖ ${assignment.target_label_kh || ''}`,
+    getViewAssignmentAnnotatedUrl(assignment.id),
+    getDownloadAssignmentAnnotatedUrl(assignment.id)
+  );
+};
+
+const getVisibleMovements = (doc) => {
+  if (!doc || !Array.isArray(doc.movements)) return [];
+  const isSuper = isAdmin.value || isDg.value || canAssist.value;
+  if (isSuper) return doc.movements;
+
+  const userId = Number(userStore.id);
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
+
+  const visibleBranchIds = new Set();
+  getVisibleBranchTree(doc).forEach(b => {
+    visibleBranchIds.add(Number(b.root.id));
+    b.children.forEach(c => visibleBranchIds.add(Number(c.id)));
+  });
+
+  const sharedActions = new Set([
+    'REGISTERED',
+    'FORWARDED_TO_ASSISTANT',
+    'ASSISTANT_RECEIVED',
+    'SUBMITTED_TO_DG',
+    'DG_ANNOTATED',
+    'DISPATCHED',
+    'COMPLETED',
+    'DOCUMENT_UPDATED',
+    'CANCELLED',
+  ]);
+
+  return doc.movements.filter(m => {
+    if (sharedActions.has(m.action)) return true;
+    if (Number(m.user_id) === userId) return true;
+    if (m.user?.office_id && userOfficeId && Number(m.user.office_id) === userOfficeId) return true;
+    if (m.user?.department_id && userDeptId && Number(m.user.department_id) === userDeptId) return true;
+    const metaIds = m.meta?.assignment_ids;
+    if (Array.isArray(metaIds) && metaIds.some(id => visibleBranchIds.has(Number(id)))) return true;
+    return false;
+  });
+};
+
+const getMultiBranchProgress = (doc) => {
+  if (!doc || !doc.assignments) return null;
+  const topBranches = doc.assignments.filter(a => !a.parent_assignment_id && a.status !== 'RECALLED');
+  if (topBranches.length <= 1) return null;
+  const done = topBranches.filter(a => ['ACKNOWLEDGED', 'COMPLETED'].includes(a.status)).length;
+  const tooltip = topBranches
+    .map(b => `${b.target_label_kh || b.target_type}: ${getAssignmentStatusBadge(b.status).label}`)
+    .join('\n');
+  return { done, total: topBranches.length, tooltip };
+};
+
+const getVisibleBranchTree = (doc) => {
+  if (!doc || !doc.assignments) return [];
+  const active = doc.assignments.filter(a => a.status !== 'RECALLED');
+  if (active.length === 0) return [];
+
+  const isSuper = isAdmin.value || isDg.value || canAssist.value;
+  const userId = Number(userStore.id);
+  const userDeptId = (userStore.department_id || userStore.department?.id) ? Number(userStore.department_id || userStore.department?.id) : null;
+  const userOfficeId = (userStore.office_id || userStore.office?.id) ? Number(userStore.office_id || userStore.office?.id) : null;
+
+  const roots = active.filter(a => !a.parent_assignment_id);
+  const collectDescendants = (rootId) => {
+    const out = [];
+    const queue = [Number(rootId)];
+    const seen = new Set(queue);
+    while (queue.length > 0) {
+      const pid = queue.shift();
+      active.forEach(a => {
+        if (Number(a.parent_assignment_id) === pid && !seen.has(Number(a.id))) {
+          seen.add(Number(a.id));
+          out.push(a);
+          queue.push(Number(a.id));
+        }
+      });
+    }
+    return out;
+  };
+
+  const matchesViewer = (a) => {
+    if (Number(a.assigned_by) === userId) return true;
+    if (a.user_id && Number(a.user_id) === userId) return true;
+    if (a.office_id && userOfficeId && Number(a.office_id) === userOfficeId) return true;
+    if (a.department_id && userDeptId && Number(a.department_id) === userDeptId) return true;
+    if (a.working_group?.members?.some(m => Number(m.user_id) === userId && m.status === 'ACTIVE')) return true;
+    return false;
+  };
+
+  return roots
+    .map(root => ({ root, children: collectDescendants(root.id) }))
+    .filter(branch => isSuper || matchesViewer(branch.root) || branch.children.some(matchesViewer));
+};
+
+// សិទ្ធិលុបឯកសារចូល៖ ក្រោយចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះ
+const canDeleteDocument = (doc) => {
+  if (!doc) return false;
+  return isAdmin.value || isDg.value;
+};
+
+// សិទ្ធិកែប្រែព័ត៌មានឯកសារចូល៖ ក្រោយចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះ
 const canEditDocument = (doc) => {
   if (!doc) return false;
-  if (isAdmin.value || isDg.value) return true;
-
-  const notYetSubmittedToDg = ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT'].includes(doc.status);
-  const isReceptionOrAssistant = canRegister.value || canAssist.value || (doc.registered_by === userStore.id);
-
-  return notYetSubmittedToDg && isReceptionOrAssistant;
+  return isAdmin.value || isDg.value;
 };
 
 // កំណត់ទីតាំងឯកសារ និងអ្នកកាន់បច្ចុប្បន្ន (Current Custodian & Desk)
@@ -4626,30 +5509,117 @@ const submitAssistantReceive = async () => {
   }
 };
 
+// Helper: រៀបចំឈ្មោះគោលដៅជាភាសាខ្មែរស្អាត (ឧ. "ក, ខ និង គ")
+const formatKhmerRecipientList = (names) => {
+  const unique = [...new Set(names.filter(Boolean))];
+  if (unique.length === 0) return '';
+  if (unique.length === 1) return unique[0];
+  if (unique.length === 2) return `${unique[0]} និង ${unique[1]}`;
+  return `${unique.slice(0, -1).join(', ')} និង ${unique[unique.length - 1]}`;
+};
+
+// Helper: ធ្វើបច្ចុប្បន្នភាពផ្នែកឈ្មោះ "ជូន [...] " ដោយរក្សាឃ្លាណែនាំបន្ថែមរបស់អ្នកប្រើទុកដដែល
+const mergeTargetsIntoAnnotation = (currentText, names, lastAutoPrefix, defaultAction = 'ពិនិត្យ និងចាត់ចែង') => {
+  const trimmed = String(currentText || '').trim();
+  const formattedNames = formatKhmerRecipientList(names);
+
+  // Extract trailing custom instruction after previous auto prefix
+  let suffix = '';
+  if (lastAutoPrefix && trimmed.startsWith(lastAutoPrefix)) {
+    suffix = trimmed.slice(lastAutoPrefix.length).trim();
+  } else if (trimmed && !trimmed.startsWith('ជូន ')) {
+    suffix = trimmed;
+  } else if (!lastAutoPrefix && trimmed) {
+    suffix = trimmed;
+  }
+
+  if (!formattedNames) {
+    return {
+      text: suffix === defaultAction ? '' : suffix,
+      prefix: '',
+    };
+  }
+
+  const newPrefix = `ជូន ${formattedNames}`;
+  const actionPart = suffix || defaultAction;
+  return {
+    text: `${newPrefix} ${actionPart}`.trim(),
+    prefix: newPrefix,
+  };
+};
+
 const syncDgTargetsToAnnotation = () => {
+  const opts = recipientOptions.value || {};
   const names = [];
   (dgAnnotateForm.department_ids || []).forEach(id => {
-    const d = (recipientOptions.departments || []).find(item => item.id === id);
+    const d = (opts.departments || []).find(item => Number(item.id) === Number(id));
     if (d) names.push(d.name_kh || d.name);
   });
   (dgAnnotateForm.office_ids || []).forEach(id => {
-    const o = (recipientOptions.offices || []).find(item => item.id === id);
+    const o = (opts.offices || []).find(item => Number(item.id) === Number(id));
     if (o) names.push(o.name_kh || o.name);
   });
   (dgAnnotateForm.user_ids || []).forEach(id => {
-    const u = (recipientOptions.officers || []).find(item => item.id === id);
+    const u = (opts.users || []).find(item => Number(item.id) === Number(id));
     if (u) names.push(u.name_kh || u.name);
   });
   (dgAnnotateForm.working_group_ids || []).forEach(id => {
-    const wg = (recipientOptions.working_groups || []).find(item => item.id === id);
+    const wg = (opts.working_groups || []).find(item => Number(item.id) === Number(id));
     if (wg) names.push(wg.name_kh || wg.name);
   });
 
-  if (names.length > 0) {
-    const uniqueNames = [...new Set(names)];
-    dgAnnotateForm.dg_annotation = `ជូន ${uniqueNames.join('、 ')} ចាត់ចែង`;
+  const merged = mergeTargetsIntoAnnotation(dgAnnotateForm.dg_annotation, names, dgLastAutoPrefix, 'ពិនិត្យ និងចាត់ចែង');
+  dgAnnotateForm.dg_annotation = merged.text;
+  dgLastAutoPrefix = merged.prefix;
+};
+
+const applyDgQuickPhrase = (phrase) => {
+  if (dgLastAutoPrefix) {
+    dgAnnotateForm.dg_annotation = `${dgLastAutoPrefix} ${phrase}`;
   } else {
-    dgAnnotateForm.dg_annotation = '';
+    const cur = (dgAnnotateForm.dg_annotation || '').trim();
+    if (!cur || quickAnnotationPhrases.includes(cur)) {
+      dgAnnotateForm.dg_annotation = phrase;
+    } else {
+      dgAnnotateForm.dg_annotation = `${cur} ${phrase}`;
+    }
+  }
+};
+
+const syncForwardTargetsToNotes = () => {
+  const opts = recipientOptions.value || {};
+  const names = [];
+  if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
+    const d = (opts.departments || []).find(item => Number(item.id) === Number(forwardForm.target_department_id));
+    if (d) names.push(d.name_kh || d.name);
+  } else if (forwardForm.target_type === 'OFFICE' && forwardForm.target_office_id) {
+    const o = (opts.offices || []).find(item => Number(item.id) === Number(forwardForm.target_office_id));
+    if (o) names.push(o.name_kh || o.name);
+  } else if (forwardForm.target_type === 'WORKING_GROUP' && forwardForm.target_working_group_id) {
+    const wg = (opts.working_groups || []).find(item => Number(item.id) === Number(forwardForm.target_working_group_id));
+    if (wg) names.push(wg.name_kh || wg.name);
+  } else if (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') {
+    (forwardForm.user_ids || []).forEach(id => {
+      const u = (opts.users || []).find(item => Number(item.id) === Number(id));
+      if (u) names.push(u.name_kh || u.name);
+    });
+  }
+
+  const merged = mergeTargetsIntoAnnotation(forwardForm.forwarding_notes, names, forwardLastAutoPrefix, 'ពិនិត្យ និងចាត់ចែង');
+  forwardForm.forwarding_notes = merged.text;
+  forwardLastAutoPrefix = merged.prefix;
+};
+
+const applyForwardQuickPhrase = (phrase) => {
+  if (forwardLastAutoPrefix) {
+    forwardForm.forwarding_notes = `${forwardLastAutoPrefix} ${phrase}`;
+  } else {
+    const cur = (forwardForm.forwarding_notes || '').trim();
+    if (!cur || quickAnnotationPhrases.includes(cur)) {
+      forwardForm.forwarding_notes = phrase;
+    } else {
+      forwardForm.forwarding_notes = `${cur} ${phrase}`;
+    }
   }
 };
 
@@ -4657,6 +5627,7 @@ const openDgAnnotateModal = (doc) => {
   selectedDoc.value = doc;
   selectedDgAnnotatedFile.value = null;
   selectedDgAnnotatedFileName.value = '';
+  dgLastAutoPrefix = '';
   dgAnnotateForm.dg_annotation = doc.dg_annotation || '';
   dgAnnotateForm.is_response_required = !!doc.is_response_required;
   dgAnnotateForm.deadline = doc.deadline ? String(doc.deadline).substring(0, 10) : '';
@@ -4687,8 +5658,14 @@ const submitDgAnnotate = async () => {
     dgAnnotateForm.user_ids.forEach(id => formData.append('user_ids[]', id));
     dgAnnotateForm.working_group_ids.forEach(id => formData.append('working_group_ids[]', id));
 
-    if (selectedDgAnnotatedFile.value) {
-      formData.append('annotated_file', selectedDgAnnotatedFile.value);
+    // Export flattened annotated PDF if DG placed a stamp or drew on PDF directly
+    let fileToUpload = selectedDgAnnotatedFile.value;
+    if (!fileToUpload && dgPdfAnnotatorRef.value?.hasAnnotations?.()) {
+      const safeNum = String(selectedDoc.value?.general_inbound_number || selectedDoc.value?.id || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_');
+      fileToUpload = await dgPdfAnnotatorRef.value.exportAnnotatedPdfFile(`annotated_${safeNum}.pdf`);
+    }
+    if (fileToUpload) {
+      formData.append('annotated_file', fileToUpload);
     }
 
     const res = await apiDgAnnotate(selectedDoc.value.id, formData);
@@ -4710,6 +5687,7 @@ const submitDgAnnotate = async () => {
 
 const openForwardModal = (doc) => {
   selectedDoc.value = doc;
+  forwardLastAutoPrefix = '';
   const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
   const isDeptDirector = userStore.position && Number(userStore.position.level) <= 4;
   const isDeptLeader = userStore.position && Number(userStore.position.level) <= 5;
@@ -4757,16 +5735,46 @@ const handleForwardSubmit = async () => {
 
   forwarding.value = true;
   try {
-    const payload = {
-      target_type: forwardForm.target_type,
-      target_department_id: forwardForm.target_type === 'DEPARTMENT' ? forwardForm.target_department_id : null,
-      target_office_id: forwardForm.target_type === 'OFFICE' ? forwardForm.target_office_id : null,
-      target_user_id: (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') ? (forwardForm.user_ids[0] || forwardForm.target_user_id) : null,
-      user_ids: forwardForm.user_ids,
-      target_working_group_id: forwardForm.target_type === 'WORKING_GROUP' ? forwardForm.target_working_group_id : null,
-      forwarding_notes: forwardForm.forwarding_notes || '',
-    };
-    await apiForwardInboundDocument(selectedDoc.value.id, payload);
+    let annotatedFile = null;
+    if (forwardPdfAnnotatorRef.value?.hasAnnotations?.()) {
+      const safeNum = String(selectedDoc.value?.general_inbound_number || selectedDoc.value?.id || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_');
+      annotatedFile = await forwardPdfAnnotatorRef.value.exportAnnotatedPdfFile(`annotated_${safeNum}.pdf`);
+    }
+
+    let requestBody;
+    if (annotatedFile) {
+      const fd = new FormData();
+      fd.append('target_type', forwardForm.target_type);
+      if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
+        fd.append('target_department_id', forwardForm.target_department_id);
+      }
+      if (forwardForm.target_type === 'OFFICE' && forwardForm.target_office_id) {
+        fd.append('target_office_id', forwardForm.target_office_id);
+      }
+      if (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') {
+        const primaryUserId = forwardForm.user_ids[0] || forwardForm.target_user_id;
+        if (primaryUserId) fd.append('target_user_id', primaryUserId);
+        (forwardForm.user_ids || []).forEach(uid => fd.append('user_ids[]', uid));
+      }
+      if (forwardForm.target_type === 'WORKING_GROUP' && forwardForm.target_working_group_id) {
+        fd.append('target_working_group_id', forwardForm.target_working_group_id);
+      }
+      fd.append('forwarding_notes', forwardForm.forwarding_notes || '');
+      fd.append('annotated_file', annotatedFile);
+      requestBody = fd;
+    } else {
+      requestBody = {
+        target_type: forwardForm.target_type,
+        target_department_id: forwardForm.target_type === 'DEPARTMENT' ? forwardForm.target_department_id : null,
+        target_office_id: forwardForm.target_type === 'OFFICE' ? forwardForm.target_office_id : null,
+        target_user_id: (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') ? (forwardForm.user_ids[0] || forwardForm.target_user_id) : null,
+        user_ids: forwardForm.user_ids,
+        target_working_group_id: forwardForm.target_type === 'WORKING_GROUP' ? forwardForm.target_working_group_id : null,
+        forwarding_notes: forwardForm.forwarding_notes || '',
+      };
+    }
+
+    await apiForwardInboundDocument(selectedDoc.value.id, requestBody);
     Swal.fire({
       icon: 'success',
       title: 'ជោគជ័យ!',
@@ -4802,8 +5810,13 @@ const acknowledgeAction = async (doc) => {
   if (!confirm.isConfirmed) return;
 
   try {
-    await apiAcknowledgeInboundDocument(doc.id);
-    Swal.fire({ icon: 'success', title: 'ជោគជ័យ!', text: 'បានទទួលជ្រាប និងបញ្ចប់ឯកសារដោយជោគជ័យ!', timer: 1500 });
+    const res = await apiAcknowledgeInboundDocument(doc.id);
+    Swal.fire({
+      icon: 'success',
+      title: 'ជោគជ័យ!',
+      text: res.data?.message || 'បានទទួលជ្រាប និងបញ្ចប់ឯកសារដោយជោគជ័យ!',
+      confirmButtonText: 'យល់ព្រម',
+    });
     if (showDetailModal.value) showDetailModal.value = false;
     loadDocuments();
     loadStats();
@@ -4922,11 +5935,111 @@ const submitResponseDraftAction = async () => {
   }
 };
 
+const responseReviewCandidateSearch = ref('');
+let responseReviewLastAutoPrefix = '';
+
+const filteredResponseReviewCandidates = computed(() => {
+  const list = availableResponseCandidates.value || [];
+  const q = (responseReviewCandidateSearch.value || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter(u => {
+    const name = (u.name_kh || u.name || '').toLowerCase();
+    const pos = (u.position?.title_kh || '').toLowerCase();
+    const unit = (u.office?.name_kh || u.department?.name_kh || '').toLowerCase();
+    return name.includes(q) || pos.includes(q) || unit.includes(q);
+  });
+});
+
+const inboundResponsePriorRemarks = computed(() => {
+  const apps = selectedResponse.value?.approvals || [];
+  return apps.filter(a => a && ['SUBMIT', 'FORWARD', 'RETURN'].includes(a.action) && (a.comment || '').trim().length > 0);
+});
+
+const currentResponseReviewQuickPhrases = computed(() => {
+  if (reviewActionForm.action === 'DG_APPROVE') {
+    return ['ឯកភាព', 'បានពិនិត្យ និងសម្រេចឯកភាព', 'ឯកភាពតាមសំណើ'];
+  }
+  if (reviewActionForm.action === 'RETURN') {
+    return ['សូមពិនិត្យកែសម្រួលឡើងវិញ', 'សូមបំពេញព័ត៌មានបន្ថែម', 'សូមកែសម្រួលទម្រង់ និងខ្លឹមសារ'];
+  }
+  return ['មេត្តាពិនិត្យ និងសម្រេច', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'បានពិនិត្យ និងឯកភាព', 'សម្រាប់ជ្រាប'];
+});
+
+const buildResponseSalutation = (recipient) => {
+  if (!recipient) return '';
+  const lvl = recipient.position?.level != null ? Number(recipient.position.level) : 99;
+  const rawTitle = (recipient.position?.title_kh || '').trim();
+  if (lvl <= 1 || (rawTitle.includes('អគ្គនាយក') && !rawTitle.includes('អគ្គនាយករង'))) {
+    return 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក';
+  }
+  if (rawTitle) {
+    if (/^(ឯកឧត្តម|លោកជំទាវ|លោកស្រី|លោក|អ្នកនាង)/.test(rawTitle)) {
+      return `សូមគោរពជូន ${rawTitle}`;
+    }
+    if (lvl === 2) {
+      return `សូមគោរពជូន ឯកឧត្តម/លោកជំទាវ ${rawTitle}`;
+    }
+    return `សូមគោរពជូន លោក/លោកស្រី ${rawTitle}`;
+  }
+  return `សូមគោរពជូន ${recipient.name_kh || recipient.name || ''}`.trim();
+};
+
+const selectResponseReviewRecipient = (recipient) => {
+  if (!recipient) return;
+  reviewActionForm.forwarded_to_id = recipient.id;
+  const newPrefix = buildResponseSalutation(recipient);
+  const cur = (reviewActionForm.comment || '').trim();
+  let instruction = 'មេត្តាពិនិត្យ និងសម្រេច';
+  if (responseReviewLastAutoPrefix && cur.startsWith(responseReviewLastAutoPrefix)) {
+    const rest = cur.slice(responseReviewLastAutoPrefix.length).trim();
+    if (rest) instruction = rest;
+  } else if (cur && !cur.startsWith('សូមគោរពជូន')) {
+    instruction = cur;
+  }
+  responseReviewLastAutoPrefix = newPrefix;
+  reviewActionForm.comment = `${newPrefix}\n${instruction}`;
+};
+
+const applyResponseReviewQuickPhrase = (phrase) => {
+  if (reviewActionForm.action === 'FORWARD' && responseReviewLastAutoPrefix) {
+    reviewActionForm.comment = `${responseReviewLastAutoPrefix}\n${phrase}`;
+  } else {
+    reviewActionForm.comment = phrase;
+  }
+};
+
+const onResponseReviewActionChange = (newAction) => {
+  reviewActionForm.action = newAction;
+  if (newAction === 'DG_APPROVE') {
+    responseReviewLastAutoPrefix = '';
+    reviewActionForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
+  } else if (newAction === 'RETURN') {
+    responseReviewLastAutoPrefix = '';
+    reviewActionForm.comment = 'សូមពិនិត្យកែសម្រួលឡើងវិញ';
+  } else if (newAction === 'FORWARD') {
+    const selected = availableResponseCandidates.value.find(u => Number(u.id) === Number(reviewActionForm.forwarded_to_id));
+    if (selected) {
+      selectResponseReviewRecipient(selected);
+    } else if (availableResponseCandidates.value.length === 1) {
+      selectResponseReviewRecipient(availableResponseCandidates.value[0]);
+    } else {
+      responseReviewLastAutoPrefix = '';
+      reviewActionForm.comment = '';
+    }
+  }
+};
+
 const openReviewResponseModal = async (doc) => {
+  if (!canReviewResponse(doc)) {
+    Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចពិនិត្យ និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
+    return;
+  }
   selectedDoc.value = doc;
   selectedResponse.value = doc.latest_response;
   responseReviewStep.value = 'form';
   responseReviewWorkingHtml.value = '';
+  responseReviewCandidateSearch.value = '';
+  responseReviewLastAutoPrefix = '';
   if (cleanupResponseReviewDraggable) {
     cleanupResponseReviewDraggable();
     cleanupResponseReviewDraggable = null;
@@ -4934,9 +6047,7 @@ const openReviewResponseModal = async (doc) => {
   reviewActionForm.action = isDg.value ? 'DG_APPROVE' : 'FORWARD';
   reviewActionForm.forwarded_to_id = '';
   reviewActionForm.response_number = doc.latest_response?.response_number || '';
-  reviewActionForm.comment = isDg.value
-    ? 'បានពិនិត្យ និងសម្រេចឯកភាព'
-    : 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច';
+  reviewActionForm.comment = isDg.value ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : '';
   reviewActionForm.embed_into_document = (doc.latest_response?.response_type !== 'LETTER');
   reviewActionForm.placement = 'SIDE_BY_SIDE_LEFT';
   reviewActionForm.sign_date = getShortKhmerDateString(new Date());
@@ -4955,6 +6066,9 @@ const openReviewResponseModal = async (doc) => {
   try {
     const res = await apiGetNextResponseApprovers(doc.id);
     responseCandidates.value = res.data.candidates || [];
+    if (!isDg.value && availableResponseCandidates.value.length === 1) {
+      selectResponseReviewRecipient(availableResponseCandidates.value[0]);
+    }
     showReviewResponseModal.value = true;
   } catch (err) {
     console.error('Failed to load candidate approvers:', err);
@@ -4963,26 +6077,35 @@ const openReviewResponseModal = async (doc) => {
 
 const isResponseReviewV2 = computed(() => (responseReviewWorkingHtml.value || '').includes(DOC_VERSION_MARK));
 
-const responseReviewPositionPaperStyle = computed(() => (
-  isResponseReviewV2.value
+const responseReviewPositionPaperStyle = computed(() => {
+  const content = responseReviewWorkingHtml.value || '';
+  const match = content.match(/class=["'][^"']*page-break/g);
+  const count = match ? match.length : 0;
+  const pages = Math.max(1, count + 1);
+  const minH = pages * 1123 + (pages - 1) * 60;
+  return isResponseReviewV2.value
     ? {
         width: '794px',
-        minHeight: '1123px',
+        minHeight: `${minH}px`,
+        height: 'auto',
         padding: '38px 57px 56px 76px',
         boxSizing: 'border-box',
         position: 'relative',
         fontFamily: "'Khmer OS Siemreap', 'Siemreap', sans-serif",
         fontSize: '12pt',
         color: '#111',
+        backgroundColor: '#ffffff',
       }
     : {
         width: '210mm',
-        minHeight: '297mm',
+        minHeight: `${pages * 297}mm`,
+        height: 'auto',
         padding: '25mm 20mm 20mm 25mm',
         boxSizing: 'border-box',
         position: 'relative',
-      }
-));
+        backgroundColor: '#ffffff',
+      };
+});
 
 const setupResponseReviewPositionDraggable = () => {
   if (cleanupResponseReviewDraggable) {
@@ -5198,13 +6321,27 @@ const submitReviewAction = async () => {
     }
 
     if (selectedResponse.value?.id) {
-      await apiReviewOutboundAction(selectedResponse.value.id, {
-        action: reviewActionForm.action,
-        forwarded_to_id: reviewActionForm.forwarded_to_id || undefined,
-        response_number: reviewActionForm.response_number || undefined,
-        comment: reviewActionForm.comment || undefined,
-        content: finalContent || undefined,
-      });
+      if (isPdfResponse(selectedResponse.value)) {
+        const fd = new FormData();
+        fd.append('action', reviewActionForm.action);
+        if (reviewActionForm.forwarded_to_id) fd.append('forwarded_to_id', reviewActionForm.forwarded_to_id);
+        if (reviewActionForm.response_number) fd.append('response_number', reviewActionForm.response_number);
+        if (reviewActionForm.comment) fd.append('comment', reviewActionForm.comment);
+        if (reviewActionForm.action !== 'RETURN' && responsePdfAnnotatorRef.value?.hasAnnotations?.()) {
+          const safeNum = String(selectedResponse.value.response_number || selectedResponse.value.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const annotatedPdf = await responsePdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
+          if (annotatedPdf) fd.append('annotated_file', annotatedPdf);
+        }
+        await apiReviewOutboundAction(selectedResponse.value.id, fd);
+      } else {
+        await apiReviewOutboundAction(selectedResponse.value.id, {
+          action: reviewActionForm.action,
+          forwarded_to_id: reviewActionForm.forwarded_to_id || undefined,
+          response_number: reviewActionForm.response_number || undefined,
+          comment: reviewActionForm.comment || undefined,
+          content: finalContent || undefined,
+        });
+      }
     } else {
       const formData = new FormData();
       formData.append('action', reviewActionForm.action);
@@ -5281,11 +6418,23 @@ const saveAndHoldResponseReview = async () => {
     }
 
     if (selectedResponse.value?.id) {
-      await apiReviewOutboundAction(selectedResponse.value.id, {
-        action: 'HOLD',
-        comment: reviewActionForm.comment || undefined,
-        content: finalContent || undefined,
-      });
+      if (isPdfResponse(selectedResponse.value)) {
+        const fd = new FormData();
+        fd.append('action', 'HOLD');
+        if (reviewActionForm.comment) fd.append('comment', reviewActionForm.comment);
+        if (responsePdfAnnotatorRef.value?.hasAnnotations?.()) {
+          const safeNum = String(selectedResponse.value.response_number || selectedResponse.value.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+          const annotatedPdf = await responsePdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
+          if (annotatedPdf) fd.append('annotated_file', annotatedPdf);
+        }
+        await apiReviewOutboundAction(selectedResponse.value.id, fd);
+      } else {
+        await apiReviewOutboundAction(selectedResponse.value.id, {
+          action: 'HOLD',
+          comment: reviewActionForm.comment || undefined,
+          content: finalContent || undefined,
+        });
+      }
     }
 
     Swal.fire({
@@ -5313,15 +6462,14 @@ const saveAndHoldResponseReview = async () => {
 };
 
 const openDetailModal = async (doc) => {
-  detailFlowTab.value = 'inbound';
   try {
     const res = await apiGetInboundDocument(doc.id);
     selectedDoc.value = res.data;
-    showDetailModal.value = true;
   } catch (err) {
     selectedDoc.value = doc;
-    showDetailModal.value = true;
   }
+  detailFlowTab.value = getVisibleBranchTree(selectedDoc.value).length > 0 ? 'branches' : 'timeline';
+  showDetailModal.value = true;
 };
 
 const deleteDocumentAction = async (doc) => {
@@ -5329,18 +6477,40 @@ const deleteDocumentAction = async (doc) => {
   const docRef = doc.general_inbound_number ? `លេខ ${doc.general_inbound_number}` : (doc.title ? `«${doc.title}»` : '');
   const confirm = await Swal.fire({
     title: 'លុបឯកសារចូល?',
-    text: `តើលោកអ្នកពិតជាចង់លុបឯកសារ${docRef ? ' ' + docRef : ''} នេះមែនទេ? សកម្មភាពនេះមិនអាចត្រឡប់វិញបានឡើយ!`,
+    html: `<div class="text-left font-khmer font-13">
+      <p class="mb-2">តើលោកអ្នកពិតជាចង់លុបឯកសារ <strong>${docRef}</strong> នេះមែនទេ?</p>
+      <p class="text-muted small mb-2"><i class="fas fa-shield-alt text-info mr-1"></i>ប្រព័ន្ធនឹងរក្សាទុកប្រវត្តិសវនកម្ម និងមិនប្រើលេខចាស់ឡើងវិញឡើយ (លើកលែងលេខចុងក្រោយបំផុតដែលមិនទាន់ចំណាត់ការ)។</p>
+      <label class="font-weight-bold text-danger small mb-1">មូលហេតុនៃការលុប <span class="text-danger">*</span></label>
+    </div>`,
+    input: 'textarea',
+    inputPlaceholder: 'ឧ. ចុះលេខស្ទួន / បញ្ចូលព័ត៌មានខុស / ឯកសារមិនត្រឹមត្រូវ...',
+    inputAttributes: {
+      rows: 3,
+    },
     icon: 'warning',
     showCancelButton: true,
-    confirmButtonText: 'លុបចេញ',
+    confirmButtonText: 'បញ្ជាក់ការលុប',
     cancelButtonText: 'បោះបង់',
     confirmButtonColor: '#dc3545',
+    preConfirm: (val) => {
+      const reason = String(val || '').trim();
+      if (reason.length < 3) {
+        Swal.showValidationMessage('សូមបញ្ជាក់មូលហេតុនៃការលុបយ៉ាងតិច ៣ តួអក្សរ!');
+        return false;
+      }
+      return reason;
+    },
   });
-  if (!confirm.isConfirmed) return;
+  if (!confirm.isConfirmed || !confirm.value) return;
 
   try {
-    await apiDeleteInboundDocument(doc.id);
-    Swal.fire({ icon: 'success', title: 'បានលុបឯកសារដោយជោគជ័យ!', timer: 1500, showConfirmButton: false });
+    const res = await apiDeleteInboundDocument(doc.id, confirm.value);
+    Swal.fire({
+      icon: 'success',
+      title: 'បានលុបឯកសាររួចរាល់!',
+      text: res.data?.message || 'បានលុបឯកសារចូលដោយជោគជ័យ!',
+      confirmButtonText: 'យល់ព្រម',
+    });
     if (showDetailModal.value) {
       showDetailModal.value = false;
     }
@@ -5506,11 +6676,11 @@ onMounted(() => {
 
 <style scoped>
 .khmer-layout {
-  font-family: 'Kantumruy Pro', 'Battambang', 'Hanuman', 'Siemreap', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Battambang', 'Hanuman', 'Siemreap', sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .khmer-page-title {

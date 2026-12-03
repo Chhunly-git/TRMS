@@ -47,29 +47,11 @@ class SendInboundDocumentDeadlineAlerts extends Command
             $deadline = Carbon::parse($doc->deadline)->startOfDay();
             $daysRemaining = (int) $today->diffInDays($deadline, false);
 
-            $recipients = collect();
+            $recipients = $telegram->resolveAssignmentRecipients($doc);
 
-            if ($doc->targetUser) {
-                $recipients->push($doc->targetUser);
-            } elseif ($doc->target_office_id) {
-                $officeHeads = User::where('office_id', $doc->target_office_id)
-                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7]))
-                    ->whereNotNull('telegram_chat_id')
-                    ->get();
-                $recipients = $recipients->merge($officeHeads);
-            } elseif ($doc->target_department_id) {
-                $deptHeads = User::where('department_id', $doc->target_department_id)
-                    ->whereHas('position', fn($q) => $q->whereIn('level', [3, 4, 5]))
-                    ->whereNotNull('telegram_chat_id')
-                    ->get();
-                $recipients = $recipients->merge($deptHeads);
-            }
-
-            // If still no recipients with chat id, fallback to assistant or registered user
-            if ($recipients->isEmpty()) {
-                if ($doc->assistant && $doc->assistant->telegram_chat_id) {
-                    $recipients->push($doc->assistant);
-                }
+            // If still no recipients with chat id, fallback to assistant
+            if ($recipients->isEmpty() && $doc->assistant && !empty($doc->assistant->telegram_chat_id)) {
+                $recipients->push($doc->assistant);
             }
 
             foreach ($recipients as $recipient) {

@@ -22,6 +22,23 @@ class User extends Authenticatable
     use HasFactory, Notifiable, HasApiTokens;
 
     /**
+     * ឈុតសិទ្ធិម៉ឺនុយលំនាំដើមសម្រាប់គណនី USER ដែល Admin មិនទាន់បានកំណត់ផ្ទាល់ខ្លួន (permissions === null)
+     */
+    public const DEFAULT_OFFICER_PERMISSIONS = [
+        'dashboard',
+        'profile',
+        'my-attendances',
+        'leave-requests',
+        'weekly-reports',
+        'work-schedules',
+        'inbound-documents',
+        'outbound-documents',
+        'document-templates',
+        'meeting-rooms',
+        'setting',
+    ];
+
+    /**
      * The attributes that are mass assignable.
      *
      * @var array<int, string>
@@ -126,6 +143,9 @@ class User extends Authenticatable
 
     /**
      * ត្រួតពិនិត្យសិទ្ធិប្រើប្រាស់ម៉ឺនុយ ឬមុខងារនីមួយៗ
+     * - ADMIN: មានសិទ្ធិពេញលេញគ្រប់ម៉ឺនុយទាំងអស់
+     * - USER ដែល permissions === null (មិនទាន់កំណត់ផ្ទាល់ខ្លួន): ប្រើ DEFAULT_OFFICER_PERMISSIONS
+     * - USER ដែល Admin បានកំណត់ផ្ទាល់ខ្លួន (array រួមទាំង []): គោរពតាម array នោះ 100%
      */
     public function hasPermission(string $permission): bool
     {
@@ -133,22 +153,23 @@ class User extends Authenticatable
             return true;
         }
 
-        // សិទ្ធិមូលដ្ឋានដែលមន្ត្រីគ្រប់រូបមានដោយស្វ័យប្រវត្តិ
-        if (in_array($permission, ['dashboard', 'profile', 'weekly-reports', 'leave-requests', 'inbound-documents'])) {
-            return true;
-        }
-
         $perms = $this->permissions;
         if (is_string($perms)) {
-            $perms = json_decode($perms, true);
+            $decoded = json_decode($perms, true);
+            $perms = is_array($decoded) ? $decoded : null;
         }
 
-        // ប្រសិនបើសិទ្ធិជា null ឬទទេ ផ្តល់សិទ្ធិលំនាំដើមរបស់មន្ត្រីទូទៅ
-        if (empty($perms) || !is_array($perms)) {
-            return in_array($permission, ['profile', 'my-attendances', 'document-templates', 'work-schedules', 'meeting-rooms', 'weekly-reports', 'leave-requests', 'inbound-documents', 'working-groups']);
+        // ប្រសិនបើ Admin មិនទាន់ធ្លាប់កំណត់សិទ្ធិផ្ទាល់ខ្លួន (null) -> ប្រើលំនាំដើមរបស់មន្ត្រីទូទៅ
+        if ($perms === null) {
+            return in_array($permission, self::DEFAULT_OFFICER_PERMISSIONS, true);
         }
 
-        return in_array($permission, $perms);
+        // ប្រសិនបើ Admin បានកំណត់ផ្ទាល់ខ្លួនរួចហើយ (រួមទាំង [] = បិទទាំងអស់) -> គោរពតាមការកំណត់ 100%
+        if (!is_array($perms)) {
+            return false;
+        }
+
+        return in_array($permission, $perms, true);
     }
 
     /**

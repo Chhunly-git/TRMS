@@ -379,10 +379,10 @@ function hideModal() {
 </script>
 
 <style scoped>
-/* ១. កំណត់ Font Battambang សម្រាប់ Component ទាំងមូល */
+/* ១. កំណត់ Font Khmer OS Siemreap សម្រាប់ Component ទាំងមូល */
 .content-wrapper,
 .modal-content {
-  font-family: 'Battambang', cursive, sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 /* ២. Header Title & Breadcrumb */

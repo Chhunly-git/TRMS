@@ -168,18 +168,18 @@ export const DOC_CSS = `
 .lc-doc .lc-sn-slot-title{font-size:12pt!important;line-height:1.5!important;color:#000!important;}
 .lc-doc .lc-sn-slot-body{margin-top:2px!important;min-height:74px!important;}
 .lc-doc .lc-sn-slot-office .lc-sn-slot-body{min-height:60px!important;}
-.lc-doc .draggable-opinion-box .opinion-box-comment{font-size:11pt!important;line-height:1.4!important;margin-bottom:2px!important;word-break:break-word!important;}
+.lc-doc .draggable-opinion-box .opinion-box-comment{font-size:11pt!important;color:#002060!important;font-weight:500!important;line-height:1.4!important;margin-bottom:2px!important;word-break:break-word!important;}
 .lc-doc .draggable-opinion-box .opinion-box-sig{text-align:center!important;margin:2px 0!important;min-height:44px!important;display:flex!important;align-items:center!important;justify-content:center!important;}
 .lc-doc .draggable-opinion-box img{height:44px!important;max-height:48px!important;max-width:100%!important;object-fit:contain!important;}
-.lc-doc .draggable-opinion-box .opinion-box-date{font-size:11pt!important;line-height:1.3!important;margin:1px 0!important;}
-.lc-doc .draggable-opinion-box .opinion-box-signer{font-size:11pt!important;line-height:1.3!important;margin-top:1px!important;}
+.lc-doc .draggable-opinion-box .opinion-box-date{font-size:11pt!important;color:#002060!important;line-height:1.3!important;margin:1px 0!important;}
+.lc-doc .draggable-opinion-box .opinion-box-signer{font-family:'Khmer OS Muol Light','Moul',serif!important;font-size:11pt!important;color:#000!important;line-height:1.3!important;margin-top:2px!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box{width:100%!important;max-width:195px!important;min-width:0!important;left:0!important;padding:2px 4px!important;line-height:1.5!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-comment{font-size:12pt!important;line-height:1.5!important;margin-bottom:2px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-comment{font-size:12pt!important;color:#002060!important;font-weight:500!important;line-height:1.5!important;margin-bottom:2px!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box img{height:52px!important;max-width:170px!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2){min-height:52px!important;margin:2px 0!important;}
 .lc-doc .lc-sn-slot .draggable-opinion-box > div:nth-of-type(2) span{font-size:18pt!important;padding:0 8px!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-date{font-size:12pt!important;margin:1px 0!important;}
-.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-signer{font-size:12pt!important;line-height:1.5!important;margin-top:1px!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-date{font-size:12pt!important;color:#002060!important;margin:1px 0!important;}
+.lc-doc .lc-sn-slot .draggable-opinion-box .opinion-box-signer{font-family:'Khmer OS Muol Light','Moul',serif!important;font-size:12pt!important;line-height:1.5!important;margin-top:2px!important;}
 .lc-doc .lc-sn-drafter{margin:6px 0 0 auto!important;width:78%!important;text-align:center!important;line-height:1.65!important;}
 .lc-doc .lc-sn-drafter [data-field="date-lunar"],.lc-doc .lc-sn-drafter [data-field="date-solar"]{font-style:italic!important;font-size:10.5pt!important;margin-bottom:1px!important;}
 .lc-doc .lc-sn-drafter .digital-signature-placeholder{min-height:48px!important;margin:2px 0!important;}
@@ -413,6 +413,7 @@ function cleanNode(node, out) {
       if (/^(P|LI|TD|TH)$/.test(el.tagName)) {
         const al = String((n.style && n.style.textAlign) || n.getAttribute('align') || '').toLowerCase();
         if (/^(left|center|right|justify)$/.test(al)) el.style.textAlign = al;
+        if (n.classList && n.classList.contains('lc-keep-with-next')) el.classList.add('lc-keep-with-next');
       }
       if (el.tagName !== 'BR') cleanNode(n, el);
       out.appendChild(el);
@@ -458,8 +459,10 @@ export function collectBlocks(root) {
     if (k.matches('[data-region="body"]')) {
       Array.from(k.children).forEach((c) => {
         if (c.tagName === 'OL' || c.tagName === 'UL') {
-          Array.from(c.children).forEach((li, index) => flow.push({ el: li, kind: 'li', list: c, index }));
-        } else flow.push({ el: c, kind: 'body' });
+          Array.from(c.children).forEach((li, index) => flow.push({ el: li, kind: 'li', list: c, index, keepWithNext: li.classList.contains('lc-keep-with-next') }));
+        } else {
+          flow.push({ el: c, kind: 'body', keepWithNext: c.classList.contains('lc-keep-with-next') || c.getAttribute('data-keep-with-next') === 'true' });
+        }
       });
       return;
     }
@@ -483,17 +486,28 @@ function layout(items, keep, headerH, footerH, reserve) {
   const pages = [[]];
   let rem = P1;
   const newPage = () => { pages.push([]); rem = PN; };
-  const place = (it) => {
-    if (it.h > rem && pages[pages.length - 1].length) newPage();
+  for (let i = 0; i < items.length; i += 1) {
+    const it = items[i];
+    // If this item has keepWithNext and there is a next item, check combined height
+    let reqH = it.h;
+    if (it.keepWithNext && i + 1 < items.length) {
+      reqH = it.h + items[i + 1].h;
+    }
+    if (reqH > rem && pages[pages.length - 1].length) {
+      newPage();
+    }
     pages[pages.length - 1].push(it);
     rem -= it.h;
-  };
-  items.forEach(place);
+  }
   const total = keep.reduce((s, k) => s + k.h, 0);
   const putAll = () => keep.forEach((k) => { pages[pages.length - 1].push(k); rem -= k.h; });
   if (total <= rem) putAll();
   else if (total <= PN) { newPage(); putAll(); }
-  else keep.forEach(place); // block taller than a page: break between its units
+  else keep.forEach((it) => {
+    if (it.h > rem && pages[pages.length - 1].length) newPage();
+    pages[pages.length - 1].push(it);
+    rem -= it.h;
+  }); // block taller than a page: break between its units
   return pages;
 }
 
@@ -756,10 +770,10 @@ export function renderPagesHtml(savedHtml, { documentNumber = '', footerHtml = '
       const tag = b.list.tagName.toLowerCase();
       const start = parseInt(b.list.getAttribute('start') || '1', 10) + b.index;
       const extra = b.index === b.list.children.length - 1 ? parseFloat(getComputedStyle(b.list).marginBottom || 0) : 0;
-      return { html: `<div class="lc-body"><${tag}${tag === 'ol' ? ` start="${start}"` : ''}>${b.el.outerHTML}</${tag}></div>`, h: b.el.offsetHeight + extra };
+      return { html: `<div class="lc-body"><${tag}${tag === 'ol' ? ` start="${start}"` : ''}>${b.el.outerHTML}</${tag}></div>`, h: b.el.offsetHeight + extra, keepWithNext: b.keepWithNext };
     }
-    if (b.kind === 'body') return { html: `<div class="lc-body">${b.el.outerHTML}</div>`, h: outerH(b.el) };
-    return { html: b.el.outerHTML, h: outerH(b.el) };
+    if (b.kind === 'body') return { html: `<div class="lc-body">${b.el.outerHTML}</div>`, h: outerH(b.el), keepWithNext: b.keepWithNext };
+    return { html: b.el.outerHTML, h: outerH(b.el), keepWithNext: b.keepWithNext };
   };
   const headerH = header ? outerH(header) : 0;
   const headerOuter = header ? header.outerHTML : '';
@@ -822,9 +836,9 @@ export function computePageBreakTops(rootEl, { footerHtml = '' } = {}) {
   const measureItem = (b) => {
     if (b.kind === 'li') {
       const extra = b.index === b.list.children.length - 1 ? parseFloat(getComputedStyle(b.list).marginBottom || 0) : 0;
-      return { el: b.el, h: b.el.offsetHeight + extra };
+      return { el: b.el, h: b.el.offsetHeight + extra, keepWithNext: b.keepWithNext };
     }
-    return { el: b.el, h: outerH(b.el) };
+    return { el: b.el, h: outerH(b.el), keepWithNext: b.keepWithNext };
   };
   let r = paginate(flow.map(measureItem), keep.map(measureItem), headerH, footerH);
 

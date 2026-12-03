@@ -138,6 +138,21 @@
             </div>
           </div>
 
+          <!-- Row 2: Telegram Personal Notifications (ពេញទទឹង) -->
+          <div class="col-12 mt-4">
+            <div class="card card-info card-outline shadow-sm">
+              <div class="card-header">
+                <h3 class="card-title font-weight-bold">
+                  <i class="fab fa-telegram-plane text-info mr-1"></i>
+                  ការកំណត់ការជូនដំណឹងតាម Telegram (Telegram Notifications)
+                </h3>
+              </div>
+              <div class="card-body p-4">
+                <TelegramSettingsCard />
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
     </section>
@@ -158,6 +173,7 @@ import {
   apiGetProfile
 } from "@/functions/api/auth";
 import { useUserStore } from "@/stores/user";
+import TelegramSettingsCard from "@/components/common/TelegramSettingsCard.vue";
 
 const router = useRouter();
 const userStore = useUserStore();
@@ -313,10 +329,8 @@ async function saveProfileImage() {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&display=swap');
-
 .content-wrapper {
-  font-family: 'Battambang', sans-serif !important;
+  font-family: var(--font-khmer) !important;
   background-color: #f4f6f9;
 }
 

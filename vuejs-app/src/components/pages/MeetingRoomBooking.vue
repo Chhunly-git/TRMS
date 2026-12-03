@@ -2605,7 +2605,7 @@ onMounted(async () => {
 }
 
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Hanuman', 'Siemreap', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .meeting-room-wrapper {

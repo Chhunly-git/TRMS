@@ -17,9 +17,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use App\Services\StorageService;
+use App\Services\TelegramService;
 
 class LeaveRequestController extends Controller
 {
+    protected TelegramService $telegram;
+
+    public function __construct(TelegramService $telegram)
+    {
+        $this->telegram = $telegram;
+    }
     /**
      * បង្ហាញបញ្ជីសំណើសុំច្បាប់ (My Requests, Pending Approvals, All)
      */
@@ -789,6 +796,9 @@ class LeaveRequestController extends Controller
                 'remarks' => 'បានដាក់ពាក្យស្នើសុំច្បាប់ឈប់សម្រាក',
                 'forwarded_to_id' => $currentApproverId,
             ]);
+            if ($currentApproverId && ($approverUser = User::find($currentApproverId))) {
+                $this->telegram->notifyLeaveRequestSubmitted($leaveRequest, $user, $approverUser);
+            }
         }
 
         $leaveRequest->load([
@@ -993,6 +1003,10 @@ class LeaveRequestController extends Controller
 
         $leaveRequest->save();
 
+        if ($request->boolean('submit_now') && $leaveRequest->current_approver_id && ($approverUser = User::find($leaveRequest->current_approver_id))) {
+            $this->telegram->notifyLeaveRequestSubmitted($leaveRequest, $viewer, $approverUser);
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'បានកែសម្រួលពាក្យសុំច្បាប់ដោយជោគជ័យ',
@@ -1064,6 +1078,8 @@ class LeaveRequestController extends Controller
             'remarks' => 'បានដាក់ពាក្យស្នើសុំច្បាប់ឈប់សម្រាក',
             'forwarded_to_id' => $approver->id,
         ]);
+
+        $this->telegram->notifyLeaveRequestSubmitted($leaveRequest, $viewer, $approver);
 
         return response()->json([
             'status' => 'success',
@@ -1263,6 +1279,17 @@ class LeaveRequestController extends Controller
             }
 
             DB::commit();
+
+            // Send personal Telegram notification after commit
+            if ($action === 'FORWARD' && isset($nextApprover)) {
+                $this->telegram->notifyLeaveRequestForwarded($leaveRequest, $viewer, $nextApprover, $remarks);
+            } elseif ($action === 'APPROVE') {
+                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, 'APPROVED', $remarks);
+            } elseif ($action === 'REJECT') {
+                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, 'REJECTED', $request->rejection_reason ?: $remarks);
+            } elseif ($action === 'RETURN') {
+                $this->telegram->notifyLeaveRequestDecision($leaveRequest, $viewer, 'RETURNED', $remarks ?: 'សូមពិនិត្យ និងកែសម្រួលឡើងវិញ');
+            }
 
             return response()->json([
                 'status' => 'success',

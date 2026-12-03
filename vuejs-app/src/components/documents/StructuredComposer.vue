@@ -489,10 +489,8 @@ const onDrop = async (e, targetSlot) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Moul&display=swap');
-
 .structured-composer-container {
-  font-family: 'Kantumruy Pro', 'Battambang', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .paper-preview-canvas {

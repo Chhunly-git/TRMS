@@ -28,27 +28,17 @@ class UserResource extends JsonResource
             'signature_image' => $this->signature_image,
             'password_null' => $this->password_null,
             'level' => $this->level,
+            'permissions_customized' => $this->permissions !== null,
             'permissions' => (function () {
-                $defaultPerms = ['profile', 'my-attendances', 'document-templates', 'work-schedules', 'meeting-rooms', 'weekly-reports', 'leave-requests', 'inbound-documents'];
-                if ($this->level === 'ADMIN') {
-                    if (empty($this->permissions)) {
-                        return ['all'];
-                    }
-                    return array_values(array_unique(array_merge($this->permissions, ['weekly-reports', 'leave-requests', 'inbound-documents'])));
+                if (strtoupper($this->level ?? '') === 'ADMIN') {
+                    return ['all'];
                 }
-                if (empty($this->permissions)) {
-                    return $defaultPerms;
+                // null = Admin មិនទាន់ធ្លាប់កំណត់ផ្ទាល់ខ្លួន -> ប្រើលំនាំដើមមន្ត្រី
+                if ($this->permissions === null) {
+                    return \App\Models\User::DEFAULT_OFFICER_PERMISSIONS;
                 }
-                $perms = $this->permissions;
-                if (!in_array('weekly-reports', $perms)) {
-                    $perms[] = 'weekly-reports';
-                }
-                if (!in_array('leave-requests', $perms)) {
-                    $perms[] = 'leave-requests';
-                }
-                if (!in_array('inbound-documents', $perms)) {
-                    $perms[] = 'inbound-documents';
-                }
+                // Array (រួមទាំង []) = Admin បានកំណត់ផ្ទាល់ខ្លួន -> បញ្ជូនត្រង់តាមការកំណត់ 100%
+                $perms = is_array($this->permissions) ? $this->permissions : [];
                 return array_values(array_unique($perms));
             })(),
             'status' => $this->status,

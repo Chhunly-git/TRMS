@@ -56,7 +56,10 @@ class InboundDocumentController extends Controller
 
         if ($type === 'general') {
             // ទម្រង់អ្នកទទួលឯកសារ: 001/26, 002/26, ...
-            $maxSeq = InboundDocument::where('general_inbound_year', $yy)->max('general_inbound_seq') ?? 0;
+            // ប្រើ withTrashed() ដើម្បីកុំឱ្យប្រើលេខចាស់ដែលបានលុបឡើងវិញ (លើកលែងលេខចុងក្រោយដែលមិនទាន់ចំណាត់ការដែលត្រូវបានកំណត់ general_inbound_seq = null)
+            $maxSeq = InboundDocument::withTrashed()
+                ->where('general_inbound_year', $yy)
+                ->max('general_inbound_seq') ?? 0;
             $nextSeq = (int) $maxSeq + 1;
             $formatted = sprintf('%03d/%s', $nextSeq, $yy);
 
@@ -159,10 +162,12 @@ class InboundDocumentController extends Controller
             'targetOffice:id,name_kh',
             'targetUser:id,name,name_kh,email,profile_image',
             'acknowledgedByUser:id,name,name_kh,profile_image',
+            'latestResponse' => fn($rq) => $rq->accessibleByViewer($viewer),
             'latestResponse.currentApprover:id,name,name_kh,profile_image',
             'latestResponse.draftedByUser:id,name,name_kh,profile_image',
             'latestResponse.approvedByUser:id,name,name_kh,profile_image',
-            'assignments:id,inbound_document_id,target_type,department_id,office_id,user_id,working_group_id,status,instruction,assigned_by',
+            'assignments:id,inbound_document_id,parent_assignment_id,target_type,department_id,office_id,user_id,working_group_id,status,instruction,assigned_by,acknowledged_at,completed_at,annotated_file_path,annotated_file_name',
+            'assignments.assignedByUser:id,name,name_kh',
             'assignments.department:id,name_kh',
             'assignments.office:id,name_kh',
             'assignments.user:id,name,name_kh,profile_image',
@@ -954,8 +959,9 @@ class InboundDocumentController extends Controller
             'assignments.childAssignments.user:id,name,name_kh',
             'assignments.childAssignments.office:id,name_kh',
             'assignments.childAssignments.department:id,name_kh',
-            'movements.user:id,name,name_kh,position_id',
+            'movements.user:id,name,name_kh,position_id,department_id,office_id',
             'movements.user.position:id,title_kh',
+            'responses' => fn($rq) => $rq->accessibleByViewer($viewer),
             'responses.draftedByUser:id,name,name_kh,position_id',
             'responses.draftedByUser.position:id,title_kh',
             'responses.currentApprover:id,name,name_kh,position_id',
@@ -1018,7 +1024,9 @@ class InboundDocumentController extends Controller
 
         $doc = DB::transaction(function () use ($request, $viewer, $sendImmediately) {
             $yy = date('y');
-            $maxSeq = InboundDocument::where('general_inbound_year', $yy)->max('general_inbound_seq') ?? 0;
+            $maxSeq = InboundDocument::withTrashed()
+                ->where('general_inbound_year', $yy)
+                ->max('general_inbound_seq') ?? 0;
             $nextSeq = (int) $maxSeq + 1;
             $generalNumber = sprintf('%03d/%s', $nextSeq, $yy);
 
@@ -1196,9 +1204,6 @@ class InboundDocumentController extends Controller
             return $doc->fresh(['registeredByUser', 'assistant']);
         });
 
-        // Telegram Notification for DG
-        $this->telegram->notifySubmittedToDg($doc);
-
         return response()->json([
             'message' => "បានចុះលេខចូល {$doc->dg_inbound_number} និងដាក់ជូនឯកឧត្តមអគ្គនាយករួចរាល់!",
             'document' => $doc,
@@ -1250,65 +1255,162 @@ class InboundDocumentController extends Controller
     {
         $viewer = $request->user();
         $doc = InboundDocument::with('assignments')->findOrFail($id);
-        $isDg = ($viewer->position && (int)$viewer->position->level === 1) || strtoupper($viewer->level ?? '') === 'ADMIN';
+        $isAdmin = strtoupper($viewer->level ?? '') === 'ADMIN';
+        $isDg = $viewer->position && (int) $viewer->position->level === 1;
 
-        if ($isDg && $doc->dispatched_by === $viewer->id) {
-            // DG recall
-            $pendingAssignments = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
-                ->where('assigned_by', $viewer->id)
-                ->where('status', 'PENDING')
-                ->get();
+        if (in_array($doc->status, ['COMPLETED', 'CANCELLED'])) {
+            return response()->json(['message' => 'ឯកសារនេះបានបញ្ចប់ ឬបោះបង់រួចហើយ មិនអាចទាញយកមកវិញបានឡើយ!'], 400);
+        }
 
-            if ($pendingAssignments->isEmpty()) {
-                return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលប្រហែលជាបានចាត់ការបន្តរួចហើយ!'], 400);
+        if (($isDg || $isAdmin) && ((int) $doc->dispatched_by === (int) $viewer->id || $isAdmin || $doc->status === 'DG_ANNOTATED')) {
+            if ($doc->status === 'SUBMITTED_TO_DG' && !$doc->dispatched_at && !$doc->dg_annotated_at) {
+                return response()->json(['message' => 'ឯកសារនេះស្ថិតនៅស្ថានភាពដើមរួចហើយ!'], 400);
             }
 
-            foreach ($pendingAssignments as $pa) {
-                $pa->update(['status' => 'RECALLED']);
+            // ការពារករណីមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ
+            if ($doc->responses()->exists() || $doc->outboundDocuments()->exists()) {
+                return response()->json([
+                    'message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ!'
+                ], 400);
             }
 
-            $doc->update([
-                'dispatched_at' => null,
-                'dispatched_by' => null,
-                'recalled_at' => Carbon::now(),
-                'recalled_by' => $viewer->id,
+            // ការពារករណីអ្នកទទួលបានចាត់ការបន្ត ឬទទួលជ្រាបរួចហើយ
+            $hasProgressed = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->where('status', '!=', 'RECALLED')
+                ->where(function ($q) {
+                    $q->whereNotNull('parent_assignment_id')
+                        ->orWhereIn('status', ['IN_PROGRESS', 'ACKNOWLEDGED', 'COMPLETED']);
+                })
+                ->exists();
+
+            if ($hasProgressed) {
+                return response()->json([
+                    'message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលបានចាត់ការបន្ត ឬទទួលជ្រាបរួចហើយ!'
+                ], 400);
+            }
+
+            $freshDoc = DB::transaction(function () use ($doc, $viewer) {
+                $oldStatus = $doc->status;
+
+                // Mark & soft-delete all pending top-level assignments so document returns cleanly to initial state
+                $activeAssignments = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                    ->where('status', '!=', 'RECALLED')
+                    ->get();
+                foreach ($activeAssignments as $pa) {
+                    $pa->update(['status' => 'RECALLED']);
+                    $pa->delete();
+                }
+
+                // លុបឯកសារ PDF មានចំណារចាស់ចេញ (រក្សា original_file_path ដើមទុកដដែល) ដើម្បីអគ្គនាយកអាចចារថ្មីបានស្អាត
+                if ($doc->annotated_file_path && StorageService::exists($doc->annotated_file_path)) {
+                    StorageService::delete($doc->annotated_file_path);
+                }
+
+                // ត្រឡប់ស្ថានភាពឯកសារដូចដើមពេលចូលមកដំបូង (SUBMITTED_TO_DG)
+                $doc->update([
+                    'status' => 'SUBMITTED_TO_DG',
+                    'dg_annotation' => null,
+                    'dg_annotated_at' => null,
+                    'is_response_required' => false,
+                    'annotated_file_path' => null,
+                    'annotated_file_name' => null,
+                    'dispatched_at' => null,
+                    'dispatched_by' => null,
+                    'target_type' => null,
+                    'target_department_id' => null,
+                    'target_office_id' => null,
+                    'target_user_id' => null,
+                    'dispatch_notes' => null,
+                    'recalled_at' => Carbon::now(),
+                    'recalled_by' => $viewer->id,
+                ]);
+
+                InboundDocumentMovement::create([
+                    'inbound_document_id' => $doc->id,
+                    'user_id' => $viewer->id,
+                    'action' => 'RECALLED',
+                    'from_status' => $oldStatus,
+                    'to_status' => 'SUBMITTED_TO_DG',
+                    'comment' => 'ឯកឧត្តមអគ្គនាយកបានទាញយកឯកសារមកវិញ (Recall) ដើម្បីកែតម្រូវចំណារឡើងវិញ',
+                ]);
+
+                return $doc->fresh(['registeredByUser', 'assistant', 'assignments']);
+            });
+
+            return response()->json([
+                'message' => 'បានទាញយកឯកសារត្រឡប់មកស្ថានភាពដើមជោគជ័យ! លោកអ្នកអាចចូលធ្វើចំណារឡើងវិញបាន។',
+                'document' => $freshDoc,
             ]);
+        }
+
+        // Subordinate leader/officer recall (supports multi-officer forward + cleans branch PDF & restores parent status)
+        $myPendingAssignments = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+            ->where('assigned_by', $viewer->id)
+            ->where('status', 'PENDING')
+            ->get();
+
+        if ($myPendingAssignments->isEmpty()) {
+            return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលប្រហែលជាបានចាត់ការបន្តរួចហើយ ឬលោកអ្នកមិនមែនជាអ្នកចាត់ចែង!'], 400);
+        }
+
+        // Prevent recall if any child assignment has already been forwarded downwards
+        $myIds = $myPendingAssignments->pluck('id')->all();
+        $hasChildren = InboundDocumentAssignment::whereIn('parent_assignment_id', $myIds)
+            ->where('status', '!=', 'RECALLED')
+            ->exists();
+        if ($hasChildren) {
+            return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះថ្នាក់ក្រោមបានចាត់ការបន្តរួចហើយ!'], 400);
+        }
+
+        $freshDoc = DB::transaction(function () use ($doc, $viewer, $myPendingAssignments) {
+            $parentIds = $myPendingAssignments->pluck('parent_assignment_id')->filter()->unique()->all();
+            $pathsToCheck = $myPendingAssignments->pluck('annotated_file_path')->filter()->unique()->all();
+
+            foreach ($myPendingAssignments as $pa) {
+                $pa->update([
+                    'status' => 'RECALLED',
+                    'annotated_file_path' => null,
+                    'annotated_file_name' => null,
+                ]);
+                $pa->delete();
+            }
+
+            // Delete branch PDF files if no other active assignment references them
+            foreach ($pathsToCheck as $path) {
+                $stillUsed = InboundDocumentAssignment::where('annotated_file_path', $path)->exists();
+                if (!$stillUsed && StorageService::exists($path)) {
+                    StorageService::delete($path);
+                }
+            }
+
+            // Revert parent assignment back to PENDING if no other active children remain
+            foreach ($parentIds as $pid) {
+                $parent = InboundDocumentAssignment::find($pid);
+                if ($parent && $parent->status === 'IN_PROGRESS') {
+                    $hasOtherActiveChild = InboundDocumentAssignment::where('parent_assignment_id', $pid)
+                        ->where('status', '!=', 'RECALLED')
+                        ->exists();
+                    if (!$hasOtherActiveChild) {
+                        $parent->update(['status' => 'PENDING']);
+                    }
+                }
+            }
 
             InboundDocumentMovement::create([
                 'inbound_document_id' => $doc->id,
                 'user_id' => $viewer->id,
                 'action' => 'RECALLED',
-                'comment' => 'ឯកឧត្តមអគ្គនាយកបានទាញយកឯកសារមកវិញ (Recall)',
+                'from_status' => $doc->status,
+                'to_status' => $doc->status,
+                'comment' => 'បានទាញយកការចាត់ចែងមកវិញ (Recall) ដើម្បីចាត់ចែងឡើងវិញ',
             ]);
 
-            return response()->json([
-                'message' => 'បានទាញយកឯកសារមកវិញជោគជ័យ',
-                'document' => $doc->fresh(),
-            ]);
-        }
-
-        // Subordinate leader/officer recall
-        $myAssignment = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
-            ->where('assigned_by', $viewer->id)
-            ->where('status', 'PENDING')
-            ->first();
-
-        if (!$myAssignment) {
-            return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលប្រហែលជាបានចាត់ការបន្តរួចហើយ ឬលោកអ្នកមិនមែនជាអ្នកចាត់ចែង!'], 400);
-        }
-
-        $myAssignment->update(['status' => 'RECALLED']);
-
-        InboundDocumentMovement::create([
-            'inbound_document_id' => $doc->id,
-            'user_id' => $viewer->id,
-            'action' => 'RECALLED',
-            'comment' => 'បានទាញយកការចាត់ចែងមកវិញ (Recall)',
-        ]);
+            return $doc->fresh(['assignments.department', 'assignments.office', 'assignments.user', 'assignments.workingGroup', 'assignments.assignedByUser']);
+        });
 
         return response()->json([
-            'message' => 'បានទាញយកការចាត់ចែងមកវិញជោគជ័យ',
-            'document' => $doc->fresh(),
+            'message' => 'បានទាញយកការចាត់ចែងមកវិញជោគជ័យ! លោកអ្នកអាចចំណារបន្តឡើងវិញបាន។',
+            'document' => $freshDoc,
         ]);
     }
 
@@ -1836,6 +1938,7 @@ class InboundDocumentController extends Controller
             'target_working_group_id' => 'nullable|exists:working_groups,id',
             'working_group_id' => 'nullable|exists:working_groups,id',
             'forwarding_notes' => 'nullable|string',
+            'annotated_file' => 'nullable|file|max:25600',
         ]);
 
         if ($validator->fails()) {
@@ -2016,24 +2119,35 @@ class InboundDocumentController extends Controller
         $result = DB::transaction(function () use ($request, $viewer, $doc, $userIds, $targetType, $newOfficeId, $newDeptId, $newWgId, $isWgLeader, $assignedWgIds) {
             $forwardingNotes = $request->input('forwarding_notes');
 
-            // Find parent assignment for viewer if exists
-            $parentAssignment = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
-                ->where(function ($q) use ($viewer, $assignedWgIds) {
-                    $q->where('user_id', $viewer->id);
-                    if ($viewer->office_id) {
-                        $q->orWhere('office_id', $viewer->office_id);
-                    }
-                    if ($viewer->department_id) {
-                        $q->orWhere('department_id', $viewer->department_id);
-                    }
-                    if (!empty($assignedWgIds)) {
-                        $q->orWhereIn('working_group_id', $assignedWgIds);
-                    }
-                })
-                ->latest()
-                ->first();
+            // Find the most specific active parent assignment for viewer's own branch (USER -> OFFICE -> DEPARTMENT -> WORKING_GROUP)
+            $activeAssignments = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->whereIn('status', ['PENDING', 'IN_PROGRESS'])
+                ->orderByDesc('id')
+                ->get();
+
+            $parentAssignment = $activeAssignments->first(fn($a) => $a->target_type === 'USER' && (int) $a->user_id === (int) $viewer->id)
+                ?? ($viewer->office_id ? $activeAssignments->first(fn($a) => $a->target_type === 'OFFICE' && (int) $a->office_id === (int) $viewer->office_id) : null)
+                ?? ($viewer->department_id ? $activeAssignments->first(fn($a) => $a->target_type === 'DEPARTMENT' && (int) $a->department_id === (int) $viewer->department_id) : null)
+                ?? (!empty($assignedWgIds) ? $activeAssignments->first(fn($a) => $a->target_type === 'WORKING_GROUP' && in_array((int) $a->working_group_id, array_map('intval', $assignedWgIds), true)) : null);
+
+            // Detect multi-branch dispatch so forwarding in one branch NEVER overwrites doc.target_type = 'MULTIPLE'
+            $topLevelBranchCount = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->whereNull('parent_assignment_id')
+                ->where('status', '!=', 'RECALLED')
+                ->count();
+            $isMultiBranch = ($topLevelBranchCount > 1) || ($doc->target_type === 'MULTIPLE');
+
+            // Optional: Save branch-isolated annotated PDF (Master DG PDF on inbound_documents.annotated_file_path stays untouched!)
+            $branchAnnotatedPath = null;
+            $branchAnnotatedName = null;
+            if ($request->hasFile('annotated_file')) {
+                $file = $request->file('annotated_file');
+                $branchAnnotatedName = $file->getClientOriginalName();
+                $branchAnnotatedPath = StorageService::store($file, 'inbound_documents/annotated_branches');
+            }
 
             $forwardedLabels = [];
+            $createdAssignmentIds = [];
 
             if (!empty($userIds)) {
                 $wgIdForAssignment = ($targetType === 'WG_MEMBER' || $isWgLeader)
@@ -2042,98 +2156,118 @@ class InboundDocumentController extends Controller
 
                 foreach ($userIds as $uId) {
                     $usr = User::find($uId);
-                    InboundDocumentAssignment::create([
+                    $created = InboundDocumentAssignment::create([
                         'inbound_document_id' => $doc->id,
                         'assigned_by' => $viewer->id,
                         'parent_assignment_id' => $parentAssignment?->id,
                         'target_type' => 'USER',
-                        'department_id' => $usr?->department_id,
-                        'office_id' => $usr?->office_id,
+                        'department_id' => $usr?->department_id ?? $parentAssignment?->department_id,
+                        'office_id' => $usr?->office_id ?? $parentAssignment?->office_id,
                         'user_id' => $uId,
                         'working_group_id' => $wgIdForAssignment,
                         'instruction' => $forwardingNotes,
+                        'annotated_file_path' => $branchAnnotatedPath,
+                        'annotated_file_name' => $branchAnnotatedName,
                         'status' => 'PENDING',
                     ]);
+                    $createdAssignmentIds[] = $created->id;
                     if ($usr) $forwardedLabels[] = "មន្ត្រី៖ " . ($usr->name_kh ?? $usr->name);
                 }
 
-                // Update doc primary target
-                $primaryUsr = User::find($userIds[0]);
-                if ($primaryUsr) {
+                // Update doc primary target ONLY for single-branch documents
+                if (!$isMultiBranch) {
+                    $primaryUsr = User::find($userIds[0]);
+                    if ($primaryUsr) {
+                        $doc->update([
+                            'target_type' => 'OFFICER',
+                            'target_user_id' => $primaryUsr->id,
+                            'target_office_id' => $primaryUsr->office_id ?? $doc->target_office_id,
+                            'target_department_id' => $primaryUsr->department_id ?? $doc->target_department_id,
+                            'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
+                            'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                            'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                        ]);
+                    }
+                }
+            } elseif ($newOfficeId) {
+                $off = \App\Models\Office::find($newOfficeId);
+                $created = InboundDocumentAssignment::create([
+                    'inbound_document_id' => $doc->id,
+                    'assigned_by' => $viewer->id,
+                    'parent_assignment_id' => $parentAssignment?->id,
+                    'target_type' => 'OFFICE',
+                    'department_id' => $off?->department_id ?? $parentAssignment?->department_id,
+                    'office_id' => $newOfficeId,
+                    'instruction' => $forwardingNotes,
+                    'annotated_file_path' => $branchAnnotatedPath,
+                    'annotated_file_name' => $branchAnnotatedName,
+                    'status' => 'PENDING',
+                ]);
+                $createdAssignmentIds[] = $created->id;
+                if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
+
+                if (!$isMultiBranch) {
                     $doc->update([
-                        'target_type' => 'OFFICER',
-                        'target_user_id' => $primaryUsr->id,
-                        'target_office_id' => $primaryUsr->office_id ?? $doc->target_office_id,
-                        'target_department_id' => $primaryUsr->department_id ?? $doc->target_department_id,
+                        'target_type' => 'OFFICE',
+                        'target_office_id' => $newOfficeId,
+                        'target_department_id' => $off?->department_id ?? $doc->target_department_id,
+                        'target_user_id' => null,
                         'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
                         'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
                         'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
                     ]);
                 }
-            } elseif ($newOfficeId) {
-                $off = \App\Models\Office::find($newOfficeId);
-                InboundDocumentAssignment::create([
-                    'inbound_document_id' => $doc->id,
-                    'assigned_by' => $viewer->id,
-                    'parent_assignment_id' => $parentAssignment?->id,
-                    'target_type' => 'OFFICE',
-                    'department_id' => $off?->department_id,
-                    'office_id' => $newOfficeId,
-                    'instruction' => $forwardingNotes,
-                    'status' => 'PENDING',
-                ]);
-                if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
-
-                $doc->update([
-                    'target_type' => 'OFFICE',
-                    'target_office_id' => $newOfficeId,
-                    'target_department_id' => $off?->department_id ?? $doc->target_department_id,
-                    'target_user_id' => null,
-                    'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                    'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                    'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
-                ]);
             } elseif ($newDeptId) {
                 $dept = \App\Models\Department::find($newDeptId);
-                InboundDocumentAssignment::create([
+                $created = InboundDocumentAssignment::create([
                     'inbound_document_id' => $doc->id,
                     'assigned_by' => $viewer->id,
                     'parent_assignment_id' => $parentAssignment?->id,
                     'target_type' => 'DEPARTMENT',
                     'department_id' => $newDeptId,
                     'instruction' => $forwardingNotes,
+                    'annotated_file_path' => $branchAnnotatedPath,
+                    'annotated_file_name' => $branchAnnotatedName,
                     'status' => 'PENDING',
                 ]);
+                $createdAssignmentIds[] = $created->id;
                 if ($dept) $forwardedLabels[] = "នាយកដ្ឋាន៖ {$dept->name_kh}";
 
-                $doc->update([
-                    'target_type' => 'DEPARTMENT',
-                    'target_department_id' => $newDeptId,
-                    'target_office_id' => null,
-                    'target_user_id' => null,
-                    'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                    'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                    'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
-                ]);
+                if (!$isMultiBranch) {
+                    $doc->update([
+                        'target_type' => 'DEPARTMENT',
+                        'target_department_id' => $newDeptId,
+                        'target_office_id' => null,
+                        'target_user_id' => null,
+                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
+                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                    ]);
+                }
             } elseif ($newWgId) {
                 $wg = \App\Models\WorkingGroup::find($newWgId);
-                InboundDocumentAssignment::create([
+                $created = InboundDocumentAssignment::create([
                     'inbound_document_id' => $doc->id,
                     'assigned_by' => $viewer->id,
                     'parent_assignment_id' => $parentAssignment?->id,
                     'target_type' => 'WORKING_GROUP',
                     'working_group_id' => $newWgId,
                     'instruction' => $forwardingNotes,
+                    'annotated_file_path' => $branchAnnotatedPath,
+                    'annotated_file_name' => $branchAnnotatedName,
                     'status' => 'PENDING',
                 ]);
+                $createdAssignmentIds[] = $created->id;
                 if ($wg) $forwardedLabels[] = "ក្រុមការងារ៖ {$wg->name_kh}";
 
-                $doc->update([
-                    'target_type' => 'WORKING_GROUP',
-                    'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                    'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                    'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
-                ]);
+                if (!$isMultiBranch) {
+                    $doc->update([
+                        'target_type' => 'WORKING_GROUP',
+                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
+                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                    ]);
+                }
             }
 
             // Mark parent assignment status as IN_PROGRESS
@@ -2157,17 +2291,20 @@ class InboundDocumentController extends Controller
                     'from' => $viewer->name_kh ?? $viewer->name,
                     'to' => $targetSummary,
                     'notes' => $forwardingNotes,
+                    'assignment_ids' => $createdAssignmentIds,
+                    'has_branch_pdf' => !empty($branchAnnotatedPath),
                 ],
             ]);
 
             return [
-                $doc->fresh(['targetDepartment', 'targetOffice', 'targetUser', 'assignments.department', 'assignments.office', 'assignments.user', 'assignments.workingGroup', 'movements.user']),
-                $targetSummary
+                $doc->fresh(['targetDepartment', 'targetOffice', 'targetUser', 'assignments.department', 'assignments.office', 'assignments.user', 'assignments.workingGroup', 'assignments.assignedByUser', 'movements.user']),
+                $targetSummary,
+                $createdAssignmentIds
             ];
         });
 
-        [$freshDoc, $targetDesc] = $result;
-        $this->telegram->notifyForwarded($freshDoc, $viewer, $targetDesc, $request->input('forwarding_notes'), $freshDoc->targetUser);
+        [$freshDoc, $targetDesc, $createdAssignmentIds] = $result;
+        $this->telegram->notifyForwarded($freshDoc, $viewer, $targetDesc, $request->input('forwarding_notes'), $freshDoc->targetUser, $createdAssignmentIds);
 
         return response()->json([
             'success' => true,
@@ -2177,20 +2314,40 @@ class InboundDocumentController extends Controller
     }
 
     /**
-     * 10. ទទួលជ្រាប និងបញ្ចប់ដំណើរការ (Acknowledge for Path A)
+     * 10. ទទួលជ្រាប និងបញ្ចប់ដំណើរការ (Per-Branch Acknowledge for Path A)
+     * - សាខានីមួយៗទទួលជ្រាបដាច់ដោយឡែកពីគ្នា
+     * - ឯកសាររួមប្តូរជា COMPLETED លុះត្រាតែគ្រប់សាខាទាំងអស់បានទទួលជ្រាប/បញ្ចប់
      */
     public function acknowledge($id, Request $request)
     {
         $viewer = $request->user();
-        $doc = InboundDocument::findOrFail($id);
+        $doc = InboundDocument::with('assignments')->findOrFail($id);
 
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
-        $isLeadership = ($viewer->position && (int) $viewer->position->level <= 2);
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isLeadership = ($viewerPosLevel <= 2);
+
+        $activeAssignments = $doc->assignments->filter(fn($a) => $a->status !== 'RECALLED');
+        $assignedWgIds = $activeAssignments->pluck('working_group_id')->filter()->unique()->all();
+        $isWgMember = !empty($assignedWgIds) && \App\Models\WorkingGroupMember::whereIn('working_group_id', $assignedWgIds)
+            ->where('user_id', $viewer->id)
+            ->where('status', 'ACTIVE')
+            ->exists();
+
+        $hasMatchingAssignment = $activeAssignments->contains(function ($a) use ($viewer, $viewerPosLevel) {
+            if ($a->target_type === 'USER' && (int) $a->user_id === (int) $viewer->id) return true;
+            if ($a->target_type === 'OFFICE' && $viewer->office_id && (int) $a->office_id === (int) $viewer->office_id && $viewerPosLevel <= 8) return true;
+            if ($a->target_type === 'DEPARTMENT' && $viewer->department_id && (int) $a->department_id === (int) $viewer->department_id && $viewerPosLevel <= 5) return true;
+            return false;
+        });
+
         $isAuthorized = $isAdmin
             || $isLeadership
-            || ($doc->target_user_id === $viewer->id)
-            || ($doc->target_office_id && $doc->target_office_id === $viewer->office_id)
-            || ($doc->target_department_id && $doc->target_department_id === $viewer->department_id)
+            || $hasMatchingAssignment
+            || $isWgMember
+            || ((int) $doc->target_user_id === (int) $viewer->id)
+            || ($doc->target_office_id && (int) $doc->target_office_id === (int) $viewer->office_id)
+            || ($doc->target_department_id && (int) $doc->target_department_id === (int) $viewer->department_id)
             || $viewer->hasPermission('inbound-documents-assistant');
 
         if (!$isAuthorized) {
@@ -2211,25 +2368,118 @@ class InboundDocumentController extends Controller
             }
         }
 
-        $doc->update([
-            'status' => 'COMPLETED',
-            'acknowledged_at' => Carbon::now(),
-            'acknowledged_by' => $viewer->id,
-            'completed_at' => Carbon::now(),
-        ]);
+        $result = DB::transaction(function () use ($doc, $viewer, $request, $isAdmin, $isLeadership, $viewerPosLevel) {
+            $now = Carbon::now();
+            $allActive = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->where('status', '!=', 'RECALLED')
+                ->get();
 
-        InboundDocumentMovement::create([
-            'inbound_document_id' => $doc->id,
-            'user_id' => $viewer->id,
-            'action' => 'ACKNOWLEDGED',
-            'from_status' => 'DISPATCHED',
-            'to_status' => 'COMPLETED',
-            'comment' => $request->input('comment', 'បានទទួលជ្រាប និងបញ្ចប់ដំណើរការឯកសារ'),
-        ]);
+            $viewerPending = $allActive->filter(function ($a) use ($viewer, $viewerPosLevel) {
+                if ($a->status !== 'PENDING') return false;
+                if ($a->target_type === 'USER' && (int) $a->user_id === (int) $viewer->id) return true;
+                if ($a->target_type === 'OFFICE' && $viewer->office_id && (int) $a->office_id === (int) $viewer->office_id && $viewerPosLevel <= 8) return true;
+                if ($a->target_type === 'DEPARTMENT' && $viewer->department_id && (int) $a->department_id === (int) $viewer->department_id && $viewerPosLevel <= 5) return true;
+                if ($a->target_type === 'WORKING_GROUP' && $a->working_group_id) {
+                    return \App\Models\WorkingGroupMember::where('working_group_id', $a->working_group_id)
+                        ->where('user_id', $viewer->id)
+                        ->where('status', 'ACTIVE')
+                        ->exists();
+                }
+                return false;
+            });
+
+            $acknowledgedLabels = [];
+            foreach ($viewerPending as $pa) {
+                $pa->update([
+                    'status' => 'ACKNOWLEDGED',
+                    'acknowledged_at' => $now,
+                    'completed_at' => $now,
+                ]);
+                if ($pa->target_label_kh) {
+                    $acknowledgedLabels[] = $pa->target_label_kh;
+                }
+            }
+
+            // Propagate completion upward to parent assignments when all children under a parent are done
+            for ($depth = 0; $depth < 4; $depth++) {
+                $inProgressParents = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                    ->where('status', 'IN_PROGRESS')
+                    ->get();
+                $changedAny = false;
+                foreach ($inProgressParents as $parent) {
+                    $children = InboundDocumentAssignment::where('parent_assignment_id', $parent->id)
+                        ->where('status', '!=', 'RECALLED')
+                        ->get();
+                    if ($children->isNotEmpty() && $children->every(fn($c) => in_array($c->status, ['ACKNOWLEDGED', 'COMPLETED'], true))) {
+                        $parent->update([
+                            'status' => 'COMPLETED',
+                            'completed_at' => $now,
+                        ]);
+                        $changedAny = true;
+                    }
+                }
+                if (!$changedAny) break;
+            }
+
+            // Determine whether ALL branches on this document are now complete
+            $remainingUnfinished = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->whereIn('status', ['PENDING', 'IN_PROGRESS'])
+                ->count();
+
+            $remainingTopBranches = InboundDocumentAssignment::where('inbound_document_id', $doc->id)
+                ->whereNull('parent_assignment_id')
+                ->whereIn('status', ['PENDING', 'IN_PROGRESS'])
+                ->count();
+
+            $allDone = ($allActive->isEmpty())
+                || ($remainingUnfinished === 0)
+                || ($isAdmin && $viewerPending->isEmpty())
+                || ($isLeadership && $viewerPending->isEmpty());
+
+            $branchSuffix = !empty($acknowledgedLabels) ? (' (' . implode(', ', array_unique($acknowledgedLabels)) . ')') : '';
+            $baseComment = trim((string) $request->input('comment', ''));
+
+            if ($allDone) {
+                $doc->update([
+                    'status' => 'COMPLETED',
+                    'acknowledged_at' => $now,
+                    'acknowledged_by' => $viewer->id,
+                    'completed_at' => $now,
+                ]);
+
+                InboundDocumentMovement::create([
+                    'inbound_document_id' => $doc->id,
+                    'user_id' => $viewer->id,
+                    'action' => 'ACKNOWLEDGED',
+                    'from_status' => 'DISPATCHED',
+                    'to_status' => 'COMPLETED',
+                    'comment' => $baseComment ?: "បានទទួលជ្រាប{$branchSuffix} និងបញ្ចប់ដំណើរការឯកសារ",
+                ]);
+            } else {
+                InboundDocumentMovement::create([
+                    'inbound_document_id' => $doc->id,
+                    'user_id' => $viewer->id,
+                    'action' => 'ACKNOWLEDGED',
+                    'from_status' => $doc->status,
+                    'to_status' => $doc->status,
+                    'comment' => $baseComment ?: "បានទទួលជ្រាបសម្រាប់សាខា{$branchSuffix} (នៅសល់ {$remainingTopBranches} សាខាទៀតកំពុងដំណើរការ)",
+                ]);
+            }
+
+            return [
+                'all_done' => $allDone,
+                'remaining_branches' => $remainingTopBranches,
+                'document' => $doc->fresh(['assignments.department', 'assignments.office', 'assignments.user', 'assignments.workingGroup', 'assignments.assignedByUser']),
+            ];
+        });
 
         return response()->json([
-            'message' => 'បានទទួលជ្រាប និងបញ្ចប់ដំណើរការឯកសារដោយជោគជ័យ!',
-            'document' => $doc->fresh(),
+            'all_branches_completed' => $result['all_done'],
+            'remaining_branches' => $result['remaining_branches'],
+            'message' => $result['all_done']
+                ? 'បានទទួលជ្រាប និងបញ្ចប់ដំណើរការឯកសារដោយជោគជ័យ!'
+                : "បានទទួលជ្រាបសម្រាប់សាខារបស់លោកអ្នករួចរាល់! (នៅសល់ {$result['remaining_branches']} សាខាទៀតកំពុងដំណើរការ)",
+            'document' => $result['document'],
         ]);
     }
 
@@ -2605,8 +2855,7 @@ class InboundDocumentController extends Controller
         $viewer = $request->user();
         $response = InboundDocumentResponse::findOrFail($responseId);
 
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
-        if (!$isAdmin && $response->drafted_by !== $viewer->id) {
+        if ((int) $response->drafted_by !== (int) $viewer->id) {
             return response()->json(['message' => 'លោកអ្នកមិនមែនជាអ្នកតាក់តែងលិខិតឆ្លើយតបនេះឡើយ!'], 403);
         }
 
@@ -2662,6 +2911,13 @@ class InboundDocumentController extends Controller
     public function getResponseDetail($responseId, Request $request)
     {
         $viewer = $request->user();
+        $canAccess = InboundDocumentResponse::where('id', $responseId)
+            ->accessibleByViewer($viewer)
+            ->exists();
+        if (!$canAccess) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិមើលលិខិតឆ្លើយតបនេះឡើយ!'], 403);
+        }
+
         $response = InboundDocumentResponse::with([
             'inboundDocument',
             'draftedByUser:id,name,name_kh,email,department_id,office_id,position_id',
@@ -2705,8 +2961,9 @@ class InboundDocumentController extends Controller
             'assignments.childAssignments.user.position:id,title_kh',
             'assignments.childAssignments.office:id,name_kh',
             'assignments.childAssignments.department:id,name_kh',
-            'movements.user:id,name,name_kh,position_id',
+            'movements.user:id,name,name_kh,position_id,department_id,office_id',
             'movements.user.position:id,title_kh',
+            'responses' => fn($rq) => $rq->accessibleByViewer($viewer),
             'responses.draftedByUser:id,name,name_kh,position_id',
             'responses.draftedByUser.position:id,title_kh',
             'responses.currentApprover:id,name,name_kh,position_id',
@@ -2812,13 +3069,16 @@ class InboundDocumentController extends Controller
     public function processResponseAction($id, Request $request)
     {
         $viewer = $request->user();
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $doc = InboundDocument::findOrFail($id);
         $response = InboundDocumentResponse::where('inbound_document_id', $doc->id)->latest()->firstOrFail();
 
-        // Must be current approver or admin
-        if (!$isAdmin && $response->current_approver_id !== $viewer->id) {
-            return response()->json(['message' => 'លោកអ្នកមិនមែនជាអ្នកពិនិត្យលិខិតឆ្លើយតបនេះឡើយ!'], 403);
+        if ($response->status !== 'UNDER_REVIEW') {
+            return response()->json(['message' => 'លិខិតឆ្លើយតបនេះមិនស្ថិតក្នុងការពិនិត្យឆ្លងឡើយ!'], 400);
+        }
+
+        // Must strictly be the current approver to whom this document was forwarded
+        if ((int) $response->current_approver_id !== (int) $viewer->id) {
+            return response()->json(['message' => 'លោកអ្នកអាចពិនិត្យ និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!'], 403);
         }
 
         $validator = Validator::make($request->all(), [
@@ -3062,22 +3322,14 @@ class InboundDocumentController extends Controller
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel === 1);
-        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
-        $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
 
         $doc = InboundDocument::findOrFail($id);
 
-        if ($isAdmin || $isDg) {
-            // DG or Admin can edit anytime
-        } elseif ($isReceptionist || $isAssistant || $doc->registered_by === $viewer->id) {
-            $notYetSubmittedToDg = in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT']);
-            if (!$notYetSubmittedToDg) {
-                return response()->json([
-                    'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅអគ្គនាយករួចហើយ មិនអាចកែប្រែបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចកែប្រែបាន។'
-                ], 403);
-            }
-        } else {
-            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិកែប្រែឯកសារនេះឡើយ!'], 403);
+        // ក្រោយពេលចុះលេខ និងបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក (DG) ឬ Admin ប៉ុណ្ណោះដែលអាចកែប្រែបាន
+        if (!$isAdmin && !$isDg) {
+            return response()->json([
+                'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅឯកឧត្តមអគ្គនាយករួចហើយ មិនអាចកែប្រែបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចកែប្រែបាន។'
+            ], 403);
         }
 
         $validator = Validator::make($request->all(), [
@@ -3149,11 +3401,110 @@ class InboundDocumentController extends Controller
     }
 
     /**
-     * 18. លុបឯកសារចូល (Delete Inbound Document)
-     * - អគ្គនាយក ឬ Admin អាចលុបបាន
-     * - អ្នកទទួល ឬជំនួយការ ករណីមិនទាន់បញ្ជូនទៅអគ្គនាយក អាចលុបចេញបាន
+     * 18. លុបឯកសារចូល (Delete Inbound Document — Soft Delete with Audit Trail & Sequence Protection)
+     * - ក្រោយបញ្ជូនទៅអគ្គនាយករួច មានតែឯកឧត្តមអគ្គនាយក ឬ Admin ប៉ុណ្ណោះដែលអាចលុបបាន (លើកលែងឯកសារដែលមានលិខិតឆ្លើយតបភ្ជាប់)
+     * - បង្ខំឱ្យបញ្ជាក់មូលហេតុលុប + រក្សាប្រវត្តិលំហូរ (movements) មិនលុបចោល
+     * - លេខរៀងចាស់មិនត្រូវបានប្រើឡើងវិញឡើយ (លើកលែងលេខចុងក្រោយបំផុតក្នុងឆ្នាំដែលមិនទាន់ចំណាត់ការ)
      */
     public function destroy($id, Request $request)
+    {
+        $viewer = $request->user();
+        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isDg = ($viewerPosLevel === 1);
+
+        $doc = InboundDocument::findOrFail($id);
+
+        // មានតែឯកឧត្តមអគ្គនាយក (DG) ឬ Admin ប៉ុណ្ណោះដែលអាចលុបឯកសារចូលបាន
+        if (!$isAdmin && !$isDg) {
+            return response()->json([
+                'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅឯកឧត្តមអគ្គនាយករួចហើយ មិនអាចលុបបានឡើយ! មានតែឯកឧត្តមអគ្គនាយក ឬអ្នកគ្រប់គ្រងប្រព័ន្ធទេទើបអាចលុបបាន។'
+            ], 403);
+        }
+
+        // តម្រូវឱ្យបញ្ជាក់មូលហេតុនៃការលុបសម្រាប់សវនកម្ម
+        $validator = Validator::make($request->all(), [
+            'delete_reason' => 'required|string|min:3|max:1000',
+        ], [
+            'delete_reason.required' => 'សូមបញ្ជាក់មូលហេតុនៃការលុបឯកសារចូល!',
+            'delete_reason.min' => 'សូមបញ្ចូលមូលហេតុយ៉ាងតិច ៣ តួអក្សរ!',
+        ]);
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        // មិនអនុញ្ញាតឱ្យលុបឯកសារចូលណាដែលមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់ឡើយ
+        if ($doc->responses()->exists() || $doc->outboundDocuments()->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'មិនអាចលុបឯកសារចូលនេះបានទេ ដោយសារមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ!'
+            ], 409);
+        }
+
+        $reason = trim($request->input('delete_reason'));
+
+        return DB::transaction(function () use ($doc, $viewer, $reason) {
+            $docNumber = $doc->general_inbound_number;
+            $numberReusable = false;
+
+            // អនុញ្ញាតឱ្យប្រើលេខចូលឡើងវិញ តែករណីជាលេខចុងក្រោយបំផុតក្នុងឆ្នាំនោះ និងមិនទាន់មានចំណារ/ចំណាត់ការពីអគ្គនាយក
+            if (!$doc->dg_annotated_at && !$doc->dispatched_at && $doc->general_inbound_seq && $doc->general_inbound_year) {
+                $maxSeqInYear = InboundDocument::withTrashed()
+                    ->where('general_inbound_year', $doc->general_inbound_year)
+                    ->max('general_inbound_seq') ?? 0;
+
+                if ((int) $doc->general_inbound_seq === (int) $maxSeqInYear) {
+                    $numberReusable = true;
+                }
+            }
+
+            // រក្សាទុកប្រវត្តិចលនា (movements) សម្រាប់សវនកម្ម និងបន្ថែមកំណត់ត្រា DELETED
+            InboundDocumentMovement::create([
+                'inbound_document_id' => $doc->id,
+                'user_id' => $viewer->id,
+                'action' => 'DELETED',
+                'from_status' => $doc->status,
+                'to_status' => 'CANCELLED',
+                'comment' => "បានលុបឯកសារលេខ {$docNumber} ដោយ {$viewer->name_kh} — មូលហេតុ៖ {$reason}",
+                'meta' => [
+                    'general_inbound_number' => $docNumber,
+                    'delete_reason' => $reason,
+                    'number_reusable' => $numberReusable,
+                ],
+            ]);
+
+            $updatePayload = [
+                'deleted_by' => $viewer->id,
+                'delete_reason' => $reason,
+            ];
+            if ($numberReusable) {
+                // កំណត់ seq = null ដើម្បីឱ្យការចុះឯកសារថ្មីបន្ទាប់អាចប្រើលេខចុងក្រោយនេះឡើងវិញបាន
+                $updatePayload['general_inbound_seq'] = null;
+            }
+            $doc->update($updatePayload);
+
+            // Soft-delete assignments and document (រក្សា movements ទុកក្នុងប្រវត្តិសវនកម្ម)
+            $doc->assignments()->delete();
+            $doc->delete();
+
+            return response()->json([
+                'success' => true,
+                'number_reusable' => $numberReusable,
+                'message' => $numberReusable
+                    ? "បានលុបឯកសារលេខ {$docNumber} រួចរាល់! (លេខចុងក្រោយនេះអាចប្រើឡើងវិញបានសម្រាប់ឯកសារថ្មីបន្ទាប់)"
+                    : "បានលុបឯកសារលេខ {$docNumber} រួចរាល់ និងបានរក្សាទុកក្នុងប្រវត្តិសវនកម្ម! (លេខចូលចាស់នឹងមិនត្រូវបានប្រើឡើងវិញឡើយ)",
+            ]);
+        });
+    }
+
+    /**
+     * 18B. ប្រវត្តិឯកសារចូលដែលបានលុប (Deleted Inbound Documents Audit Log)
+     */
+    public function deletedHistory(Request $request)
     {
         $viewer = $request->user();
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
@@ -3162,48 +3513,45 @@ class InboundDocumentController extends Controller
         $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
         $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
 
-        $doc = InboundDocument::findOrFail($id);
-
-        // 1. អគ្គនាយក (DG) ឬ Admin អាចលុបឯកសារបានគ្រប់ដំណាក់កាល
-        if ($isAdmin || $isDg) {
-            // Authorized
-        }
-        // 2. អ្នកទទួល (Receptionist) ឬ ជំនួយការ (Assistant) ឬអ្នកចុះបញ្ជី ករណីមិនទាន់បញ្ជូនទៅអគ្គនាយក អាចលុបចេញបាន
-        elseif ($isReceptionist || $isAssistant || $doc->registered_by === $viewer->id) {
-            $notYetSubmittedToDg = in_array($doc->status, ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT']);
-            if (!$notYetSubmittedToDg) {
-                return response()->json([
-                    'message' => 'ឯកសារនេះត្រូវបានបញ្ជូនទៅអគ្គនាយករួចហើយ មិនអាចលុបបានឡើយ! មានតែឯកឧត្តមអគ្គនាយកទេទើបអាចលុបបាន។'
-                ], 403);
-            }
-            // Authorized
-        } else {
-            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិលុបឯកសារនេះឡើយ!'], 403);
+        if (!$isAdmin && !$isDg && !$isAssistant && !$isReceptionist) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិមើលប្រវត្តិឯកសារដែលបានលុបឡើយ!'], 403);
         }
 
-        // មិនអនុញ្ញាតឱ្យលុបឯកសារចូលណាដែលមានលិខិតឆ្លើយតបឡើយ (ការពារសុចរិតភាពទិន្នន័យឯកសារ)
-        if ($doc->responses()->exists()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'មិនអាចលុបឯកសារចូលនេះបានទេ ដោយសារមានលិខិតឆ្លើយតបរួចហើយ!'
-            ], 409);
+        $query = InboundDocument::onlyTrashed()
+            ->with([
+                'registeredByUser:id,name,name_kh',
+                'deletedByUser:id,name,name_kh',
+            ])
+            ->orderByDesc('deleted_at');
+
+        if ($search = trim((string) $request->input('search', ''))) {
+            $query->where(function ($q) use ($search) {
+                $q->where('general_inbound_number', 'like', "%{$search}%")
+                    ->orWhere('title', 'like', "%{$search}%")
+                    ->orWhere('sender_organization', 'like', "%{$search}%")
+                    ->orWhere('delete_reason', 'like', "%{$search}%");
+            });
         }
 
-        return DB::transaction(function () use ($doc) {
-            // Soft delete assignments & responses
-            $doc->assignments()->delete();
-            foreach ($doc->responses as $resp) {
-                $resp->approvals()->delete();
-                $resp->delete();
-            }
-            $doc->movements()->delete();
-            $doc->delete();
+        return response()->json($query->paginate(min((int) $request->input('per_page', 15), 100)));
+    }
 
-            return response()->json([
-                'success' => true,
-                'message' => 'បានលុបឯកសារចូលដោយជោគជ័យ!'
-            ]);
-        });
+    /**
+     * 18C. ទាញរូបភាពហត្ថលេខាផ្ទាល់ខ្លួនសម្រាប់ដាក់លើ PDF Annotator (CORS-safe binary stream)
+     */
+    public function mySignatureImage(Request $request)
+    {
+        $viewer = $request->user();
+        if (!$viewer) {
+            return response()->json(['message' => 'សូមចូលប្រព័ន្ធជាមុនសិន!'], 401);
+        }
+
+        $sigPath = $viewer->getRawOriginal('signature_image');
+        if (empty($sigPath) || !StorageService::exists($sigPath)) {
+            return response()->json(['message' => 'មិនទាន់មានរូបភាពហត្ថលេខានៅក្នុងគណនីរបស់លោកអ្នកឡើយ!'], 404);
+        }
+
+        return StorageService::response($sigPath, basename($sigPath));
     }
 
     /**
@@ -3224,6 +3572,7 @@ class InboundDocumentController extends Controller
                 $q->with('user:id,name,name_kh,position_id', 'user.position:id,title_kh,title_en')
                   ->orderBy('id', 'asc');
             },
+            'latestResponse' => fn($rq) => $rq->accessibleByViewer($viewer),
             'latestResponse.currentApprover:id,name,name_kh',
             'latestResponse.draftedByUser:id,name,name_kh',
             'latestResponse.approvals' => function ($q) {
@@ -3456,6 +3805,87 @@ class InboundDocumentController extends Controller
         return StorageService::response(
             $response->file_path,
             $response->file_name ?? basename($response->file_path)
+        );
+    }
+
+    /**
+     * ពិនិត្យសិទ្ធិចូលមើល PDF ចំណារតាមសាខា (Branch Isolation Check)
+     */
+    protected function canUserAccessAssignmentBranch(InboundDocumentAssignment $assignment, User $viewer): bool
+    {
+        $isAdmin = strtoupper($viewer->level ?? '') === 'ADMIN';
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isSuper = $isAdmin || ($viewerPosLevel <= 2) || $viewer->hasPermission('inbound-documents-assistant');
+        if ($isSuper) return true;
+
+        if ((int) $assignment->assigned_by === (int) $viewer->id) return true;
+        if ($assignment->user_id && (int) $assignment->user_id === (int) $viewer->id) return true;
+        if ($assignment->office_id && $viewer->office_id && (int) $assignment->office_id === (int) $viewer->office_id) return true;
+        if ($assignment->department_id && $viewer->department_id && (int) $assignment->department_id === (int) $viewer->department_id) return true;
+        if ($assignment->working_group_id) {
+            $isMember = \App\Models\WorkingGroupMember::where('working_group_id', $assignment->working_group_id)
+                ->where('user_id', $viewer->id)
+                ->where('status', 'ACTIVE')
+                ->exists();
+            if ($isMember) return true;
+        }
+
+        // Check if viewer belongs to any descendant assignment under this branch
+        $childIds = InboundDocumentAssignment::where('parent_assignment_id', $assignment->id)
+            ->where('status', '!=', 'RECALLED')
+            ->get();
+        foreach ($childIds as $child) {
+            if ($this->canUserAccessAssignmentBranch($child, $viewer)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * 28. មើលឯកសារ PDF ចំណារតាមសាខា (View Branch Annotated PDF Inline)
+     */
+    public function viewAssignmentAnnotatedFile($assignmentId, Request $request)
+    {
+        $viewer = $request->user();
+        $assignment = InboundDocumentAssignment::with('inboundDocument')->findOrFail($assignmentId);
+        $doc = $assignment->inboundDocument;
+
+        if (!$doc || !$this->canUserAccessDocument($doc, $viewer) || !$this->canUserAccessAssignmentBranch($assignment, $viewer)) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចូលមើលឯកសារចំណារសាខានេះឡើយ!'], 403);
+        }
+
+        if (!$assignment->annotated_file_path || !StorageService::exists($assignment->annotated_file_path)) {
+            return response()->json(['message' => 'រកមិនឃើញឯកសារចំណារសាខានេះឡើយ!'], 404);
+        }
+
+        return StorageService::response(
+            $assignment->annotated_file_path,
+            $assignment->annotated_file_name ?? basename($assignment->annotated_file_path)
+        );
+    }
+
+    /**
+     * 29. ទាញយកឯកសារ PDF ចំណារតាមសាខា (Download Branch Annotated PDF)
+     */
+    public function downloadAssignmentAnnotatedFile($assignmentId, Request $request)
+    {
+        $viewer = $request->user();
+        $assignment = InboundDocumentAssignment::with('inboundDocument')->findOrFail($assignmentId);
+        $doc = $assignment->inboundDocument;
+
+        if (!$doc || !$this->canUserAccessDocument($doc, $viewer) || !$this->canUserAccessAssignmentBranch($assignment, $viewer)) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិទាញយកឯកសារចំណារសាខានេះឡើយ!'], 403);
+        }
+
+        if (!$assignment->annotated_file_path || !StorageService::exists($assignment->annotated_file_path)) {
+            return response()->json(['message' => 'រកមិនឃើញឯកសារចំណារសាខានេះឡើយ!'], 404);
+        }
+
+        return StorageService::download(
+            $assignment->annotated_file_path,
+            $assignment->annotated_file_name ?? basename($assignment->annotated_file_path)
         );
     }
 }

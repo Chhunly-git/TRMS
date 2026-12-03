@@ -508,8 +508,7 @@ const viewResponseContent = (resp) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&display=swap');
-.font-khmer { font-family: 'Battambang', sans-serif !important; }
+.font-khmer { font-family: var(--font-khmer) !important; }
 
 .custom-modal-backdrop {
   position: fixed;

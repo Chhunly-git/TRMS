@@ -141,6 +141,15 @@
         <div class="btn-group btn-group-sm">
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('table')" title="បញ្ចូលតារាង"><i class="fas fa-table mr-1 text-primary"></i>តារាង</button>
           <button type="button" class="btn btn-light border btn-tool" @click="fmt('removeFormat')" title="លុបទម្រង់"><i class="fas fa-eraser"></i></button>
+          <button
+            type="button"
+            class="btn btn-light border btn-tool font-weight-bold"
+            :class="{ 'btn-primary text-white': isCurrentBlockKeepWithNext }"
+            @click="toggleKeepWithNext"
+            title="ភ្ជាប់កថាខណ្ឌជាមួយកថាខណ្ឌបន្ទាប់ (Keep with next) ដើម្បីកុំឱ្យផ្ដាច់ក្បាលកថាខណ្ឌ ឬសល់ក្រដាសទទេ"
+          >
+            <i class="fas fa-link mr-1"></i>Keep with next
+          </button>
         </div>
         <div class="lc-spacing-group" title="កំណត់គម្លាតបន្ទាត់ កថាខណ្ឌ និងគម្លាតអក្សរ (Condensed / Expanded)">
           <label class="lc-spacing-lbl" title="គម្លាតបន្ទាត់ (line-height)">
@@ -480,6 +489,7 @@ const wordCount = ref(0);
 const currentLineSpacing = ref('');
 const currentParaSpacing = ref('');
 const currentCharSpacing = ref('');
+const isCurrentBlockKeepWithNext = ref(false);
 let savedSpacingRange = null;
 
 const khmerMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
@@ -1356,6 +1366,7 @@ const syncSpacingFromCursor = () => {
   currentParaSpacing.value = blk.style.marginBottom || '';
   const rawChar = (charSpan && blk.contains(charSpan) ? charSpan.style.letterSpacing : '') || blk.style.letterSpacing || '';
   currentCharSpacing.value = rawChar ? rawChar.replace(/px$/i, '') : '';
+  isCurrentBlockKeepWithNext.value = blk.classList.contains('lc-keep-with-next') || blk.getAttribute('data-keep-with-next') === 'true';
 };
 
 const getAllDocumentSpacingBlocks = () => {
@@ -1394,6 +1405,35 @@ const restoreSpacingSelection = () => {
   if (!sel) return;
   sel.removeAllRanges();
   sel.addRange(savedSpacingRange);
+};
+
+const toggleKeepWithNext = () => {
+  if (props.readonly || !paperEditor.value) return;
+  const targets = getSpacingTargets();
+  if (!targets.length) return;
+  const currentVal = targets[0].classList.contains('lc-keep-with-next') || targets[0].getAttribute('data-keep-with-next') === 'true';
+  const nextVal = !currentVal;
+  targets.forEach((el) => {
+    if (nextVal) {
+      el.classList.add('lc-keep-with-next');
+      el.setAttribute('data-keep-with-next', 'true');
+    } else {
+      el.classList.remove('lc-keep-with-next');
+      el.removeAttribute('data-keep-with-next');
+    }
+  });
+  isCurrentBlockKeepWithNext.value = nextVal;
+  restoreSpacingSelection();
+  onEditorInput();
+  scheduleLayout();
+  Swal.fire({
+    toast: true,
+    position: 'bottom',
+    icon: nextVal ? 'success' : 'info',
+    timer: 1600,
+    showConfirmButton: false,
+    title: nextVal ? 'បានបើក Keep with next លើកថាខណ្ឌនេះ' : 'បានបិទ Keep with next'
+  });
 };
 
 const applySpacing = (prop, val, restore = true) => {
@@ -1848,7 +1888,7 @@ onUnmounted(() => {
   border: 1px solid #ced4da;
   border-radius: 6px;
   overflow: hidden;
-  font-family: 'Battambang', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .fullscreen-mode {
@@ -2082,7 +2122,7 @@ onUnmounted(() => {
 .lc-sheet-wrap { position: relative; flex: none; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .35); }
 .lc-guides { position: absolute; left: 0; top: 0; width: 794px; height: 0; transform-origin: top left; pointer-events: none; }
 .lc-guide { position: absolute; left: 0; right: 0; border-top: 2px dashed #2457c5; opacity: .8; }
-.lc-guide span { position: absolute; right: 10px; top: -13px; background: #2457c5; color: #fff; font: 12px/1.6 'Battambang', system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; }
+.lc-guide span { position: absolute; right: 10px; top: -13px; background: #2457c5; color: #fff; font: 12px/1.6 'Khmer OS Siemreap', 'Siemreap', system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; }
 .lc-pages { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .lc-pages .box-handle, .lc-pages .opinion-box-actions { display: none !important; }
 .lc-pages .draggable-opinion-box { outline: none !important; box-shadow: none !important; cursor: default !important; }

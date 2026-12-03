@@ -955,11 +955,11 @@ onMounted(() => {
 
 <style scoped>
 .working-group-page {
-  font-family: 'Kantumruy Pro', 'Battambang', system-ui, sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .khmer-font {
-  font-family: 'Kantumruy Pro', 'Battambang', system-ui, sans-serif;
+  font-family: var(--font-khmer);
 }
 
 .custom-modal-backdrop {

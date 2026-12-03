@@ -23,8 +23,11 @@ class WorkflowConfigController extends Controller
         $user = $request->user();
         if (!$user) return false;
         $isAdmin = (strtoupper($user->level ?? '') === 'ADMIN');
+        if ($isAdmin) return true;
+        if ($user->hasPermission('workflow-setup')) return true;
+        // Fallback for DG only if permissions haven't been explicitly customized to revoke workflow-setup
         $isDg = ($user->position && (int) $user->position->level === 1);
-        return $isAdmin || $isDg;
+        return $isDg && $user->permissions === null;
     }
 
     /**

@@ -275,9 +275,8 @@ onMounted(fetchMyAttendances);
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Battambang:wght@300;400;700&display=swap');
 .user-attendance-page, .modal, .card, table, button, input, textarea { 
-  font-family: 'Battambang', sans-serif !important; 
+  font-family: var(--font-khmer) !important; 
 }
 .table thead th { font-size: 14px; color: #666; }
 .table tbody td { font-size: 14px; vertical-align: middle; }

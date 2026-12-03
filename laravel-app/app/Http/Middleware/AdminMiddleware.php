@@ -84,15 +84,16 @@ class AdminMiddleware
         }
 
         if (str_contains($path, 'manage/workflow-configs') || str_contains($path, 'workflow-configs')) {
-            // មានតែ Admin និងអគ្គនាយក (DG - Position Level 1) ប៉ុណ្ណោះ
-            return ($user->position && (int) $user->position->level === 1);
+            return $user->hasPermission('workflow-setup')
+                || ($user->permissions === null && $user->position && (int) $user->position->level === 1);
         }
 
         if (str_contains($path, 'working-groups')) {
             if ($request->isMethod('GET')) {
                 return true;
             }
-            return ($user->position && (int) $user->position->level === 1);
+            return $user->hasPermission('working-groups')
+                || ($user->permissions === null && $user->position && (int) $user->position->level === 1);
         }
 
         return false;

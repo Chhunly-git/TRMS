@@ -402,7 +402,7 @@ function hideModal() {
 <style scoped>
 .content-wrapper,
 .modal-content {
-  font-family: 'Battambang', cursive, sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 
 .content-header h1 {

@@ -504,7 +504,7 @@ onMounted(() => {
 
 <style scoped>
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Hanuman', 'Siemreap', sans-serif !important;
+  font-family: var(--font-khmer) !important;
 }
 .transition {
   transition: all 0.25s ease-in-out;

@@ -1395,7 +1395,7 @@ onMounted(() => {
 
 <style scoped>
 .workflow-setup-page {
-  font-family: 'Kantumruy Pro', 'Hanuman', sans-serif, -apple-system;
+  font-family: var(--font-khmer);
 }
 
 .option-card {

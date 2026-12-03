@@ -1374,7 +1374,7 @@ onMounted(() => {
 
 <style scoped>
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Siemreap', 'Battambang', sans-serif, -apple-system;
+  font-family: var(--font-khmer);
 }
 
 /* Calendar Grid Styling */

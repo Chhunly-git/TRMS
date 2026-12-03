@@ -63,6 +63,8 @@ class InboundDocument extends Model
         'acknowledged_at',
         'acknowledged_by',
         'completed_at',
+        'deleted_by',
+        'delete_reason',
     ];
 
     protected $casts = [
@@ -146,6 +148,11 @@ class InboundDocument extends Model
     public function recalledByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recalled_by');
+    }
+
+    public function deletedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'deleted_by');
     }
 
     public function outboundDocuments()
