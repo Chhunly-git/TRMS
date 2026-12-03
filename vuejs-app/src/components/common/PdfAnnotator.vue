@@ -2,52 +2,62 @@
   <div class="pdf-annotator-shell d-flex flex-column h-100 border rounded overflow-hidden bg-dark">
     <!-- Top Toolbar -->
     <div class="pdf-toolbar bg-white border-bottom px-2 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2 font-khmer">
-      <!-- Left: Mode & Stamp Controls -->
+      <!-- Left: Mode & Annotation Tool Controls (Click Tool -> Click Spot on PDF to Place) -->
       <div class="d-flex flex-wrap align-items-center gap-1">
         <div class="btn-group btn-group-sm mr-1">
           <button
             type="button"
             class="btn"
-            :class="toolMode === 'select' ? 'btn-primary font-weight-bold' : 'btn-outline-secondary'"
-            @click="toolMode = 'select'"
-            title="ជ្រើសរើស និងអូសផ្លាស់ទីប្រអប់ចំណារ"
+            :class="toolMode === 'select' ? 'btn-dark font-weight-bold' : 'btn-outline-secondary'"
+            @click="activateToolMode('select')"
+            title="រំកិល ពង្រីក-បង្រួម ឬលុបប្រអប់ដែលមានលើ PDF"
           >
-            <i class="fas fa-mouse-pointer mr-1"></i> អូសចំណារ
+            <i class="fas fa-arrows-alt mr-1"></i> រំកិល
           </button>
           <button
             type="button"
             class="btn"
             :class="toolMode === 'pen' ? 'btn-primary font-weight-bold' : 'btn-outline-secondary'"
-            @click="toolMode = 'pen'"
-            title="សរសេរ ឬគូសដោយដៃផ្ទាល់លើ PDF (Mouse / Touch / Stylus)"
+            @click="activateToolMode('pen')"
+            :disabled="!pdfLoaded"
+            title="សរសេរ ឬគូសដោយដៃផ្ទាល់លើ PDF (Mouse / ម្រាមដៃ / Stylus)"
           >
-            <i class="fas fa-pen-nib mr-1"></i> ប៊ិចគូសផ្ទាល់
+            <i class="fas fa-pen-nib mr-1"></i> ចំណារប៊ិក
+          </button>
+          <button
+            v-if="mode !== 'sign_only'"
+            type="button"
+            class="btn"
+            :class="toolMode === 'text' ? 'btn-info text-white font-weight-bold' : 'btn-outline-info'"
+            @click="activateToolMode('text')"
+            :disabled="!pdfLoaded"
+            title="ជ្រើសរួចចុចលើទីតាំងផ្ទាល់លើ PDF ដើម្បីវាយអក្សរយោបល់សុទ្ធ (គ្មានថ្ងៃខែ ឬហត្ថលេខា)"
+          >
+            <i class="fas fa-comment-alt mr-1"></i> យោបល់
+          </button>
+          <button
+            type="button"
+            class="btn"
+            :class="toolMode === 'signature' ? 'btn-success text-white font-weight-bold' : 'btn-outline-success'"
+            @click="activateToolMode('signature')"
+            :disabled="!pdfLoaded"
+            title="ជ្រើសរួចចុចលើទីតាំងផ្ទាល់លើ PDF ដើម្បីដាក់តែរូបហត្ថលេខាផ្ទៃថ្លា"
+          >
+            <i class="fas fa-signature mr-1"></i> ចុះហត្ថលេខា
+          </button>
+          <button
+            v-if="mode !== 'sign_only'"
+            type="button"
+            class="btn"
+            :class="toolMode === 'stamp_box' ? 'btn-primary font-weight-bold' : 'btn-outline-primary'"
+            @click="activateToolMode('stamp_box')"
+            :disabled="!pdfLoaded"
+            title="ជ្រើសរួចចុចលើទីតាំងផ្ទាល់លើ PDF ដើម្បីដាក់ប្រអប់ចំណារពេញលេញ (អក្សរ + ថ្ងៃខែ + ហត្ថលេខា + ឈ្មោះ) — អាចមានតែមួយគត់"
+          >
+            <i class="fas fa-stamp mr-1"></i> ប្រអប់ចំណារ
+            <span v-if="hasStampBoxAnywhere" class="badge badge-light text-primary ml-1 font-10 px-1">✓</span>
           </button>
         </div>
-
-        <button
-          v-if="mode !== 'sign_only'"
-          type="button"
-          class="btn btn-sm btn-outline-primary font-weight-bold mr-1"
-          @click="placeOrFocusSyncedStamp"
-          :disabled="!pdfLoaded"
-          title="ដាក់ប្រអប់អក្សរចំណារពណ៌ខៀវលើទំព័រ PDF នេះ"
-        >
-          <i class="fas fa-stamp mr-1"></i>
-          {{ hasSyncedStampOnCurrentPage ? 'តម្រង់ប្រអប់ចំណារ' : '+ ដាក់ចំណារលើ PDF' }}
-        </button>
-
-        <button
-          type="button"
-          class="btn btn-sm font-weight-bold mr-1"
-          :class="mode === 'sign_only' ? 'btn-primary' : 'btn-outline-success'"
-          @click="placeSignatureOnlyStamp"
-          :disabled="!pdfLoaded"
-          title="ដាក់តែរូបហត្ថលេខាឌីជីថលរបស់លោកអ្នកលើទំព័រ PDF នេះ (គ្មានអក្សរ ឬឈ្មោះស្ទួន)"
-        >
-          <i class="fas fa-signature mr-1"></i>
-          {{ mode === 'sign_only' ? '+ ដាក់ហត្ថលេខារបស់ខ្ញុំ' : '+ ដាក់តែហត្ថលេខា' }}
-        </button>
 
         <!-- Ink Color Picker -->
         <div class="d-inline-flex align-items-center bg-light border rounded px-1 py-0 mr-1" style="height: 29px;">
@@ -63,7 +73,7 @@
           ></button>
         </div>
 
-        <!-- Pen Size (Pen Mode) OR Font Size (Select Mode in annotate) -->
+        <!-- Pen Size (Pen Mode) OR Font Size (in annotate mode) -->
         <div v-if="toolMode === 'pen'" class="btn-group btn-group-sm mr-1">
           <button
             v-for="w in [2, 3.5, 5.5]"
@@ -77,22 +87,11 @@
             <span class="d-inline-block rounded-circle bg-dark" :style="{ width: (w * 2) + 'px', height: (w * 2) + 'px' }"></span>
           </button>
         </div>
-        <div v-else-if="mode !== 'sign_only'" class="btn-group btn-group-sm mr-1" title="ទំហំអក្សរ និងហត្ថលេខាក្នុងប្រអប់ចំណារ (ស្តង់ដា 12)">
+        <div v-else-if="mode !== 'sign_only'" class="btn-group btn-group-sm mr-1" title="ទំហំអក្សរ និងហត្ថលេខា (ស្តង់ដា 12)">
           <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(-1)" :disabled="stampFontSize <= 8">A-</button>
           <span class="btn btn-light border disabled px-2 font-12">{{ stampFontSize }}</span>
           <button type="button" class="btn btn-outline-secondary px-2" @click="adjustFontSize(1)" :disabled="stampFontSize >= 24">A+</button>
         </div>
-
-        <!-- Signature Toggle (for text stamp box in annotate mode) -->
-        <label
-          v-if="mode !== 'sign_only'"
-          class="btn btn-sm mb-0 mr-1 cursor-pointer"
-          :class="includeSignature ? 'btn-info text-white' : 'btn-outline-info'"
-          title="ភ្ជាប់ហត្ថលេខា និងកាលបរិច្ឆេទនៅក្រោមអក្សរចំណារ"
-        >
-          <input type="checkbox" class="d-none" v-model="includeSignature" @change="onToggleSignature" />
-          <i class="fas fa-signature mr-1"></i> ហត្ថលេខា & ថ្ងៃខែ
-        </label>
 
         <!-- Undo / Clear -->
         <button
@@ -141,20 +140,35 @@
       </div>
     </div>
 
-    <!-- Subtle Help Strip -->
-    <div class="bg-light border-bottom px-3 py-1 d-flex align-items-center justify-content-between font-khmer font-11 text-muted">
+    <!-- Subtle Contextual Help Strip -->
+    <div
+      class="border-bottom px-3 py-1 d-flex align-items-center justify-content-between font-khmer font-11"
+      :class="isPlacingTool ? 'bg-primary-subtle text-primary font-weight-bold' : 'bg-light text-muted'"
+    >
       <div>
-        <span v-if="mode === 'sign_only' && toolMode === 'select'">
-          <i class="fas fa-signature text-primary mr-1"></i>
-          ចុច <strong>«+ ដាក់ហត្ថលេខារបស់ខ្ញុំ»</strong> ឬចុចផ្ទាល់លើកន្លែងហត្ថលេខាក្នុង PDF ដើម្បីដាក់រូបហត្ថលេខា រួចអូសតម្រង់ទីតាំង និងពង្រីក/បង្រួមតាមចិត្ត។
+        <span v-if="toolMode === 'text'">
+          <i class="fas fa-crosshairs mr-1"></i>
+          កំពុងជ្រើស <strong>«យោបល់»</strong> — សូមចុចលើទីតាំងផ្ទាល់លើទំព័រ PDF ដើម្បីដាក់ប្រអប់វាយអក្សរយោបល់ (គ្មានថ្ងៃខែ ឬហត្ថលេខា)។
         </span>
-        <span v-else-if="toolMode === 'select'">
+        <span v-else-if="toolMode === 'signature'">
+          <i class="fas fa-crosshairs mr-1"></i>
+          កំពុងជ្រើស <strong>«ចុះហត្ថលេខា»</strong> — សូមចុចលើទីតាំងផ្ទាល់លើទំព័រ PDF ដើម្បីដាក់រូបហត្ថលេខារបស់លោកអ្នក។
+        </span>
+        <span v-else-if="toolMode === 'stamp_box'">
+          <i class="fas fa-crosshairs mr-1"></i>
+          កំពុងជ្រើស <strong>«ប្រអប់ចំណារ»</strong> — សូមចុចលើទីតាំងផ្ទាល់លើទំព័រ PDF ដើម្បី{{ hasStampBoxAnywhere ? 'ផ្លាស់ទីប្រអប់ចំណារតែមួយនេះទៅទីតាំងថ្មី' : 'ដាក់ប្រអប់ចំណារពេញលេញ (អក្សរ + ថ្ងៃខែ + ហត្ថលេខា + ឈ្មោះ) — អាចមានតែមួយគត់' }}។
+        </span>
+        <span v-else-if="toolMode === 'pen'">
+          <i class="fas fa-pen-nib text-primary mr-1"></i>
+          កំពុងប្រើ <strong>«ចំណារប៊ិក»</strong> — អូសសរសេរ ឬគូសផ្ទាល់លើទំព័រ PDF ដោយ Mouse / ម្រាមដៃ / ប៊ិច Stylus។
+        </span>
+        <span v-else-if="mode === 'sign_only'">
           <i class="fas fa-info-circle text-primary mr-1"></i>
-          ចុច <strong>«+ ដាក់ចំណារលើ PDF»</strong> ឬ <strong>«+ ដាក់តែហត្ថលេខា»</strong> រួចអូសតម្រង់ទីតាំងតាមចិត្ត។
+          ជ្រើស <strong>«ចុះហត្ថលេខា»</strong> ឬ <strong>«ចំណារប៊ិក»</strong> រួចចុចលើទីតាំងផ្ទាល់លើ PDF (ប្រើ <strong>«រំកិល»</strong> ដើម្បីអូសតម្រង់ និងពង្រីក/បង្រួម)។
         </span>
         <span v-else>
-          <i class="fas fa-pen-nib text-primary mr-1"></i>
-          កំពុងប្រើ <strong>ប៊ិចគូសផ្ទាល់</strong> — លោកអ្នកអាចសរសេរ ឬគូសផ្ទាល់លើទំព័រ PDF ដោយ Mouse / ម្រាមដៃ / ប៊ិច Stylus។
+          <i class="fas fa-info-circle text-primary mr-1"></i>
+          ជ្រើសមុខងារ <strong>«យោបល់»</strong>, <strong>«ចុះហត្ថលេខា»</strong>, <strong>«ប្រអប់ចំណារ»</strong> ឬ <strong>«ចំណារប៊ិក»</strong> រួចចុចលើទីតាំងផ្ទាល់លើ PDF ដើម្បីដាក់។
         </span>
       </div>
       <div v-if="totalAnnotationCount > 0" class="text-primary font-weight-bold text-nowrap ml-2">
@@ -225,6 +239,7 @@
               minWidth: getPageStageWidth(meta) + 'px',
               minHeight: getPageStageHeight(meta) + 'px',
               flexShrink: 0,
+              cursor: isPlacingTool ? 'crosshair' : 'default',
             }"
             @click="onStageClick($event, meta.pageNum)"
           >
@@ -248,21 +263,36 @@
               @pointerleave="onPointerUp($event, meta.pageNum)"
             ></canvas>
 
-            <!-- Layer 3: Draggable & Proportionally Resizable Khmer Blue-Ink Stamp Boxes -->
+            <!-- Layer 3: Draggable & Proportionally Resizable Overlay Boxes (3 Strictly Distinct Kinds) -->
             <div
               v-for="box in (boxesByPage[meta.pageNum] || [])"
               :key="box.id"
               class="pdf-stamp-box position-absolute font-khmer"
-              :class="{ 'is-dragging': draggingBoxId === box.id, 'pen-passthrough': toolMode === 'pen' }"
+              :class="{
+                'is-dragging': draggingBoxId === box.id,
+                'is-selected': selectedBoxId === box.id,
+                'is-kind-text': box.kind === 'text',
+                'is-kind-signature': box.kind === 'signature',
+                'is-kind-stamp': box.kind === 'stamp_box',
+                'pen-passthrough': toolMode !== 'select',
+              }"
               :style="getBoxStyle(box)"
               @pointerdown.stop="startDragBox($event, box, meta.pageNum)"
-              @click.stop
+              @click.stop="selectedBoxId = box.id"
             >
-              <!-- Floating Box Mini Handle Bar -->
+              <!-- Floating Box Mini Handle Bar (Distinct Badge per Tool Kind — Zero Confusion!) -->
               <div class="stamp-box-actions d-flex align-items-center justify-content-between">
                 <div class="d-flex align-items-center" style="gap: 4px;">
-                  <span class="badge badge-primary font-10 px-1 shadow-xs" style="cursor: move;">
-                    <i class="fas fa-arrows-alt mr-1"></i>អូសផ្លាស់ទី
+                  <span
+                    class="badge font-10 px-1 shadow-xs"
+                    :class="box.kind === 'signature' ? 'badge-success' : (box.kind === 'text' ? 'badge-info' : 'badge-primary')"
+                    style="cursor: move;"
+                  >
+                    <i
+                      class="mr-1"
+                      :class="box.kind === 'signature' ? 'fas fa-signature' : (box.kind === 'text' ? 'fas fa-comment-alt' : 'fas fa-stamp')"
+                    ></i>
+                    {{ box.kind === 'signature' ? 'ហត្ថលេខា' : (box.kind === 'text' ? 'យោបល់' : 'ប្រអប់ចំណារ') }}
                   </span>
                   <span
                     v-if="box.kind !== 'signature' && Math.round(getBoxScale(box) * 100) !== 100"
@@ -275,7 +305,7 @@
                   type="button"
                   class="btn btn-xs btn-danger py-0 px-1 line-height-1 shadow-xs"
                   style="font-size: 10px;"
-                  title="លុបប្រអប់ចំណារនេះ"
+                  title="លុបចេញពី PDF"
                   @pointerdown.stop
                   @click.stop="removeBox(meta.pageNum, box.id)"
                 >
@@ -283,7 +313,7 @@
                 </button>
               </div>
 
-              <!-- KIND A: Signature-Only Image Stamp (គ្មានអក្សរ/ថ្ងៃខែ/ឈ្មោះស្ទួន) -->
+              <!-- KIND 1: ចុះហត្ថលេខា (Signature-Only Image — គ្មានអក្សរ/ថ្ងៃខែ/ឈ្មោះ) -->
               <template v-if="box.kind === 'signature'">
                 <img
                   v-if="signatureBlobUrl"
@@ -297,9 +327,28 @@
                 </div>
               </template>
 
-              <!-- KIND B: Full Annotation Stamp Box (Text + Optional Date/Signature/Moul Name — Scales Proportionally!) -->
+              <!-- KIND 2: យោបល់ (Text-Only Inline Editable Note — គ្មានថ្ងៃខែ/ហត្ថលេខា/ឈ្មោះ) -->
+              <template v-else-if="box.kind === 'text'">
+                <textarea
+                  :ref="(el) => setTextInputRef(box.id, el)"
+                  v-model="box.customText"
+                  rows="1"
+                  placeholder="វាយយោបល់..."
+                  class="stamp-text-input w-100 text-center border-0 bg-transparent p-0"
+                  :style="{
+                    color: box.color,
+                    fontSize: (box.fontSize * getBoxScale(box) * zoomScale) + 'px',
+                    lineHeight: 1.45,
+                  }"
+                  @pointerdown.stop="selectedBoxId = box.id"
+                  @click.stop="selectedBoxId = box.id"
+                  @input="autoResizeTextarea($event.target)"
+                ></textarea>
+              </template>
+
+              <!-- KIND 3: ប្រអប់ចំណារ (Single Full Synced Opinion Box: Text + Date + Signature + Moul Name) -->
               <template v-else>
-                <!-- Annotation Text Content (Centered) -->
+                <!-- Synced Annotation Text Content (Centered) -->
                 <div
                   class="stamp-text-body text-center"
                   :style="{
@@ -311,9 +360,8 @@
                   {{ getBoxDisplayText(box) || '(សូមជ្រើសអ្នកទទួល ឬវាយចំណារនៅខាងស្តាំ...)' }}
                 </div>
 
-                <!-- Optional Signature + Date (no 'ថ្ងៃទី') + Signer Name (Khmer Moul font) -->
+                <!-- Date (no 'ថ្ងៃទី') + Signature Image + Signer Name (Khmer Moul font) -->
                 <div
-                  v-if="box.includeSignature"
                   class="stamp-signature-block text-center"
                   :style="{ color: box.color, marginTop: (4 * getBoxScale(box) * zoomScale) + 'px' }"
                 >
@@ -406,6 +454,7 @@ const viewportRef = ref(null);
 const stageRefs = {};
 const pdfCanvasRefs = {};
 const drawCanvasRefs = {};
+const textInputRefs = {};
 
 const setStageRef = (pageNum, el) => {
   if (el) stageRefs[pageNum] = el;
@@ -419,6 +468,20 @@ const setDrawCanvasRef = (pageNum, el) => {
   if (el) drawCanvasRefs[pageNum] = el;
   else delete drawCanvasRefs[pageNum];
 };
+const setTextInputRef = (boxId, el) => {
+  if (el) textInputRefs[boxId] = el;
+  else delete textInputRefs[boxId];
+};
+
+const autoResizeTextarea = (el) => {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight}px`;
+};
+
+const resizeAllTextareas = () => {
+  Object.values(textInputRefs).forEach(el => autoResizeTextarea(el));
+};
 
 const loading = ref(false);
 const loadError = ref('');
@@ -428,14 +491,17 @@ const currentPage = ref(1);
 const zoomScale = ref(1.0);
 const pageMetas = ref([]); // Array<{ pageNum, baseWidth, baseHeight }>
 
-const toolMode = ref('select'); // 'select' | 'pen'
+// 5 strictly distinct tool modes: 'select' (រំកិល) | 'pen' (ចំណារប៊ិក) | 'text' (យោបល់) | 'signature' (ចុះហត្ថលេខា) | 'stamp_box' (ប្រអប់ចំណារ - max 1)
+const toolMode = ref('select');
 const inkColor = ref('#003399');
 const penWidth = ref(2.5);
 const stampFontSize = ref(12); // ទំហំអក្សរខ្លឹមសារស្តង់ដា 12
-const includeSignature = ref(true);
+const selectedBoxId = ref(null);
+
+const isPlacingTool = computed(() => ['text', 'signature', 'stamp_box'].includes(toolMode.value));
 
 // Per-page state
-// boxesByPage: { [pageNum]: Array<{ id, kind?, isSynced, customText, xPct, yPct, widthPct, scale?, fontSize, color, includeSignature }> }
+// boxesByPage: { [pageNum]: Array<{ id, kind: 'text'|'signature'|'stamp_box', isSynced, customText, xPct, yPct, widthPct, scale, fontSize, color }> }
 // strokesByPage: { [pageNum]: Array<{ color, widthNorm, points: Array<{ xPct, yPct }> }> }
 const boxesByPage = ref({});
 const strokesByPage = ref({});
@@ -479,8 +545,8 @@ const todayFormattedKh = computed(() => {
 const currentPageBoxes = computed(() => boxesByPage.value[currentPage.value] || []);
 const currentPageStrokes = computed(() => strokesByPage.value[currentPage.value] || []);
 
-const hasSyncedStampOnCurrentPage = computed(() =>
-  currentPageBoxes.value.some(b => b.isSynced)
+const hasStampBoxAnywhere = computed(() =>
+  Object.values(boxesByPage.value).some(arr => (arr || []).some(b => b.kind === 'stamp_box'))
 );
 
 const hasAnnotationsOnCurrentPage = computed(() =>
@@ -495,7 +561,7 @@ const totalAnnotationCount = computed(() => {
 });
 
 const getBoxDisplayText = (box) => {
-  return box.isSynced ? (props.annotationText || '') : (box.customText || '');
+  return box.kind === 'stamp_box' ? (props.annotationText || '') : (box.customText || '');
 };
 
 const getBoxScale = (box) => {
@@ -555,23 +621,45 @@ const reloadSignature = async () => {
   await ensureSignatureLoaded(true);
 };
 
-const onToggleSignature = async () => {
-  if (includeSignature.value) {
-    await ensureSignatureLoaded();
+const findBoxById = (boxId) => {
+  if (!boxId) return null;
+  for (const arr of Object.values(boxesByPage.value)) {
+    const found = (arr || []).find(b => b.id === boxId);
+    if (found) return found;
   }
-  // Sync flag to all synced stamps across pages
-  Object.values(boxesByPage.value).forEach(arr => {
-    (arr || []).forEach(b => {
-      if (b.isSynced) b.includeSignature = includeSignature.value;
-    });
-  });
+  return null;
+};
+
+const activateToolMode = async (nextMode) => {
+  if (nextMode === 'signature') {
+    if (!props.hasSignatureImage) {
+      emit('request-signature');
+      return;
+    }
+    await ensureSignatureLoaded();
+    if (!signatureBlobUrl.value) {
+      emit('request-signature');
+      return;
+    }
+  } else if (nextMode === 'stamp_box') {
+    if (props.hasSignatureImage) {
+      ensureSignatureLoaded();
+    }
+  }
+  // Never auto-place anything on PDF when clicking a toolbar tool — wait for direct click on target PDF spot!
+  toolMode.value = nextMode;
 };
 
 const setInkColor = (color) => {
   inkColor.value = color;
+  const sel = findBoxById(selectedBoxId.value);
+  if (sel && sel.kind !== 'signature') {
+    sel.color = color;
+    return;
+  }
   Object.values(boxesByPage.value).forEach(arr => {
     (arr || []).forEach(b => {
-      if (b.isSynced) b.color = color;
+      if (b.kind === 'stamp_box') b.color = color;
     });
   });
 };
@@ -579,11 +667,18 @@ const setInkColor = (color) => {
 const adjustFontSize = (delta) => {
   const next = Math.min(24, Math.max(8, stampFontSize.value + delta));
   stampFontSize.value = next;
+  const sel = findBoxById(selectedBoxId.value);
+  if (sel && sel.kind !== 'signature') {
+    sel.fontSize = next;
+    nextTick(() => resizeAllTextareas());
+    return;
+  }
   Object.values(boxesByPage.value).forEach(arr => {
     (arr || []).forEach(b => {
-      if (b.isSynced) b.fontSize = next;
+      if (b.kind === 'stamp_box' || b.kind === 'text') b.fontSize = next;
     });
   });
+  nextTick(() => resizeAllTextareas());
 };
 
 // Convert image bytes (JPG/PNG) into a clean single-page PDF so images can also be annotated & exported as PDF
@@ -621,6 +716,8 @@ const loadPdfDocument = async () => {
   pageMetas.value = [];
   boxesByPage.value = {};
   strokesByPage.value = {};
+  selectedBoxId.value = null;
+  toolMode.value = 'select';
   originalPdfBytes = null;
 
   if (pdfJsDoc) {
@@ -689,7 +786,7 @@ const loadPdfDocument = async () => {
     await nextTick();
     await renderAllPages();
 
-    if (includeSignature.value || props.mode === 'sign_only') {
+    if (props.hasSignatureImage) {
       ensureSignatureLoaded();
     }
   } catch (err) {
@@ -879,49 +976,41 @@ const onPointerUp = (e, pageNum) => {
   try { drawCanvasRefs[targetPage]?.releasePointerCapture?.(e.pointerId); } catch (_) {}
 };
 
-// Text Stamp Placement & Dragging
-const placeStampAt = async (xPct, yPct, pageNum = currentPage.value) => {
+// 1. Place 'យោបល់' (Text-Only Inline Editable Note — multiple allowed, NO date/signature/name)
+const placeTextNoteAt = async (xPct, yPct, pageNum = currentPage.value) => {
   if (!pdfLoaded.value) return;
   currentPage.value = pageNum;
-  if (includeSignature.value) {
-    await ensureSignatureLoaded();
-  }
   if (!boxesByPage.value[pageNum]) {
     boxesByPage.value[pageNum] = [];
   }
-  const existing = boxesByPage.value[pageNum].find(b => b.isSynced);
-  if (existing) {
-    existing.xPct = Math.min(0.65, Math.max(0.02, xPct));
-    existing.yPct = Math.min(0.82, Math.max(0.02, yPct));
-    existing.color = inkColor.value;
-    existing.fontSize = stampFontSize.value;
-    existing.includeSignature = includeSignature.value;
-    return;
-  }
-
-  boxesByPage.value[pageNum].push({
-    id: `box_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    isSynced: true,
+  const widthPct = 0.30;
+  const newBox = {
+    id: `txt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: 'text',
+    isSynced: false,
     customText: '',
-    xPct: Math.min(0.62, Math.max(0.02, xPct)),
-    yPct: Math.min(0.80, Math.max(0.02, yPct)),
-    widthPct: 0.36,
+    xPct: Math.min(1 - widthPct, Math.max(0.02, xPct - widthPct / 2)),
+    yPct: Math.min(0.88, Math.max(0.02, yPct - 0.02)),
+    widthPct,
     scale: 1,
     fontSize: stampFontSize.value,
     color: inkColor.value,
-    includeSignature: includeSignature.value,
-  });
-};
-
-const placeOrFocusSyncedStamp = () => {
+  };
+  boxesByPage.value[pageNum].push(newBox);
+  selectedBoxId.value = newBox.id;
   toolMode.value = 'select';
-  placeStampAt(0.06, 0.08, currentPage.value);
+  await nextTick();
+  const inputEl = textInputRefs[newBox.id];
+  if (inputEl) {
+    autoResizeTextarea(inputEl);
+    inputEl.focus();
+  }
 };
 
+// 2. Place 'ចុះហត្ថលេខា' (Signature-Only Transparent PNG — NO text/date/name)
 const placeSignatureAt = async (xPct = 0.62, yPct = 0.72, pageNum = currentPage.value) => {
   if (!pdfLoaded.value) return;
   currentPage.value = pageNum;
-  toolMode.value = 'select';
   if (!props.hasSignatureImage) {
     emit('request-signature');
     return;
@@ -934,45 +1023,111 @@ const placeSignatureAt = async (xPct = 0.62, yPct = 0.72, pageNum = currentPage.
   if (!boxesByPage.value[pageNum]) {
     boxesByPage.value[pageNum] = [];
   }
-  boxesByPage.value[pageNum].push({
+  const widthPct = 0.24;
+  const newBox = {
     id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     kind: 'signature',
     isSynced: false,
     customText: '',
-    xPct: Math.min(0.75, Math.max(0.02, xPct)),
-    yPct: Math.min(0.84, Math.max(0.02, yPct)),
-    widthPct: 0.24,
+    xPct: Math.min(1 - widthPct, Math.max(0.02, xPct - widthPct / 2)),
+    yPct: Math.min(0.86, Math.max(0.02, yPct - 0.04)),
+    widthPct,
     scale: 1,
     fontSize: stampFontSize.value,
     color: inkColor.value,
-    includeSignature: false,
-  });
+  };
+  boxesByPage.value[pageNum].push(newBox);
+  selectedBoxId.value = newBox.id;
+  toolMode.value = 'select';
 };
 
-const placeSignatureOnlyStamp = () => {
-  placeSignatureAt(0.62, 0.72, currentPage.value);
-};
-
-const onStageClick = (e, pageNum) => {
-  const stageEl = stageRefs[pageNum];
-  if (toolMode.value !== 'select' || !pdfLoaded.value || !stageEl) return;
+// 3. Place or Move 'ប្រអប់ចំណារ' (Full Synced Opinion Box: Text + Date + Signature + Moul Name — STRICTLY MAX 1 ACROSS ENTIRE PDF)
+const placeOrMoveSingleStampBoxAt = async (xPct, yPct, pageNum = currentPage.value) => {
+  if (!pdfLoaded.value) return;
   currentPage.value = pageNum;
-  const rect = stageEl.getBoundingClientRect();
-  const xPct = (e.clientX - rect.left) / rect.width;
-  const yPct = (e.clientY - rect.top) / rect.height;
-  const pageBoxes = boxesByPage.value[pageNum] || [];
+  if (props.hasSignatureImage) {
+    await ensureSignatureLoaded();
+  }
+  if (!boxesByPage.value[pageNum]) {
+    boxesByPage.value[pageNum] = [];
+  }
 
-  if (props.mode === 'sign_only') {
-    const hasSigOnPage = pageBoxes.some(b => b.kind === 'signature');
-    if (!hasSigOnPage) {
-      placeSignatureAt(Math.max(0.02, xPct - 0.10), Math.max(0.02, yPct - 0.04), pageNum);
+  // Find if a single 'ប្រអប់ចំណារ' already exists on ANY page; if so, move it instead of creating a duplicate!
+  let existingBox = null;
+  let existingPage = null;
+  for (const [pKey, arr] of Object.entries(boxesByPage.value)) {
+    const found = (arr || []).find(b => b.kind === 'stamp_box');
+    if (found) {
+      existingBox = found;
+      existingPage = Number(pKey);
+      break;
     }
+  }
+
+  if (existingBox) {
+    const widthPct = existingBox.widthPct || 0.36;
+    existingBox.xPct = Math.min(1 - widthPct, Math.max(0.02, xPct - widthPct / 2));
+    existingBox.yPct = Math.min(0.82, Math.max(0.02, yPct - 0.04));
+    existingBox.color = inkColor.value;
+    existingBox.fontSize = stampFontSize.value;
+    if (existingPage !== pageNum) {
+      boxesByPage.value[existingPage] = (boxesByPage.value[existingPage] || []).filter(b => b.id !== existingBox.id);
+      boxesByPage.value[pageNum].push(existingBox);
+    }
+    selectedBoxId.value = existingBox.id;
+    toolMode.value = 'select';
     return;
   }
 
-  // Clicking blank space on any PDF page places the synced stamp right where the user clicked (if not already placed on that page)
-  if (!pageBoxes.some(b => b.isSynced)) {
-    placeStampAt(Math.max(0.02, xPct - 0.05), Math.max(0.02, yPct - 0.03), pageNum);
+  const widthPct = 0.36;
+  const newBox = {
+    id: `stamp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    kind: 'stamp_box',
+    isSynced: true,
+    customText: '',
+    xPct: Math.min(1 - widthPct, Math.max(0.02, xPct - widthPct / 2)),
+    yPct: Math.min(0.82, Math.max(0.02, yPct - 0.04)),
+    widthPct,
+    scale: 1,
+    fontSize: stampFontSize.value,
+    color: inkColor.value,
+  };
+  boxesByPage.value[pageNum].push(newBox);
+  selectedBoxId.value = newBox.id;
+  toolMode.value = 'select';
+};
+
+// Exposed helper shortcuts (activate tool mode without auto-dropping)
+const placeOrFocusSyncedStamp = () => {
+  activateToolMode('stamp_box');
+};
+
+const placeSignatureOnlyStamp = () => {
+  activateToolMode('signature');
+};
+
+// Direct click on PDF stage: ONLY places when user explicitly selected 'text', 'signature', or 'stamp_box'!
+const onStageClick = (e, pageNum) => {
+  const stageEl = stageRefs[pageNum];
+  if (!pdfLoaded.value || !stageEl) return;
+  currentPage.value = pageNum;
+
+  if (toolMode.value === 'select') {
+    selectedBoxId.value = null;
+    return;
+  }
+  if (toolMode.value === 'pen') return;
+
+  const rect = stageEl.getBoundingClientRect();
+  const xPct = (e.clientX - rect.left) / rect.width;
+  const yPct = (e.clientY - rect.top) / rect.height;
+
+  if (toolMode.value === 'text') {
+    placeTextNoteAt(xPct, yPct, pageNum);
+  } else if (toolMode.value === 'signature') {
+    placeSignatureAt(xPct, yPct, pageNum);
+  } else if (toolMode.value === 'stamp_box') {
+    placeOrMoveSingleStampBoxAt(xPct, yPct, pageNum);
   }
 };
 
@@ -980,12 +1135,16 @@ const removeBox = (pageNum, boxId) => {
   const list = boxesByPage.value[pageNum];
   if (!list) return;
   boxesByPage.value[pageNum] = list.filter(b => b.id !== boxId);
+  if (selectedBoxId.value === boxId) {
+    selectedBoxId.value = null;
+  }
 };
 
 const startDragBox = (e, box, pageNum) => {
   if (toolMode.value !== 'select') return;
   e.preventDefault();
   currentPage.value = pageNum;
+  selectedBoxId.value = box.id;
   draggingBoxId.value = box.id;
   dragState = {
     type: 'move',
@@ -1004,6 +1163,7 @@ const startResizeBox = (e, box, pageNum, resizeMode = 'scale') => {
   if (toolMode.value !== 'select') return;
   e.preventDefault();
   currentPage.value = pageNum;
+  selectedBoxId.value = box.id;
   draggingBoxId.value = box.id;
   dragState = {
     type: 'resize',
@@ -1036,6 +1196,9 @@ const onWindowPointerMove = (e) => {
       dragState.box.widthPct = Math.min(maxW, Math.max(0.10, dragState.origWidthPct + dxPct));
     } else if (dragState.resizeMode === 'width') {
       dragState.box.widthPct = Math.min(maxW, Math.max(0.16, dragState.origWidthPct + dxPct));
+      if (dragState.box.kind === 'text') {
+        autoResizeTextarea(textInputRefs[dragState.box.id]);
+      }
     } else {
       // Proportional scale: width, text, date, signature image, and Moul name scale smoothly together!
       const minScaleW = dragState.origWidthPct * (0.55 / dragState.origScale);
@@ -1046,6 +1209,9 @@ const onWindowPointerMove = (e) => {
       const ratio = newWidthPct / Math.max(0.01, dragState.origWidthPct);
       dragState.box.widthPct = newWidthPct;
       dragState.box.scale = Math.min(2.2, Math.max(0.55, Math.round(dragState.origScale * ratio * 100) / 100));
+      if (dragState.box.kind === 'text') {
+        nextTick(() => autoResizeTextarea(textInputRefs[dragState.box.id]));
+      }
     }
   }
 };
@@ -1087,6 +1253,7 @@ const changeZoom = async (delta) => {
   const scrollRatio = vp && vp.scrollHeight > 0 ? vp.scrollTop / vp.scrollHeight : 0;
   zoomScale.value = next;
   await nextTick();
+  resizeAllTextareas();
   if (vp && scrollRatio > 0) {
     vp.scrollTop = Math.round(scrollRatio * vp.scrollHeight);
   }
@@ -1134,13 +1301,17 @@ const wrapCanvasText = (ctx, text, maxWidth) => {
 };
 
 // Export flattened PDF with crisp High-DPI Khmer Unicode annotations + freehand strokes
+const isExportableBox = (b) => {
+  if (!b) return false;
+  if (b.kind === 'signature') return Boolean(signatureImgEl && signatureImgEl.naturalWidth > 0);
+  if (b.kind === 'text') return (b.customText || '').trim().length > 0;
+  // kind === 'stamp_box' (Full opinion box: synced text + date + signature + Moul name)
+  return true;
+};
+
 const hasAnnotations = () => {
   const hasBoxes = Object.values(boxesByPage.value).some(arr =>
-    (arr || []).some(b =>
-      b.kind === 'signature'
-      || getBoxDisplayText(b).trim().length > 0
-      || b.includeSignature
-    )
+    (arr || []).some(isExportableBox)
   );
   const hasStrokes = Object.values(strokesByPage.value).some(arr => (arr || []).length > 0);
   return hasBoxes || hasStrokes;
@@ -1170,9 +1341,7 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
 
   for (let i = 0; i < pages.length; i++) {
     const pageNum = i + 1;
-    const boxes = (boxesByPage.value[pageNum] || []).filter(
-      b => b.kind === 'signature' || getBoxDisplayText(b).trim().length > 0 || b.includeSignature
-    );
+    const boxes = (boxesByPage.value[pageNum] || []).filter(isExportableBox);
     const strokes = strokesByPage.value[pageNum] || [];
     if (boxes.length === 0 && strokes.length === 0) continue;
 
@@ -1277,7 +1446,8 @@ const exportAnnotatedPdfFile = async (filename = 'annotated_document.pdf') => {
         }
       }
 
-      if (box.includeSignature) {
+      // Only 'stamp_box' (ប្រអប់ចំណារ) draws Date + Signature + Moul Signer Name; 'text' (យោបល់) draws ONLY text!
+      if (box.kind === 'stamp_box') {
         cursorY += 4 * s * EXPORT_SCALE;
 
         // Date line (without 'ថ្ងៃទី')
@@ -1407,6 +1577,30 @@ defineExpose({
   z-index: 10;
   min-width: 64px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.pdf-stamp-box.is-kind-text {
+  border-color: rgba(13, 148, 136, 0.75);
+}
+.pdf-stamp-box.is-kind-signature {
+  border-color: rgba(22, 163, 74, 0.75);
+}
+.pdf-stamp-box.is-kind-stamp {
+  border-color: rgba(0, 51, 153, 0.75);
+}
+.pdf-stamp-box.is-selected {
+  border-style: solid;
+  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25), 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+.stamp-text-input {
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  font-weight: 500;
+  font-family: inherit;
+  display: block;
+}
+.bg-primary-subtle {
+  background-color: #e7f1ff !important;
 }
 .pdf-stamp-box.is-dragging {
   border-color: #0d6efd;

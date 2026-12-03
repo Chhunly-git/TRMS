@@ -1132,6 +1132,7 @@
                       :signer-name="userStore.name_kh || userStore.name || ''"
                       :signer-title="userStore.position?.title_kh || ''"
                       :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showInboundReviewSignatureModal = true"
                     />
                   </div>
 
@@ -1413,6 +1414,7 @@
                       :signer-name="userStore.name_kh || userStore.name || ''"
                       :signer-title="userStore.position?.title_kh || ''"
                       :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showInboundReviewSignatureModal = true"
                     />
                   </div>
                   <div class="col-lg-5" style="max-height: calc(94vh - 135px); overflow-y: auto;">
@@ -1764,8 +1766,10 @@
       </div>
     </Teleport>
 
-    <!-- Inbound Review Signature Modal -->
-    <SignatureModal v-model:show="showInboundReviewSignatureModal" />
+    <!-- Inbound Review / Annotation Signature Modal -->
+    <Teleport to="body">
+      <SignatureModal v-model:show="showInboundReviewSignatureModal" @saved="onInboundSignatureSaved" />
+    </Teleport>
 
     <!-- ==================== MODAL 7: មើលព័ត៌មានលម្អិត & ប្រវត្តិលំហូរ (DETAIL & AUDIT) ==================== -->
     <Teleport to="body">
@@ -2362,6 +2366,7 @@
                       :signer-name="userStore.name_kh || userStore.name || ''"
                       :signer-title="userStore.position?.title_kh || ''"
                       :has-signature-image="Boolean(userStore.signature_image)"
+                      @request-signature="showInboundReviewSignatureModal = true"
                     />
                   </div>
 
@@ -3171,6 +3176,11 @@ const showResponseHtmlModal = ref(false);
 const dgPdfAnnotatorRef = ref(null);
 const forwardPdfAnnotatorRef = ref(null);
 const responsePdfAnnotatorRef = ref(null);
+const onInboundSignatureSaved = () => {
+  dgPdfAnnotatorRef.value?.reloadSignature?.();
+  forwardPdfAnnotatorRef.value?.reloadSignature?.();
+  responsePdfAnnotatorRef.value?.reloadSignature?.();
+};
 const isPdfResponse = (resp) => {
   if (!resp) return false;
   return Number(resp.format_version) === 3 || (!resp.content && Boolean(resp.file_path));
