@@ -1,0 +1,113 @@
+# Production stack. Standalone file (does not extend compose.yaml):
+#
+#   docker compose -f compose.prod.yaml up -d --build
+#
+# Differences from the dev stack (compose.yaml):
+#   - images are built from the `production` targets: code, vendor (no dev deps,
+#     optimized autoloader) and the built Vue app are baked in; no source bind-mounts
+#   - Laravel config comes from laravel-app/.env.production via env_file (never baked
+#     into the image); it must contain APP_KEY, DB_*, AWS_* etc.
+#   - Vue is built once and served by nginx; VITE_* values are build args below
+#   - only persistent data (MySQL, MinIO, Laravel storage) lives in volumes
+#   - no phpMyAdmin, MySQL is not published to the host
+#
+# Root .env must set MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD and MINIO_ROOT_PASSWORD.
+name: trms-prod
+
+services:
+    laravel-service:
+        build:
+            context: .
+            dockerfile: docker/laravel/Dockerfile
+            target: production
+        image: trms-laravel:latest
+        restart: unless-stopped
+        env_file:
+            - ./laravel-app/.env.production
+        environment:
+            APP_ENV: production
+            APP_DEBUG: "false"
+            DB_HOST: mysql-service
+        volumes:
+            - laravel_storage:/var/www/html/storage
+        ports:
+            - "${BACKEND_PORT:-8000}:8000"
+        depends_on:
+            mysql-service:
+                condition: service_healthy
+            minio-service:
+                condition: service_started
+
+    vuejs-service:
+        build:
+            context: .
+            dockerfile: docker/vuejs/Dockerfile
+            target: production
+            args:
+                VITE_APP_URL: ${VITE_APP_URL:-http://localhost:8080}
+                VITE_APP_API_URL: ${VITE_APP_API_URL:-http://localhost:8000/api}
+                VITE_APP_VERIFY_EMAIL_URL: ${VITE_APP_VERIFY_EMAIL_URL:-http://localhost:8080/verify/email}
+                VITE_APP_RESET_PASSWORD_URL: ${VITE_APP_RESET_PASSWORD_URL:-http://localhost:8080/set-new-password}
+                VITE_APP_GOOGLE_OAUTH_CALLBACK_URL: ${VITE_APP_GOOGLE_OAUTH_CALLBACK_URL:-http://localhost:8080/google/oauth/callback}
+        image: trms-vuejs:latest
+        restart: unless-stopped
+        ports:
+            - "${FRONTEND_PORT:-8080}:80"
+        depends_on:
+            - laravel-service
+
+    mysql-service:
+        image: mysql:8.0
+        restart: unless-stopped
+        environment:
+            MYSQL_DATABASE: ${MYSQL_DATABASE:-tr_system}
+            MYSQL_USER: ${MYSQL_USER:-tr_user}
+            MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set}
+            MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set}
+            TZ: Asia/Phnom_Penh
+        volumes:
+            - mysql_data:/var/lib/mysql
+        healthcheck:
+            test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent" ]
+            interval: 5s
+            timeout: 5s
+            retries: 30
+            start_period: 30s
+
+    minio-service:
+        image: pgsty/silo:latest
+        restart: unless-stopped
+        environment:
+            MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+            MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set}
+        volumes:
+            - minio_data:/data
+        ports:
+            # 9000 serves public bucket URLs (AWS_URL). Keep the console (9001) off
+            # the internet; reach it via SSH tunnel or bind to 127.0.0.1.
+            - "9000:9000"
+            - "127.0.0.1:9001:9001"
+        command: server /data --console-address ":9001"
+
+    minio-create-bucket:
+        image: pgsty/silo:latest
+        depends_on:
+            - minio-service
+        environment:
+            MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+            MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+        entrypoint: >
+            /bin/sh -c "
+            sleep 3;
+            mc alias set localminio http://minio-service:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
+            mc mb --ignore-existing localminio/trms-bucket;
+            mc anonymous set none localminio/trms-bucket;
+            mc mb --ignore-existing localminio/trms-public;
+            mc anonymous set download localminio/trms-public;
+            exit 0;
+            "
+
+volumes:
+    mysql_data:
+    minio_data:
+    laravel_storage:

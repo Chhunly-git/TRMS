@@ -4,16 +4,23 @@ services:
         build:
             context: .
             dockerfile: docker/laravel/Dockerfile
+            target: development
         working_dir: /var/www/html
         volumes:
             - ./laravel-app:/var/www/html
+            # Keep dependencies in Docker volumes: writing thousands of files to a
+            # Windows bind mount is so slow that composer's unzip times out.
+            - laravel_vendor:/var/www/html/vendor
+            - laravel_node_modules:/var/www/html/node_modules
             - ./docker/laravel/entrypoint.development.sh:/usr/local/bin/entrypoint.development.sh
             - ./docker/laravel/supervisord.development.conf:/etc/supervisor/conf.d/supervisord.development.conf
         ports:
             - "8000:8000"
         depends_on:
-            - mysql-service
-            - minio-service
+            mysql-service:
+                condition: service_healthy
+            minio-service:
+                condition: service_started
         command: [ "bash", "/usr/local/bin/entrypoint.development.sh" ]
 
     vuejs-service:
@@ -21,9 +28,11 @@ services:
         build:
             context: .
             dockerfile: docker/vuejs/Dockerfile
+            target: development
         working_dir: /app
         volumes:
             - ./vuejs-app:/app
+            - vuejs_node_modules:/app/node_modules
             - ./docker/vuejs/entrypoint.development.sh:/usr/local/bin/entrypoint.development.sh
         ports:
             - "5173:5173"
@@ -42,6 +51,12 @@ services:
             TZ: Asia/Phnom_Penh
         volumes:
             - mysql_data:/var/lib/mysql
+        healthcheck:
+            test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent" ]
+            interval: 5s
+            timeout: 5s
+            retries: 30
+            start_period: 30s
 
     minio-service:
         image: pgsty/silo:latest
@@ -92,3 +107,6 @@ services:
 volumes:
     mysql_data:
     minio_data:
+    laravel_vendor:
+    laravel_node_modules:
+    vuejs_node_modules:

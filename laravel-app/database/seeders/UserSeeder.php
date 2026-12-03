@@ -15,12 +15,12 @@ class UserSeeder extends Seeder
         $isGenerated = false;
 
         if (empty($adminPassword)) {
-            $adminPassword = Str::random(24);
+            $adminPassword = 'password';
             $isGenerated = true;
         }
 
         $user = User::firstOrCreate(
-            ['email' => 'chhunlymeng470@gmail.com'],
+            ['email' => 'admin@gmail.com'],
             [
                 'name' => 'Admin User',
                 'name_kh' => 'ថ្នាក់ដឹកនាំប្រព័ន្ធ',
