@@ -114,8 +114,94 @@ class OutboundDocumentController extends Controller
             'departments' => $departments,
             'my_working_groups' => $myWorkingGroups,
             'my_workflow_config' => $config,
+            'my_quick_phrases' => is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [],
             'next_numbers' => $nextNumbers,
             'next_numbers_by_dept' => $nextNumbersByDept,
+        ]);
+    }
+
+    /**
+     * 1B. ទាញយកឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនរបស់អ្នកប្រើប្រាស់ (Personal Saved Quick Phrases)
+     */
+    public function getQuickPhrases(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $phrases = is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [];
+
+        return response()->json([
+            'phrases' => $phrases,
+        ]);
+    }
+
+    /**
+     * 1C. រក្សាទុកឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនថ្មី (Save Personal Quick Phrase)
+     */
+    public function saveQuickPhrase(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'phrase' => 'required|string|max:500',
+        ]);
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'សូមបញ្ចូលខ្លឹមសារឃ្លាគំរូឱ្យបានត្រឹមត្រូវ (អតិបរមា ៥០០ តួអក្សរ)!',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $phrase = trim((string) $request->input('phrase'));
+        if ($phrase === '') {
+            return response()->json(['message' => 'ខ្លឹមសារឃ្លាគំរូមិនអាចទទេបានឡើយ!'], 422);
+        }
+
+        $phrases = is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [];
+
+        if (!in_array($phrase, $phrases, true)) {
+            if (count($phrases) >= 30) {
+                return response()->json(['message' => 'លោកអ្នកអាចរក្សាទុកឃ្លាគំរូផ្ទាល់ខ្លួនបានអតិបរមា ៣០ ឃ្លាប៉ុណ្ណោះ!'], 422);
+            }
+            $phrases[] = $phrase;
+            $user->saved_quick_phrases = $phrases;
+            $user->save();
+        }
+
+        return response()->json([
+            'message' => 'បានរក្សាទុកឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនដោយជោគជ័យ!',
+            'phrases' => $phrases,
+        ]);
+    }
+
+    /**
+     * 1D. លុបឃ្លាគំរូរហ័សផ្ទាល់ខ្លួន (Delete Personal Quick Phrase by index)
+     */
+    public function deleteQuickPhrase($index, Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $idx = (int) $index;
+        $phrases = is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [];
+        if ($idx < 0 || $idx >= count($phrases)) {
+            return response()->json(['message' => 'រកមិនឃើញឃ្លាគំរូនេះឡើយ!'], 404);
+        }
+
+        array_splice($phrases, $idx, 1);
+        $user->saved_quick_phrases = array_values($phrases);
+        $user->save();
+
+        return response()->json([
+            'message' => 'បានលុបឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនដោយជោគជ័យ!',
+            'phrases' => $user->saved_quick_phrases,
         ]);
     }
 

@@ -82,3 +82,16 @@ export function apiUpdateOpinionPlacement(id, data) {
 export function apiGetRenderedHtml(id) {
   return axios.get(`${APP_API_URL}/outbound-documents/${id}/rendered-html`);
 }
+
+// 11. Personal Saved Quick Phrases (ឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនរបស់ថ្នាក់ដឹកនាំ)
+export function apiGetMyQuickPhrases() {
+  return axios.get(`${APP_API_URL}/outbound-documents/quick-phrases`);
+}
+
+export function apiSaveMyQuickPhrase(phrase) {
+  return axios.post(`${APP_API_URL}/outbound-documents/quick-phrases`, { phrase });
+}
+
+export function apiDeleteMyQuickPhrase(index) {
+  return axios.delete(`${APP_API_URL}/outbound-documents/quick-phrases/${index}`);
+}

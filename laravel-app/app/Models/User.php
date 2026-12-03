@@ -56,6 +56,7 @@ class User extends Authenticatable
         'signature_image',
         'level',
         'permissions',
+        'saved_quick_phrases',
         'status',
         'department_id',
         'office_id',
@@ -138,6 +139,7 @@ class User extends Authenticatable
             'current_position_date' => 'date',
             'officer_status_date' => 'date',
             'permissions' => 'array',
+            'saved_quick_phrases' => 'array',
         ];
     }
 

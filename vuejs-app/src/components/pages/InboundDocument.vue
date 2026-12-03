@@ -1443,23 +1443,24 @@
                         អ្នករៀបចំ៖ <strong>{{ selectedResponse?.drafted_by_user?.name_kh || selectedResponse?.drafted_by_user?.name || '-' }}</strong>
                       </div>
                       <div v-if="inboundResponsePriorRemarks.length > 0" class="mt-2 pt-2 border-top">
-                        <span class="text-primary small font-weight-bold d-block mb-1">
+                        <span class="text-primary font-weight-bold d-block mb-1" style="font-size: 11px;">
                           <i class="fas fa-history mr-1"></i>ប្រវត្តិមតិយោបល់មុនៗ ({{ inboundResponsePriorRemarks.length }})៖
                         </span>
-                        <div style="max-height: 105px; overflow-y: auto;">
+                        <div style="max-height: 92px; overflow-y: auto;">
                           <div
                             v-for="app in inboundResponsePriorRemarks"
                             :key="'inb_prior_' + app.id"
-                            class="p-1 px-2 mb-1 rounded bg-light border font-11"
+                            class="py-1 px-2 mb-1 rounded bg-light border"
+                            style="font-size: 11px; line-height: 1.4;"
                           >
-                            <div class="d-flex justify-content-between align-items-center">
+                            <div class="d-flex justify-content-between align-items-center" style="font-size: 10.5px; line-height: 1.35;">
                               <strong class="text-dark">
                                 {{ app.user?.name_kh || app.user?.name }}
                                 <span v-if="app.user?.position?.title_kh" class="text-muted font-weight-normal">({{ app.user.position.title_kh }})</span>
                               </strong>
-                              <span class="text-muted font-10">{{ formatDateTimeKh(app.created_at) }}</span>
+                              <span class="text-muted" style="font-size: 10px;">{{ formatDateTimeKh(app.created_at) }}</span>
                             </div>
-                            <div class="text-dark mt-0" style="white-space: pre-line;">{{ app.comment }}</div>
+                            <div class="text-dark mt-0" style="font-size: 11px; line-height: 1.45; white-space: pre-line;">{{ app.comment }}</div>
                           </div>
                         </div>
                       </div>
@@ -1498,7 +1499,7 @@
                       </div>
                     </div>
 
-                    <!-- 3. 1-Click Searchable Leader Pill Selector -->
+                    <!-- 3. Strictly Single-Select Leader Radio Pills (ជ្រើសបានតែ ១ រូបប៉ុណ្ណោះ — មិនចាប់ចូលប្រអប់ចំណារទេ) -->
                     <div class="mb-3" v-if="reviewActionForm.action === 'FORWARD'">
                       <div class="card border rounded-lg p-2 bg-white mb-0 shadow-xs">
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -1506,7 +1507,7 @@
                             <i class="fas fa-user-tie text-primary mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span>
                           </label>
                           <span class="badge" :class="reviewActionForm.forwarded_to_id ? 'badge-primary' : 'badge-secondary'">
-                            {{ reviewActionForm.forwarded_to_id ? 'បានជ្រើស ១' : 'មិនទាន់ជ្រើស' }}
+                            {{ reviewActionForm.forwarded_to_id ? '✓ បានជ្រើស ១ រូប' : 'ជ្រើសបានតែ ១ រូប' }}
                           </span>
                         </div>
                         <div v-if="availableResponseCandidates.length > 5" class="input-group input-group-sm mb-2">
@@ -1517,7 +1518,7 @@
                             v-model="responseReviewCandidateSearch"
                           />
                         </div>
-                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 145px; overflow-y: auto;">
+                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 140px; overflow-y: auto;">
                           <button
                             v-for="u in filteredResponseReviewCandidates"
                             :key="'inb_pdf_pill_' + u.id"
@@ -1527,8 +1528,8 @@
                             @click="selectResponseReviewRecipient(u)"
                           >
                             <i
-                              class="fas mr-1"
-                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"
+                              class="mr-1"
+                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'fas fa-dot-circle' : 'far fa-circle text-muted'"
                             ></i>
                             <span>{{ u.name_kh || u.name }}</span>
                             <small
@@ -1552,24 +1553,72 @@
                       <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewActionForm.response_number" />
                     </div>
 
-                    <!-- 4. Smart Auto-Fill Comment Box + Prefix-Preserving Quick Phrases -->
+                    <!-- 4. Comment Box + Personal Saved Quick Phrases + Default Quick Phrases -->
                     <div class="form-group mb-2">
-                      <label class="font-weight-bold text-dark font-13 mb-1">
-                        {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
-                      </label>
+                      <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap" style="gap: 4px;">
+                        <label class="font-weight-bold text-dark font-13 mb-0">
+                          {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
+                        </label>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-outline-primary font-khmer py-0 px-2"
+                          style="font-size: 11px;"
+                          :disabled="savingResponseQuickPhrase"
+                          @click="saveCurrentResponseQuickPhrase"
+                          title="រក្សាទុកខ្លឹមសារមតិយោបល់នេះទុកប្រើជាឃ្លាគំរូរហ័សផ្ទាល់ខ្លួននៅលើកក្រោយ"
+                        >
+                          <i class="fas fa-bookmark mr-1"></i>
+                          {{ savingResponseQuickPhrase ? 'កំពុងរក្សាទុក...' : '+ រក្សាទុកជាឃ្លាគំរូ' }}
+                        </button>
+                      </div>
                       <textarea
                         class="form-control font-13"
                         rows="3"
-                        placeholder="ជ្រើសថ្នាក់ដឹកនាំខាងលើ ដើម្បីបំពេញឈ្មោះគោរពជូនស្វ័យប្រវត្តិ ឬវាយមតិយោបល់ (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
+                        placeholder="វាយមតិយោបល់ ឬជ្រើសឃ្លាគំរូរហ័សខាងក្រោម (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
                         v-model="reviewActionForm.comment"
                       ></textarea>
+
+                      <!-- Personal Saved Quick Phrases -->
+                      <div v-if="myResponseQuickPhrases.length > 0" class="mt-2 p-2 rounded bg-white border">
+                        <div class="text-primary font-weight-bold mb-1" style="font-size: 11px;">
+                          <i class="fas fa-star text-warning mr-1"></i>ឃ្លាគំរូផ្ទាល់ខ្លួនរបស់ខ្ញុំ ({{ myResponseQuickPhrases.length }})៖
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 4px;">
+                          <span
+                            v-for="(phrase, pIdx) in myResponseQuickPhrases"
+                            :key="'inb_my_qp_' + pIdx"
+                            class="btn-group btn-group-xs"
+                          >
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-dark bg-light py-0 px-2 font-khmer text-left"
+                              style="font-size: 11px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                              :title="phrase"
+                              @click="applyResponseReviewQuickPhrase(phrase)"
+                            >
+                              {{ phrase }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-danger py-0 px-1"
+                              style="font-size: 10px;"
+                              title="លុបឃ្លាគំរូនេះ"
+                              @click="deleteSavedResponseQuickPhrase(pIdx)"
+                            >
+                              &times;
+                            </button>
+                          </span>
+                        </div>
+                      </div>
+
                       <div class="d-flex flex-wrap align-items-center mt-1">
-                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <small class="text-muted mr-1" style="font-size: 11px;">ឃ្លាគំរូទូទៅ៖</small>
                         <button
                           v-for="phrase in currentResponseReviewQuickPhrases"
                           :key="'inb_ob_q_' + phrase"
                           type="button"
-                          class="btn btn-xs mr-1 mb-1 font-11 py-0 px-2"
+                          class="btn btn-xs mr-1 mb-1 py-0 px-2"
+                          style="font-size: 11px;"
                           :class="reviewActionForm.action === 'RETURN' ? 'btn-outline-danger' : (reviewActionForm.action === 'DG_APPROVE' ? 'btn-outline-success font-weight-bold' : 'btn-outline-primary')"
                           @click="applyResponseReviewQuickPhrase(phrase)"
                         >
@@ -3226,6 +3275,9 @@ import {
   apiGetOutboundDocument,
   apiUpdateOutboundContent,
   apiDeleteOutboundDocument,
+  apiGetMyQuickPhrases,
+  apiSaveMyQuickPhrase,
+  apiDeleteMyQuickPhrase,
 } from '@/functions/api/outboundDocument';
 import {
   getShortKhmerDateString,
@@ -5936,7 +5988,8 @@ const submitResponseDraftAction = async () => {
 };
 
 const responseReviewCandidateSearch = ref('');
-let responseReviewLastAutoPrefix = '';
+const myResponseQuickPhrases = ref([]);
+const savingResponseQuickPhrase = ref(false);
 
 const filteredResponseReviewCandidates = computed(() => {
   const list = availableResponseCandidates.value || [];
@@ -5962,70 +6015,79 @@ const currentResponseReviewQuickPhrases = computed(() => {
   if (reviewActionForm.action === 'RETURN') {
     return ['សូមពិនិត្យកែសម្រួលឡើងវិញ', 'សូមបំពេញព័ត៌មានបន្ថែម', 'សូមកែសម្រួលទម្រង់ និងខ្លឹមសារ'];
   }
-  return ['មេត្តាពិនិត្យ និងសម្រេច', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'បានពិនិត្យ និងឯកភាព', 'សម្រាប់ជ្រាប'];
+  return ['សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច', 'បានពិនិត្យ និងឯកភាព', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'សម្រាប់ជ្រាប'];
 });
 
-const buildResponseSalutation = (recipient) => {
-  if (!recipient) return '';
-  const lvl = recipient.position?.level != null ? Number(recipient.position.level) : 99;
-  const rawTitle = (recipient.position?.title_kh || '').trim();
-  if (lvl <= 1 || (rawTitle.includes('អគ្គនាយក') && !rawTitle.includes('អគ្គនាយករង'))) {
-    return 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក';
-  }
-  if (rawTitle) {
-    if (/^(ឯកឧត្តម|លោកជំទាវ|លោកស្រី|លោក|អ្នកនាង)/.test(rawTitle)) {
-      return `សូមគោរពជូន ${rawTitle}`;
-    }
-    if (lvl === 2) {
-      return `សូមគោរពជូន ឯកឧត្តម/លោកជំទាវ ${rawTitle}`;
-    }
-    return `សូមគោរពជូន លោក/លោកស្រី ${rawTitle}`;
-  }
-  return `សូមគោរពជូន ${recipient.name_kh || recipient.name || ''}`.trim();
-};
-
+// Strictly select 1 leader — NEVER auto-insert leader name/title into comment box
 const selectResponseReviewRecipient = (recipient) => {
   if (!recipient) return;
   reviewActionForm.forwarded_to_id = recipient.id;
-  const newPrefix = buildResponseSalutation(recipient);
-  const cur = (reviewActionForm.comment || '').trim();
-  let instruction = 'មេត្តាពិនិត្យ និងសម្រេច';
-  if (responseReviewLastAutoPrefix && cur.startsWith(responseReviewLastAutoPrefix)) {
-    const rest = cur.slice(responseReviewLastAutoPrefix.length).trim();
-    if (rest) instruction = rest;
-  } else if (cur && !cur.startsWith('សូមគោរពជូន')) {
-    instruction = cur;
-  }
-  responseReviewLastAutoPrefix = newPrefix;
-  reviewActionForm.comment = `${newPrefix}\n${instruction}`;
 };
 
 const applyResponseReviewQuickPhrase = (phrase) => {
-  if (reviewActionForm.action === 'FORWARD' && responseReviewLastAutoPrefix) {
-    reviewActionForm.comment = `${responseReviewLastAutoPrefix}\n${phrase}`;
-  } else {
-    reviewActionForm.comment = phrase;
+  reviewActionForm.comment = phrase;
+};
+
+const loadMyResponseQuickPhrases = async () => {
+  try {
+    const res = await apiGetMyQuickPhrases();
+    myResponseQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : [];
+  } catch (e) {
+    // non-fatal
+  }
+};
+
+const saveCurrentResponseQuickPhrase = async () => {
+  let phrase = (reviewActionForm.comment || '').trim();
+  if (!phrase) {
+    const result = await Swal.fire({
+      title: 'បង្កើតឃ្លាគំរូរហ័សផ្ទាល់ខ្លួន',
+      input: 'textarea',
+      inputPlaceholder: 'សូមវាយខ្លឹមសារមតិយោបល់ដែលលោកអ្នកចង់រក្សាទុកប្រើនៅលើកក្រោយ...',
+      showCancelButton: true,
+      confirmButtonText: 'រក្សាទុក',
+      cancelButtonText: 'បោះបង់',
+      inputValidator: (val) => (!val || !val.trim()) ? 'សូមបញ្ចូលខ្លឹមសារឃ្លាគំរូ!' : null,
+    });
+    if (!result.isConfirmed) return;
+    phrase = String(result.value || '').trim();
+  }
+  if (!phrase) return;
+
+  savingResponseQuickPhrase.value = true;
+  try {
+    const res = await apiSaveMyQuickPhrase(phrase);
+    myResponseQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : myResponseQuickPhrases.value;
+    Swal.fire({
+      icon: 'success',
+      title: 'បានរក្សាទុកឃ្លាគំរូ!',
+      timer: 1300,
+      showConfirmButton: false,
+      toast: true,
+      position: 'top-end',
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចរក្សាទុកឃ្លាគំរូបានឡើយ!' });
+  } finally {
+    savingResponseQuickPhrase.value = false;
+  }
+};
+
+const deleteSavedResponseQuickPhrase = async (idx) => {
+  try {
+    const res = await apiDeleteMyQuickPhrase(idx);
+    myResponseQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : myResponseQuickPhrases.value.filter((_, i) => i !== idx);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចលុបឃ្លាគំរូបានឡើយ!' });
   }
 };
 
 const onResponseReviewActionChange = (newAction) => {
   reviewActionForm.action = newAction;
-  if (newAction === 'DG_APPROVE') {
-    responseReviewLastAutoPrefix = '';
+  if (newAction === 'DG_APPROVE' && !reviewActionForm.comment) {
     reviewActionForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
-  } else if (newAction === 'RETURN') {
-    responseReviewLastAutoPrefix = '';
-    reviewActionForm.comment = 'សូមពិនិត្យកែសម្រួលឡើងវិញ';
-  } else if (newAction === 'FORWARD') {
-    const selected = availableResponseCandidates.value.find(u => Number(u.id) === Number(reviewActionForm.forwarded_to_id));
-    if (selected) {
-      selectResponseReviewRecipient(selected);
-    } else if (availableResponseCandidates.value.length === 1) {
-      selectResponseReviewRecipient(availableResponseCandidates.value[0]);
-    } else {
-      responseReviewLastAutoPrefix = '';
-      reviewActionForm.comment = '';
-    }
+  } else if (newAction === 'FORWARD' && !reviewActionForm.forwarded_to_id && availableResponseCandidates.value.length === 1) {
+    selectResponseReviewRecipient(availableResponseCandidates.value[0]);
   }
 };
 
@@ -6039,7 +6101,6 @@ const openReviewResponseModal = async (doc) => {
   responseReviewStep.value = 'form';
   responseReviewWorkingHtml.value = '';
   responseReviewCandidateSearch.value = '';
-  responseReviewLastAutoPrefix = '';
   if (cleanupResponseReviewDraggable) {
     cleanupResponseReviewDraggable();
     cleanupResponseReviewDraggable = null;
@@ -6047,10 +6108,12 @@ const openReviewResponseModal = async (doc) => {
   reviewActionForm.action = isDg.value ? 'DG_APPROVE' : 'FORWARD';
   reviewActionForm.forwarded_to_id = '';
   reviewActionForm.response_number = doc.latest_response?.response_number || '';
-  reviewActionForm.comment = isDg.value ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : '';
+  reviewActionForm.comment = '';
   reviewActionForm.embed_into_document = (doc.latest_response?.response_type !== 'LETTER');
   reviewActionForm.placement = 'SIDE_BY_SIDE_LEFT';
   reviewActionForm.sign_date = getShortKhmerDateString(new Date());
+
+  loadMyResponseQuickPhrases();
 
   if (doc.latest_response?.id) {
     try {
