@@ -118,15 +118,11 @@
                 <i class="fas fa-hashtag text-primary mr-1"></i>លេខឯកសារធំចុងក្រោយគេ៖
               </span>
               <span class="badge badge-light border px-2 py-1 font-12">
-                <span class="text-primary font-weight-bold">របាយការណ៍៖</span>
+                <span class="text-primary font-weight-bold">របាយការណ៍ & កំណត់បង្ហាញ (តាមនាយកដ្ឋាន)៖</span>
                 <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.REPORT?.latest_number || 'មិនទាន់មាន' }}</span>
               </span>
               <span class="badge badge-light border px-2 py-1 font-12">
-                <span class="text-info font-weight-bold">កំណត់បង្ហាញ៖</span>
-                <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.SUBMISSION_NOTE?.latest_number || 'មិនទាន់មាន' }}</span>
-              </span>
-              <span class="badge badge-light border px-2 py-1 font-12">
-                <span class="text-secondary font-weight-bold">លិខិតផ្លូវការ៖</span>
+                <span class="text-secondary font-weight-bold">លិខិតផ្លូវការ (រួមទាំងអង្គភាព)៖</span>
                 <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.LETTER?.latest_number || 'មិនទាន់មាន' }}</span>
               </span>
             </div>
@@ -537,7 +533,7 @@
                     />
                     <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 11px;">
                       <span class="text-muted">
-                        <i class="fas fa-history text-info mr-1"></i>លេខធំចុងក្រោយគេ៖
+                        <i class="fas fa-history text-info mr-1"></i>លេខធំចុងក្រោយគេ ({{ form.response_type === 'LETTER' ? 'លិខិតផ្លូវការរួមទាំងអង្គភាព' : 'របាយការណ៍ & កំណត់បង្ហាញ' }})៖
                         <strong class="text-dark">{{ currentLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
                       </span>
                       <span v-if="canEditDocumentNumber" class="d-inline-flex align-items-center" style="gap: 4px;">
@@ -1055,7 +1051,7 @@
                       <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewForm.response_number" />
                       <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 11px;">
                         <span class="text-muted">
-                          លេខធំចុងក្រោយគេ៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
+                          លេខធំចុងក្រោយគេ ({{ currentReviewDoc?.response_type === 'LETTER' ? 'លិខិតផ្លូវការរួមទាំងអង្គភាព' : 'របាយការណ៍ & កំណត់បង្ហាញ' }})៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
                         </span>
                         <span class="d-inline-flex align-items-center" style="gap: 4px;">
                           <button
@@ -1288,7 +1284,7 @@
                 />
                 <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 12px;">
                   <small class="text-muted">
-                    លេខធំចុងក្រោយគេ៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong> (អាចស្ទួនគ្នាបាន)
+                    លេខធំចុងក្រោយគេ ({{ currentReviewDoc?.response_type === 'LETTER' ? 'លិខិតផ្លូវការរួមទាំងអង្គភាព' : 'របាយការណ៍ & កំណត់បង្ហាញ' }})៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong> (អាចស្ទួនគ្នាបាន)
                   </small>
                   <span class="d-inline-flex align-items-center" style="gap: 4px;">
                     <button

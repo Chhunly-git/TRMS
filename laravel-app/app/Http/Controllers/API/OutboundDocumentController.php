@@ -94,33 +94,37 @@ class OutboundDocumentController extends Controller
         $departments = \App\Models\Department::select('id', 'name_kh', 'name_en', 'code', 'abbreviation_kh')->get();
         $nextNumbersByDept = [];
         $latestNumbersByDept = [];
+
+        // លិខិតផ្លូវការ (LETTER) ប្រើលេខរួមទាំងអង្គភាព មិនបែងចែកតាមនាយកដ្ឋានទេ
+        $globalLetterInfo = DocumentNumberService::getLatestNumberInfo($user, 'LETTER', 'GLOBAL', 0);
+
         foreach ($departments as $dept) {
-            $reportInfo = DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', $dept->id);
-            $noteInfo = DocumentNumberService::getLatestNumberInfo($user, 'SUBMISSION_NOTE', 'DEPARTMENT', $dept->id);
-            $letterInfo = DocumentNumberService::getLatestNumberInfo($user, 'LETTER', 'DEPARTMENT', $dept->id);
+            // របាយការណ៍ (REPORT) និង កំណត់បង្ហាញ (SUBMISSION_NOTE) ប្រើលំដាប់លេខរួមគ្នាតាមនាយកដ្ឋាន
+            $reportNoteInfo = DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', $dept->id);
 
             $latestNumbersByDept[$dept->id] = [
-                'REPORT' => $reportInfo,
-                'SUBMISSION_NOTE' => $noteInfo,
-                'LETTER' => $letterInfo,
+                'REPORT' => $reportNoteInfo,
+                'SUBMISSION_NOTE' => $reportNoteInfo,
+                'LETTER' => $globalLetterInfo,
             ];
             $nextNumbersByDept[$dept->id] = [
-                'REPORT' => $reportInfo['next_number'],
-                'SUBMISSION_NOTE' => $noteInfo['next_number'],
-                'LETTER' => $letterInfo['next_number'],
+                'REPORT' => $reportNoteInfo['next_number'],
+                'SUBMISSION_NOTE' => $reportNoteInfo['next_number'],
+                'LETTER' => $globalLetterInfo['next_number'],
             ];
         }
 
         $defaultDeptId = $user->department_id ?: 1;
+        $defaultReportNote = DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', $defaultDeptId);
         $latestNumbers = $latestNumbersByDept[$defaultDeptId] ?? [
-            'REPORT' => DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', 1),
-            'SUBMISSION_NOTE' => DocumentNumberService::getLatestNumberInfo($user, 'SUBMISSION_NOTE', 'DEPARTMENT', 1),
-            'LETTER' => DocumentNumberService::getLatestNumberInfo($user, 'LETTER', 'DEPARTMENT', 1),
+            'REPORT' => $defaultReportNote,
+            'SUBMISSION_NOTE' => $defaultReportNote,
+            'LETTER' => $globalLetterInfo,
         ];
         $nextNumbers = $nextNumbersByDept[$defaultDeptId] ?? [
             'REPORT' => $latestNumbers['REPORT']['next_number'],
             'SUBMISSION_NOTE' => $latestNumbers['SUBMISSION_NOTE']['next_number'],
-            'LETTER' => $latestNumbers['LETTER']['next_number'],
+            'LETTER' => $globalLetterInfo['next_number'],
         ];
 
         return response()->json([
@@ -134,6 +138,7 @@ class OutboundDocumentController extends Controller
             'next_numbers_by_dept' => $nextNumbersByDept,
             'latest_numbers' => $latestNumbers,
             'latest_numbers_by_dept' => $latestNumbersByDept,
+            'global_letter_number' => $globalLetterInfo,
         ]);
     }
 
@@ -477,7 +482,9 @@ class OutboundDocumentController extends Controller
                 $parsedSeq = DocumentNumberService::parseSequenceNumber($responseNumber);
                 if ($parsedSeq !== null) {
                     $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
-                    $abbr = DocumentNumberService::getUnitAbbr($issuingUnitType, $issuingUnitId);
+                    $abbr = strtoupper($responseType) === 'LETTER'
+                        ? null
+                        : DocumentNumberService::getUnitAbbr($issuingUnitType, $issuingUnitId);
                     $numberSeq = $parsedSeq;
                     $numberYear = $yearKhmer;
                     $numberSuffix = $abbr;
@@ -853,7 +860,9 @@ class OutboundDocumentController extends Controller
                         $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
                         $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
                         $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
-                        $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
+                        $abbr = strtoupper($responseType) === 'LETTER'
+                            ? null
+                            : DocumentNumberService::getUnitAbbr($unitType, $unitId);
                         $updateData['number_seq'] = $parsedSeq;
                         $updateData['number_year'] = $yearKhmer;
                         $updateData['number_suffix'] = $abbr;
@@ -1356,7 +1365,9 @@ class OutboundDocumentController extends Controller
                     $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
                     $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
                     if ($parsedSeq !== null) {
-                        $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
+                        $abbr = strtoupper($response->response_type ?? 'REPORT') === 'LETTER'
+                            ? null
+                            : DocumentNumberService::getUnitAbbr($unitType, $unitId);
                         $response->number_seq = $parsedSeq;
                         $response->number_year = $yearKhmer;
                         $response->number_suffix = $abbr;
