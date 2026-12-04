@@ -44,6 +44,7 @@ class DocumentNumberService
 
     /**
      * ស្រង់យកលេខរៀង (Sequence number) ចេញពីអត្ថបទលេខឯកសារ (ជាលេខខ្មែរ ឬអារ៉ាប់)
+     * គាំទ្រទាំងទម្រង់ ០១៥/២៦ ន.ប.ធ./ន.ក.ទ., 015/26, ឬ លេខ ០១៥/២៦...
      */
     public static function parseSequenceNumber(?string $responseNumber): ?int
     {
@@ -52,10 +53,11 @@ class DocumentNumberService
         }
         $khmerDigits = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
         $arabicDigits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-        $str = str_replace($khmerDigits, $arabicDigits, $responseNumber);
+        $str = str_replace($khmerDigits, $arabicDigits, trim($responseNumber));
 
-        if (preg_match('/^\s*(\d+)/', $str, $matches)) {
-            return (int) $matches[1];
+        if (preg_match('/(?:^|[^\d])(\d+)/', $str, $matches)) {
+            $num = (int) $matches[1];
+            return $num > 0 ? $num : null;
         }
         return null;
     }
@@ -76,50 +78,98 @@ class DocumentNumberService
     }
 
     /**
+     * ទាញយកព័ត៌មានលេខឯកសារធំចុងក្រោយគេ (Latest Highest Number) និងលេខបន្ទាប់ (+១)
+     * តាមអង្គភាព + ប្រភេទលិខិត + ឆ្នាំ ដោយគណនាពីឯកសារសកម្មពិតប្រាកដ (អនុញ្ញាតឱ្យមានលេខស្ទួនគ្នាបាន)
+     */
+    public static function getLatestNumberInfo(
+        ?User $user = null,
+        string $responseType = 'REPORT',
+        string $unitType = 'DEPARTMENT',
+        ?int $unitId = null,
+        ?int $year = null
+    ): array {
+        $unitType = strtoupper($unitType);
+        $unitId = (int) ($unitId ?: ($user?->department_id ?: 1));
+        $abbr = self::getUnitAbbr($unitType, $unitId) ?? ($user?->department?->abbreviation_kh ?? 'ន.ក.ទ.');
+        $year = $year ?: Carbon::now('Asia/Phnom_Penh')->year;
+
+        $baseQuery = DB::table('inbound_document_responses')
+            ->where('issuing_unit_type', $unitType)
+            ->where('issuing_unit_id', $unitId)
+            ->where('response_type', $responseType)
+            ->where('number_year', $year)
+            ->whereNotNull('number_seq')
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED');
+            });
+
+        $latestRow = (clone $baseQuery)
+            ->orderByDesc('number_seq')
+            ->orderByDesc('id')
+            ->first(['id', 'response_number', 'number_seq']);
+
+        $latestSeq = (int) ($latestRow->number_seq ?? 0);
+        $latestNumber = null;
+        $duplicateCount = 0;
+
+        if ($latestSeq > 0) {
+            $latestNumber = !empty($latestRow->response_number)
+                ? trim((string) $latestRow->response_number)
+                : self::formatNumber($latestSeq, $year, $abbr, $responseType);
+
+            $duplicateCount = (int) (clone $baseQuery)
+                ->where('number_seq', $latestSeq)
+                ->count();
+        }
+
+        $nextSeq = $latestSeq + 1;
+        $nextNumber = self::formatNumber($nextSeq, $year, $abbr, $responseType);
+
+        return [
+            'latest_seq' => $latestSeq,
+            'latest_number' => $latestNumber,
+            'next_seq' => $nextSeq,
+            'next_number' => $nextNumber,
+            'duplicate_count' => $duplicateCount,
+            'year' => $year,
+            'response_type' => $responseType,
+        ];
+    }
+
+    /**
      * ទាញយកលេខចុងក្រោយបូក ១ (Next default number) តាមប្រភេទឯកសារ ដោយមិនទាន់កាត់ counter ឡើយ
      */
     public static function peekNextNumber(?User $user = null, string $responseType = 'REPORT', string $unitType = 'DEPARTMENT', ?int $unitId = null): string
     {
+        return self::getLatestNumberInfo($user, $responseType, $unitType, $unitId)['next_number'];
+    }
+
+    /**
+     * គណនា និងធ្វើសមកាលកម្ម counter ឡើងវិញតាម MAX(number_seq) ពិតប្រាកដនៃឯកសារសកម្ម
+     * (ធានាមិនឱ្យជាប់លេខខ្មោចចាស់ ពេលកែបន្ថយ ឬលុបលេខឯកសារ)
+     */
+    public static function resyncCounter(string $unitType, int $unitId, int $year, string $responseType): int
+    {
         $unitType = strtoupper($unitType);
-        $unitId = (int) ($unitId ?: ($user?->department_id ?: 1));
-        $abbr = self::getUnitAbbr($unitType, $unitId) ?? ($user?->department?->abbreviation_kh ?? 'ន.ក.ទ.');
-        $year = Carbon::now('Asia/Phnom_Penh')->year;
 
-        $counter = DB::table('document_number_counters')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('year', $year)
-            ->where('response_type', $responseType)
-            ->first();
-
-        $lastNum = (int) ($counter->last_number ?? 0);
-
-        $maxInResponses = (int) DB::table('inbound_document_responses')
+        $maxRemaining = (int) DB::table('inbound_document_responses')
             ->where('issuing_unit_type', $unitType)
             ->where('issuing_unit_id', $unitId)
             ->where('response_type', $responseType)
             ->where('number_year', $year)
             ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED');
+            })
             ->max('number_seq');
-
-        $nextSeq = max($lastNum, $maxInResponses) + 1;
-
-        return self::formatNumber($nextSeq, $year, $abbr, $responseType);
-    }
-
-    /**
-     * ធ្វើសមកាលកម្ម counter ជាមួយលេខដែលបានកែ ឬបញ្ចូលដោយដៃ ដើម្បីកុំឱ្យស្ទួនលេខនៅពេលបង្កើតបន្ទាប់
-     */
-    public static function syncCounterWithManualNumber(string $unitType, int $unitId, int $year, string $responseType, int $seq): void
-    {
-        if ($seq <= 0) return;
 
         DB::table('document_number_counters')->insertOrIgnore([
             'issuing_unit_type' => $unitType,
             'issuing_unit_id' => $unitId,
             'year' => $year,
             'response_type' => $responseType,
-            'last_number' => 0,
+            'last_number' => $maxRemaining,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now(),
         ]);
@@ -130,9 +180,21 @@ class DocumentNumberService
             ->where('year', $year)
             ->where('response_type', $responseType)
             ->update([
-                'last_number' => DB::raw("GREATEST(last_number, {$seq})"),
+                'last_number' => $maxRemaining,
                 'updated_at' => Carbon::now(),
             ]);
+
+        return $maxRemaining;
+    }
+
+    /**
+     * ធ្វើសមកាលកម្ម counter ជាមួយលេខដែលបានកែ ឬបញ្ចូលដោយដៃ (អនុញ្ញាតឱ្យលេខស្ទួនគ្នាបាន)
+     */
+    public static function syncCounterWithManualNumber(string $unitType, int $unitId, int $year, string $responseType, int $seq): void
+    {
+        if ($seq <= 0) return;
+
+        self::resyncCounter($unitType, $unitId, $year, $responseType);
     }
 
     /**

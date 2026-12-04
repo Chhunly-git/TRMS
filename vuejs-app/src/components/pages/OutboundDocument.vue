@@ -110,6 +110,32 @@
           </div>
         </div>
 
+        <!-- Latest Highest Document Numbers Overview Strip -->
+        <div class="card border-0 shadow-xs mb-3 bg-white" v-if="myDeptLatestNumbers && Object.keys(myDeptLatestNumbers).length > 0">
+          <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
+            <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+              <span class="font-weight-bold text-dark font-13">
+                <i class="fas fa-hashtag text-primary mr-1"></i>លេខឯកសារធំចុងក្រោយគេ៖
+              </span>
+              <span class="badge badge-light border px-2 py-1 font-12">
+                <span class="text-primary font-weight-bold">របាយការណ៍៖</span>
+                <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.REPORT?.latest_number || 'មិនទាន់មាន' }}</span>
+              </span>
+              <span class="badge badge-light border px-2 py-1 font-12">
+                <span class="text-info font-weight-bold">កំណត់បង្ហាញ៖</span>
+                <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.SUBMISSION_NOTE?.latest_number || 'មិនទាន់មាន' }}</span>
+              </span>
+              <span class="badge badge-light border px-2 py-1 font-12">
+                <span class="text-secondary font-weight-bold">លិខិតផ្លូវការ៖</span>
+                <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.LETTER?.latest_number || 'មិនទាន់មាន' }}</span>
+              </span>
+            </div>
+            <small class="text-muted font-11">
+              <i class="fas fa-info-circle mr-1 text-info"></i>អាចប្រើលេខស្ទួនគ្នាបានតាមតម្រូវការ
+            </small>
+          </div>
+        </div>
+
         <!-- Filter Bar -->
         <div class="card border-0 shadow-sm mb-3">
           <div class="card-body p-3">
@@ -495,7 +521,7 @@
                   </div>
 
                   <div class="col-md-4 mb-2">
-                    <label class="form-label font-weight-bold">
+                    <label class="form-label font-weight-bold mb-1">
                       លេខឯកសារ (Document No.)
                       <span v-if="!canEditDocumentNumber" class="text-danger font-weight-normal ml-1" title="បានចាក់សោ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួច">
                         <i class="fas fa-lock"></i> (ចាក់សោ)
@@ -507,8 +533,39 @@
                       placeholder="ឧ. ០០១ ឬ ០០១ ន.ប.ធ."
                       v-model="form.response_number"
                       :disabled="!canEditDocumentNumber"
-                      :title="!canEditDocumentNumber ? 'មិនអាចកែបានទេ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ' : 'លេខឯកសារផ្លូវការ'"
+                      :title="!canEditDocumentNumber ? 'មិនអាចកែបានទេ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ' : 'លេខឯកសារផ្លូវការ (អាចស្ទួនគ្នាបាន)'"
                     />
+                    <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 11px;">
+                      <span class="text-muted">
+                        <i class="fas fa-history text-info mr-1"></i>លេខធំចុងក្រោយគេ៖
+                        <strong class="text-dark">{{ currentLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
+                      </span>
+                      <span v-if="canEditDocumentNumber" class="d-inline-flex align-items-center" style="gap: 4px;">
+                        <button
+                          v-if="currentLatestDocNumberInfo?.latest_number"
+                          type="button"
+                          class="btn btn-xs btn-outline-secondary py-0 px-1"
+                          style="font-size: 10px;"
+                          @click="form.response_number = currentLatestDocNumberInfo.latest_number"
+                          title="ប្រើលេខធំចុងក្រោយគេ (អាចស្ទួនគ្នាបាន)"
+                        >
+                          ប្រើលេខចុងក្រោយ
+                        </button>
+                        <button
+                          v-if="currentLatestDocNumberInfo?.next_number"
+                          type="button"
+                          class="btn btn-xs btn-outline-primary py-0 px-1"
+                          style="font-size: 10px;"
+                          @click="form.response_number = currentLatestDocNumberInfo.next_number"
+                          title="ប្រើលេខបន្ទាប់ (+១)"
+                        >
+                          +១
+                        </button>
+                      </span>
+                    </div>
+                    <div v-if="isFormDocNumberDuplicateOfLatest" class="text-info mt-1" style="font-size: 11px;">
+                      <i class="fas fa-info-circle mr-1"></i>លេខស្ទួនជាមួយលេខចុងក្រោយ (ប្រព័ន្ធអនុញ្ញាតឱ្យរក្សាទុកបាន)
+                    </div>
                   </div>
 
                   <div class="col-md-8 mt-2">
@@ -996,6 +1053,31 @@
                     <div class="form-group mb-3" v-if="reviewForm.action === 'DG_APPROVE'">
                       <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ (Response Number)</label>
                       <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewForm.response_number" />
+                      <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 11px;">
+                        <span class="text-muted">
+                          លេខធំចុងក្រោយគេ៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
+                        </span>
+                        <span class="d-inline-flex align-items-center" style="gap: 4px;">
+                          <button
+                            v-if="reviewLatestDocNumberInfo?.latest_number"
+                            type="button"
+                            class="btn btn-xs btn-outline-secondary py-0 px-1"
+                            style="font-size: 10px;"
+                            @click="reviewForm.response_number = reviewLatestDocNumberInfo.latest_number"
+                          >
+                            ប្រើលេខចុងក្រោយ
+                          </button>
+                          <button
+                            v-if="reviewLatestDocNumberInfo?.next_number"
+                            type="button"
+                            class="btn btn-xs btn-outline-primary py-0 px-1"
+                            style="font-size: 10px;"
+                            @click="reviewForm.response_number = reviewLatestDocNumberInfo.next_number"
+                          >
+                            +១
+                          </button>
+                        </span>
+                      </div>
                     </div>
 
                     <!-- 4. Comment Box + Personal Saved Quick Phrases + Default Quick Phrases -->
@@ -1204,7 +1286,29 @@
                   placeholder="ឧ. ១២៣ ន.ប.ធ./..."
                   v-model="reviewForm.response_number"
                 />
-                <small class="text-muted">អាចកត់ត្រាលេខចេញផ្លូវការដែលបានចុះបញ្ជី ឬទុកឱ្យប្រព័ន្ធបង្កើត</small>
+                <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 12px;">
+                  <small class="text-muted">
+                    លេខធំចុងក្រោយគេ៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong> (អាចស្ទួនគ្នាបាន)
+                  </small>
+                  <span class="d-inline-flex align-items-center" style="gap: 4px;">
+                    <button
+                      v-if="reviewLatestDocNumberInfo?.latest_number"
+                      type="button"
+                      class="btn btn-xs btn-outline-secondary py-0 px-2"
+                      @click="reviewForm.response_number = reviewLatestDocNumberInfo.latest_number"
+                    >
+                      ប្រើលេខចុងក្រោយ
+                    </button>
+                    <button
+                      v-if="reviewLatestDocNumberInfo?.next_number"
+                      type="button"
+                      class="btn btn-xs btn-outline-primary py-0 px-2"
+                      @click="reviewForm.response_number = reviewLatestDocNumberInfo.next_number"
+                    >
+                      លេខបន្ទាប់ (+១)
+                    </button>
+                  </span>
+                </div>
               </div>
 
               <!-- Comment -->
@@ -2118,6 +2222,36 @@ const options = reactive({
   departments: [],
   next_numbers: {},
   next_numbers_by_dept: {},
+  latest_numbers: {},
+  latest_numbers_by_dept: {},
+});
+
+const myDeptLatestNumbers = computed(() => {
+  const deptId = userStore.department_id || 1;
+  return options.latest_numbers_by_dept?.[deptId] || options.latest_numbers || {};
+});
+
+const currentLatestDocNumberInfo = computed(() => {
+  const deptId = form.department_id || userStore.department_id || 1;
+  const type = form.response_type || 'REPORT';
+  return options.latest_numbers_by_dept?.[deptId]?.[type] || options.latest_numbers?.[type] || null;
+});
+
+const isFormDocNumberDuplicateOfLatest = computed(() => {
+  const current = (form.response_number || '').trim();
+  const latest = (currentLatestDocNumberInfo.value?.latest_number || '').trim();
+  if (!current || !latest) return false;
+  if (isEditing.value && (currentEditingDoc.value?.response_number || '').trim() === current) {
+    return false;
+  }
+  return current === latest;
+});
+
+const reviewLatestDocNumberInfo = computed(() => {
+  const doc = currentReviewDoc.value;
+  const deptId = doc?.department_id || doc?.issuing_unit_id || userStore.department_id || 1;
+  const type = doc?.response_type || 'REPORT';
+  return options.latest_numbers_by_dept?.[deptId]?.[type] || options.latest_numbers?.[type] || null;
 });
 
 // Modals
@@ -2527,6 +2661,8 @@ const loadOptions = async () => {
     options.departments = res.data.departments || [];
     options.next_numbers = res.data.next_numbers || {};
     options.next_numbers_by_dept = res.data.next_numbers_by_dept || {};
+    options.latest_numbers = res.data.latest_numbers || {};
+    options.latest_numbers_by_dept = res.data.latest_numbers_by_dept || {};
     myQuickPhrases.value = Array.isArray(res.data.my_quick_phrases) ? res.data.my_quick_phrases : [];
   } catch (err) {
     console.error('Failed to load options:', err);
@@ -2730,6 +2866,7 @@ const submitForm = async (isDraft, willForward = true) => {
     });
 
     showCreateModal.value = false;
+    loadOptions();
     loadDocuments();
   } catch (err) {
     const errorMsg = err.response?.data?.message || err.message || 'មិនអាចរក្សាទុកបានឡើយ!';
@@ -3110,6 +3247,7 @@ const submitReviewAction = async () => {
     }
     showReviewModal.value = false;
     reviewStep.value = 'form';
+    loadOptions();
     loadDocuments();
   } catch (err) {
     const errorMsg = err.response?.data?.message || 'មិនអាចអនុវត្តសកម្មភាពបានឡើយ!';
@@ -3228,6 +3366,7 @@ const saveAndHoldReview = async () => {
     }
     showReviewModal.value = false;
     reviewStep.value = 'form';
+    loadOptions();
     loadDocuments();
   } catch (err) {
     const errorMsg = err.response?.data?.message || 'មិនអាចរក្សាទុកក្នុងដៃបានឡើយ!';
@@ -3660,6 +3799,7 @@ const deleteAction = async (doc) => {
     if (showCreateModal.value && editingDocId.value === doc.id) {
       showCreateModal.value = false;
     }
+    loadOptions();
     loadDocuments();
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចលុបបានឡើយ!' });

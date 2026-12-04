@@ -93,19 +93,34 @@ class OutboundDocumentController extends Controller
 
         $departments = \App\Models\Department::select('id', 'name_kh', 'name_en', 'code', 'abbreviation_kh')->get();
         $nextNumbersByDept = [];
+        $latestNumbersByDept = [];
         foreach ($departments as $dept) {
+            $reportInfo = DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', $dept->id);
+            $noteInfo = DocumentNumberService::getLatestNumberInfo($user, 'SUBMISSION_NOTE', 'DEPARTMENT', $dept->id);
+            $letterInfo = DocumentNumberService::getLatestNumberInfo($user, 'LETTER', 'DEPARTMENT', $dept->id);
+
+            $latestNumbersByDept[$dept->id] = [
+                'REPORT' => $reportInfo,
+                'SUBMISSION_NOTE' => $noteInfo,
+                'LETTER' => $letterInfo,
+            ];
             $nextNumbersByDept[$dept->id] = [
-                'REPORT' => DocumentNumberService::peekNextNumber($user, 'REPORT', 'DEPARTMENT', $dept->id),
-                'SUBMISSION_NOTE' => DocumentNumberService::peekNextNumber($user, 'SUBMISSION_NOTE', 'DEPARTMENT', $dept->id),
-                'LETTER' => DocumentNumberService::peekNextNumber($user, 'LETTER', 'DEPARTMENT', $dept->id),
+                'REPORT' => $reportInfo['next_number'],
+                'SUBMISSION_NOTE' => $noteInfo['next_number'],
+                'LETTER' => $letterInfo['next_number'],
             ];
         }
 
         $defaultDeptId = $user->department_id ?: 1;
+        $latestNumbers = $latestNumbersByDept[$defaultDeptId] ?? [
+            'REPORT' => DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', 1),
+            'SUBMISSION_NOTE' => DocumentNumberService::getLatestNumberInfo($user, 'SUBMISSION_NOTE', 'DEPARTMENT', 1),
+            'LETTER' => DocumentNumberService::getLatestNumberInfo($user, 'LETTER', 'DEPARTMENT', 1),
+        ];
         $nextNumbers = $nextNumbersByDept[$defaultDeptId] ?? [
-            'REPORT' => DocumentNumberService::peekNextNumber($user, 'REPORT', 'DEPARTMENT', 1),
-            'SUBMISSION_NOTE' => DocumentNumberService::peekNextNumber($user, 'SUBMISSION_NOTE', 'DEPARTMENT', 1),
-            'LETTER' => DocumentNumberService::peekNextNumber($user, 'LETTER', 'DEPARTMENT', 1),
+            'REPORT' => $latestNumbers['REPORT']['next_number'],
+            'SUBMISSION_NOTE' => $latestNumbers['SUBMISSION_NOTE']['next_number'],
+            'LETTER' => $latestNumbers['LETTER']['next_number'],
         ];
 
         return response()->json([
@@ -117,6 +132,8 @@ class OutboundDocumentController extends Controller
             'my_quick_phrases' => is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [],
             'next_numbers' => $nextNumbers,
             'next_numbers_by_dept' => $nextNumbersByDept,
+            'latest_numbers' => $latestNumbers,
+            'latest_numbers_by_dept' => $latestNumbersByDept,
         ]);
     }
 
@@ -464,8 +481,6 @@ class OutboundDocumentController extends Controller
                     $numberSeq = $parsedSeq;
                     $numberYear = $yearKhmer;
                     $numberSuffix = $abbr;
-
-                    DocumentNumberService::syncCounterWithManualNumber($issuingUnitType, $issuingUnitId, $yearKhmer, $responseType, $parsedSeq);
                 }
             }
 
@@ -636,6 +651,16 @@ class OutboundDocumentController extends Controller
             return $resp;
         });
 
+        // ធ្វើសមកាលកម្ម counter តាមលេខធំចុងក្រោយគេពិតប្រាកដក្រោយរក្សាទុកជោគជ័យ
+        if ($response->number_seq !== null) {
+            DocumentNumberService::resyncCounter(
+                $response->issuing_unit_type ?? 'DEPARTMENT',
+                (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1)),
+                (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year),
+                $response->response_type ?? 'REPORT'
+            );
+        }
+
         return response()->json([
             'message' => $isDraft ? 'បានរក្សាទុកសេចក្តីព្រាងដោយជោគជ័យ!' : 'បានដាក់ស្នើឆ្លងលិខិតទៅកាន់ថ្នាក់ដឹកនាំដោយជោគជ័យ!',
             'data' => $response->load(['draftedByUser', 'currentApprover', 'inboundDocument']),
@@ -774,6 +799,11 @@ class OutboundDocumentController extends Controller
             ], 422);
         }
 
+        $oldUnitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+        $oldUnitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
+        $oldRespType = $response->response_type ?? 'REPORT';
+        $oldYear = (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
+
         $updated = DB::transaction(function () use ($request, $viewer, $response, $isDraft, $isDrafter, $isCurrentApprover, $isDg, $viewerPosLevel) {
             $oldContent = $response->content;
             $oldTitle = $response->title;
@@ -827,8 +857,10 @@ class OutboundDocumentController extends Controller
                         $updateData['number_seq'] = $parsedSeq;
                         $updateData['number_year'] = $yearKhmer;
                         $updateData['number_suffix'] = $abbr;
-
-                        DocumentNumberService::syncCounterWithManualNumber($unitType, $unitId, $yearKhmer, $responseType, $parsedSeq);
+                    } else {
+                        $updateData['number_seq'] = null;
+                        $updateData['number_year'] = null;
+                        $updateData['number_suffix'] = null;
                     }
                 }
             }
@@ -1004,6 +1036,16 @@ class OutboundDocumentController extends Controller
 
             return $response;
         });
+
+        // ធ្វើសមកាលកម្ម counter ឡើងវិញតាម MAX(number_seq) ពិតប្រាកដ
+        $newUnitType = $updated->issuing_unit_type ?? 'DEPARTMENT';
+        $newUnitId = (int) ($updated->issuing_unit_id ?: ($updated->department_id ?: 1));
+        $newRespType = $updated->response_type ?? 'REPORT';
+        $newYear = (int) ($updated->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
+        DocumentNumberService::resyncCounter($newUnitType, $newUnitId, $newYear, $newRespType);
+        if ($oldUnitType !== $newUnitType || $oldUnitId !== $newUnitId || $oldRespType !== $newRespType || $oldYear !== $newYear) {
+            DocumentNumberService::resyncCounter($oldUnitType, $oldUnitId, $oldYear, $oldRespType);
+        }
 
         return response()->json([
             'message' => $isDraft ? 'បានរក្សាទុកសេចក្តីព្រាងដោយជោគជ័យ!' : 'បានកែសម្រួល និងរក្សាទុកដោយជោគជ័យ!',
@@ -1310,18 +1352,21 @@ class OutboundDocumentController extends Controller
                     }
                     $response->response_number = $manualNum;
                     $parsedSeq = DocumentNumberService::parseSequenceNumber($manualNum);
+                    $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
+                    $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+                    $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
                     if ($parsedSeq !== null) {
-                        $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
-                        $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
-                        $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
                         $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
                         $response->number_seq = $parsedSeq;
                         $response->number_year = $yearKhmer;
                         $response->number_suffix = $abbr;
-
-                        DocumentNumberService::syncCounterWithManualNumber($unitType, $unitId, $yearKhmer, $response->response_type, $parsedSeq);
+                    } else {
+                        $response->number_seq = null;
+                        $response->number_year = null;
+                        $response->number_suffix = null;
                     }
                     $response->save();
+                    DocumentNumberService::resyncCounter($unitType, $unitId, $yearKhmer, $response->response_type ?? 'REPORT');
                 }
             }
 
@@ -1757,25 +1802,9 @@ class OutboundDocumentController extends Controller
         // Resync counter with remaining active responses
         $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
         $unitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
-        $year = $response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year;
+        $year = (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
         $respType = $response->response_type ?? 'REPORT';
-        $maxRemaining = (int) DB::table('inbound_document_responses')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('response_type', $respType)
-            ->where('number_year', $year)
-            ->whereNull('deleted_at')
-            ->max('number_seq');
-
-        DB::table('document_number_counters')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('year', $year)
-            ->where('response_type', $respType)
-            ->update([
-                'last_number' => $maxRemaining,
-                'updated_at' => Carbon::now(),
-            ]);
+        DocumentNumberService::resyncCounter($unitType, $unitId, $year, $respType);
 
         // If this response was linked to an inbound document, update status if no other active responses exist
         if ($inboundDocId) {
