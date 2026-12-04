@@ -16,9 +16,9 @@ class WorkflowRecipientService
     public static function allowedRecipientsQuery(User $user): Builder
     {
         $viewerPosLevel = $user->position ? (int) $user->position->level : 99;
-        $isDg = ($viewerPosLevel <= 1) || (strtoupper($user->level ?? '') === 'ADMIN');
+        $isDg = ($viewerPosLevel <= 1);
 
-        $query = User::whereNotIn('users.status', ['DISABLED', 'SUSPENDED', 'INACTIVE'])
+        $query = User::officers()->whereNotIn('users.status', ['DISABLED', 'SUSPENDED', 'INACTIVE'])
             ->where('users.id', '!=', $user->id)
             ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
             ->select('users.id', 'users.name', 'users.name_kh', 'users.email', 'users.position_id', 'users.department_id', 'users.office_id', 'users.profile_image')
@@ -109,8 +109,12 @@ class WorkflowRecipientService
             return false;
         }
 
+        if ($target->isAdminAccount()) {
+            return false;
+        }
+
         $viewerPosLevel = $sender->position ? (int) $sender->position->level : 99;
-        $isDg = ($viewerPosLevel <= 1) || (strtoupper($sender->level ?? '') === 'ADMIN');
+        $isDg = ($viewerPosLevel <= 1);
         if ($isDg) {
             return true;
         }

@@ -160,11 +160,14 @@ class DocumentNumberService
      */
     public static function canUserEditDocumentNumber(User $user, InboundDocumentResponse $response): bool
     {
-        $userLevel = $user->position ? (int) $user->position->level : 99;
-        $isAdmin = (strtoupper($user->level ?? '') === 'ADMIN');
+        if ($user->isAdminAccount()) {
+            return false;
+        }
 
-        // ចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ (level <= 4) ឬ Admin អាចកែបានគ្រប់ពេល
-        if ($isAdmin || $userLevel <= 4) {
+        $userLevel = $user->position ? (int) $user->position->level : 99;
+
+        // ចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ (level <= 4) អាចកែបានគ្រប់ពេល
+        if ($userLevel <= 4) {
             return true;
         }
 

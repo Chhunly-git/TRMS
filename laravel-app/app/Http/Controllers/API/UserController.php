@@ -28,8 +28,27 @@ class UserController extends Controller
         $keyword = $request->input('keyword', null);
         $perPage = $request->input('per_page', 15);
         $page = $request->input('page', 1);
+        $currentUser = $request->user();
+        $isCurrentAdmin = $currentUser && $currentUser->isAdminAccount();
+        $levelFilter = strtoupper(trim((string) $request->input('level', 'USER')));
 
-        $users = User::with(['department', 'office', 'position'])
+        $query = User::with(['department', 'office', 'position']);
+
+        // ញែកបញ្ជីគណនី ADMIN ដាច់ពីបញ្ជីមន្ត្រី (USER)
+        if ($levelFilter === 'ADMIN') {
+            if ($isCurrentAdmin) {
+                $query->admins();
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        } elseif ($levelFilter === 'ALL' && $isCurrentAdmin) {
+            // អនុញ្ញាតឱ្យ Admin ជ្រើសមើលទាំងអស់ បើចង់បាន
+        } else {
+            // លំនាំដើម៖ បង្ហាញតែមន្ត្រី (USER) ប៉ុណ្ណោះ មិនរាប់បញ្ចូល Admin
+            $query->officers();
+        }
+
+        $users = $query
             ->when($keyword, function ($query, $keyword) {
                 $query->where(function ($q) use ($keyword) {
                     $q->where('name_kh', 'like', "%{$keyword}%")
@@ -59,8 +78,9 @@ class UserController extends Controller
             ->orderBy('level', 'asc')
             ->paginate($perPage, ['*'], 'page', $page);
 
-        // គណនាស្ថិតិចំនួនមន្ត្រីតាមស្ថានភាពនីមួយៗ
-        $officerStatusCounts = User::select('officer_status', DB::raw('count(*) as total'))
+        // គណនាស្ថិតិចំនួនមន្ត្រីតាមស្ថានភាពនីមួយៗ (រាប់តែ USER/មន្ត្រី មិនរាប់ ADMIN)
+        $officerStatusCounts = User::officers()
+            ->select('officer_status', DB::raw('count(*) as total'))
             ->groupBy('officer_status')
             ->pluck('total', 'officer_status')
             ->toArray();
@@ -75,7 +95,7 @@ class UserController extends Controller
                 'total' => $users->total(),
             ],
             'officer_status_counts' => [
-                'ALL' => User::count(),
+                'ALL' => User::officers()->count(),
                 'ACTIVE' => $officerStatusCounts['ACTIVE'] ?? 0,
                 'RESIGNED' => $officerStatusCounts['RESIGNED'] ?? 0,
                 'RETIRED' => $officerStatusCounts['RETIRED'] ?? 0,
@@ -83,6 +103,7 @@ class UserController extends Controller
                 'SUSPENDED' => $officerStatusCounts['SUSPENDED'] ?? 0,
                 'OTHER' => $officerStatusCounts['OTHER'] ?? 0,
             ],
+            'admin_count' => $isCurrentAdmin ? User::admins()->count() : 0,
         ], 200);
     }
 
@@ -106,10 +127,18 @@ class UserController extends Controller
             $data = $request->except(['profile_image', 'national_id_file', 'passport_file']);
 
             $data['name'] = $request->name_kh ?? $request->name_en ?? 'System User';
-            $data['level'] = (strtoupper($request->user()->level ?? '') === 'ADMIN') ? ($request->level ?? 'USER') : 'USER';
+            $data['level'] = (strtoupper($request->user()->level ?? '') === 'ADMIN') ? strtoupper($request->level ?? 'USER') : 'USER';
             $data['status'] = $request->status ?? 'ENABLED';
 
-            if ($request->has('permissions')) {
+            // គណនី ADMIN គឺជាអ្នកគ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ (មិនភ្ជាប់អង្គភាព តួនាទី ឬអត្តលេខមន្ត្រីឡើយ)
+            if ($data['level'] === 'ADMIN') {
+                $data['department_id'] = null;
+                $data['office_id'] = null;
+                $data['position_id'] = null;
+                $data['employee_code'] = null;
+                $data['mef_card_number'] = null;
+                $data['permissions'] = null;
+            } elseif ($request->has('permissions')) {
                 $perms = is_array($request->permissions) ? $request->permissions : json_decode($request->permissions, true);
                 $data['permissions'] = is_array($perms) ? $perms : null;
             }
@@ -360,13 +389,25 @@ class UserController extends Controller
             // មិនអនុញ្ញាតឱ្យ non-admin ដំឡើង level ជា ADMIN ឡើយ
             if (strtoupper($currentUser->level ?? '') !== 'ADMIN') {
                 unset($data['level']);
+            } elseif (isset($data['level'])) {
+                $data['level'] = strtoupper($data['level']);
+            }
+
+            $effectiveLevel = strtoupper($data['level'] ?? $user->level ?? 'USER');
+            if ($effectiveLevel === 'ADMIN') {
+                $data['department_id'] = null;
+                $data['office_id'] = null;
+                $data['position_id'] = null;
+                $data['employee_code'] = null;
+                $data['mef_card_number'] = null;
+                $data['permissions'] = null;
             }
             
             if ($request->filled('name_kh') || $request->filled('name_en')) {
                 $data['name'] = $request->name_kh ?? $request->name_en;
             }
 
-            if ($request->has('permissions')) {
+            if ($effectiveLevel !== 'ADMIN' && $request->has('permissions')) {
                 $perms = is_array($request->permissions) ? $request->permissions : json_decode($request->permissions, true);
                 $data['permissions'] = is_array($perms) ? $perms : null;
             }
@@ -938,20 +979,19 @@ public function getProfile(Request $request)
                     'position_id' => $positionId,
                     'employee_type' => $empType,
                     'officer_status' => $officerStatus,
-                    'level' => strtoupper(trim($row['level'] ?? 'USER')) === 'ADMIN' ? 'ADMIN' : 'USER',
+                    'level' => 'USER',
                     'status' => 'ENABLED',
                 ];
 
                 if ($isAdminUpdate) {
-                    $admin = User::find(1);
-                    if ($admin) {
-                        $userData['level'] = 'ADMIN';
-                        $admin->forceFill($userData);
-                        $admin->save();
+                    $existingFirst = User::find(1);
+                    if ($existingFirst && !$existingFirst->isAdminAccount()) {
+                        $existingFirst->forceFill($userData);
+                        $existingFirst->save();
                         $imported[] = [
                             'id' => 1,
-                            'name_kh' => $admin->name_kh,
-                            'email' => $admin->email,
+                            'name_kh' => $existingFirst->name_kh,
+                            'email' => $existingFirst->email,
                         ];
                         continue;
                     }

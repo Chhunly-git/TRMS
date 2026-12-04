@@ -244,6 +244,22 @@ export const MENU_PERMISSION_GROUPS = [
 
 export const ALL_PERMISSION_KEYS = MENU_PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
 
+// ឈុតសិទ្ធិម៉ឺនុយសម្រាប់គណនី ADMIN (គ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ - មិនអាចប្រើមុខងារប្រតិបត្តិការរបស់មន្ត្រីឡើយ)
+export const ADMIN_SYSTEM_PERMISSIONS = [
+  'dashboard',
+  'users',
+  'attendances',
+  'manage-document-templates',
+  'manage-meeting-rooms',
+  'departments',
+  'divisions',
+  'positions',
+  'working-groups',
+  'workflow-setup',
+  'backups',
+  'setting',
+];
+
 export const DEFAULT_OFFICER_PERMISSIONS = [
   'dashboard',
   'profile',

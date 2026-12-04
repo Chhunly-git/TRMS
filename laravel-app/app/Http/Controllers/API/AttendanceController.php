@@ -13,7 +13,7 @@ class AttendanceController extends Controller
         $date = $request->input('date', Carbon::today()->toDateString());
         $departmentId = $request->input('department_id');
         
-        $query = \App\Models\User::with(['department', 'position'])
+        $query = \App\Models\User::officers()->with(['department', 'position'])
             ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
             ->orderBy('positions.level', 'asc')
             ->select('users.*')
@@ -194,6 +194,7 @@ public function getDashboardSummary(Request $request)
 
     $attendances = Attendance::with('user.department', 'user.position')
         ->where('date', $date)
+        ->whereHas('user', fn($q) => $q->officers())
         ->get();
 
     // កែសម្រួលត្រង់នេះ៖ ដកសញ្ញា $ ចេញពីមុខពាក្យ function

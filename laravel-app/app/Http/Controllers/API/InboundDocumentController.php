@@ -98,7 +98,7 @@ class InboundDocumentController extends Controller
     {
         $departments = \App\Models\Department::orderBy('id')->get(['id', 'name_kh', 'name_en']);
         $offices = \App\Models\Office::orderBy('id')->get(['id', 'department_id', 'name_kh', 'name_en']);
-        $users = User::whereNotIn('users.status', ['DISABLED', 'SUSPENDED'])
+        $users = User::officers()->whereNotIn('users.status', ['DISABLED', 'SUSPENDED'])
             ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
             ->with(['position:id,title_kh,title_en,level', 'department:id,name_kh', 'office:id,name_kh'])
             ->orderByRaw('COALESCE(positions.level, 999) ASC')
@@ -137,10 +137,10 @@ class InboundDocumentController extends Controller
     public function index(Request $request)
     {
         $viewer = $request->user();
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
-        $isReceptionist = $isAdmin || $viewer->hasPermission('inbound-documents-receptionist');
-        $isAssistant = $isAdmin || $viewer->hasPermission('inbound-documents-assistant');
-        $isDg = $isAdmin || ($viewer->position && (int) $viewer->position->level === 1);
+        $isAdmin = false;
+        $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
+        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
+        $isDg = ($viewer->position && (int) $viewer->position->level === 1);
 
         $scope = $request->input('scope', 'all');
 
@@ -2504,7 +2504,7 @@ class InboundDocumentController extends Controller
         if ($wfConfig) {
             $sendType = $wfConfig->send_type ?? 'SUBORDINATES';
             if ($sendType === 'DEPARTMENT' && $viewer->department_id) {
-                $candidates = User::where('department_id', $viewer->department_id)
+                $candidates = User::officers()->where('department_id', $viewer->department_id)
                     ->where('id', '!=', $viewer->id)
                     ->whereNotIn('status', ['DISABLED', 'SUSPENDED'])
                     ->with('position:id,title_kh,title_en,level', 'office:id,name_kh', 'department:id,name_kh')
@@ -2520,7 +2520,7 @@ class InboundDocumentController extends Controller
                     'is_dg' => false,
                 ]);
             } elseif ($sendType === 'OFFICE' && $viewer->office_id) {
-                $candidates = User::where('office_id', $viewer->office_id)
+                $candidates = User::officers()->where('office_id', $viewer->office_id)
                     ->where('id', '!=', $viewer->id)
                     ->whereNotIn('status', ['DISABLED', 'SUSPENDED'])
                     ->with('position:id,title_kh,title_en,level', 'office:id,name_kh', 'department:id,name_kh')
@@ -2652,8 +2652,8 @@ class InboundDocumentController extends Controller
             }
         }
 
-        // Deduplicate and filter out viewer, sort by level ASC, name_kh ASC
-        $uniqueCandidates = $candidates->filter(fn($u) => (int) $u->id !== (int) $viewer->id)
+        // Deduplicate and filter out viewer and ADMIN accounts, sort by level ASC, name_kh ASC
+        $uniqueCandidates = $candidates->filter(fn($u) => (int) $u->id !== (int) $viewer->id && !$u->isAdminAccount())
             ->unique('id')
             ->sortBy([
                 fn($a, $b) => ($a->position?->level ?? 999) <=> ($b->position?->level ?? 999),

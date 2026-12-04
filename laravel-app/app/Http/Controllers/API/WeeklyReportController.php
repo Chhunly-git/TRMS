@@ -243,8 +243,8 @@ class WeeklyReportController extends Controller
         $departments = $deptQuery->orderBy('id')->get(['id', 'name_kh', 'name_en']);
         $offices = $officeQuery->orderBy('id')->get(['id', 'department_id', 'name_kh', 'name_en']);
 
-        // បញ្ជីមន្ត្រីក្រោមឱវាទ (សម្រាប់ Filter មើលតាមមន្ត្រីជាក់លាក់) - Order តាមកម្រិតតួនាទី (Position Level) ពីខ្ពស់ទៅទាប
-        $userQuery = User::query()
+        // បញ្ជីមន្ត្រីក្រោមឱវាទ (សម្រាប់ Filter មើលតាមមន្ត្រីជាក់លាក់ - មិនរាប់ ADMIN)
+        $userQuery = User::officers()
             ->where('users.id', '!=', $viewer->id)
             ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
             ->with(['position:id,title_kh,title_en,level']);

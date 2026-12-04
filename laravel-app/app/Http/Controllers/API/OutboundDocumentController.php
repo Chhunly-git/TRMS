@@ -44,7 +44,7 @@ class OutboundDocumentController extends Controller
 
         $userPosLevel = $user->position ? (int) $user->position->level : 99;
         $viewerPosLevel = $userPosLevel;
-        $isDg = ($userPosLevel <= 1) || (strtoupper($user->level ?? '') === 'ADMIN');
+        $isDg = ($userPosLevel <= 1);
 
         // ឯកសារចូលដែលអាចជ្រើសរើសជាយោង/ឧបសម្ព័ន្ធ (លុះត្រាតែឯកសារនោះនៅក្នុងដៃរបស់ខ្លួន/ទទួលបានពីថ្នាក់លើមក)
         $inboundDocsQuery = InboundDocument::whereNotIn('status', ['COMPLETED', 'CANCELLED', 'RECEPTION_DRAFT']);
@@ -217,7 +217,7 @@ class OutboundDocumentController extends Controller
 
         $tab = strtolower($request->input('tab', 'all')); // all, doing, in_progress, complete
         $viewerPosLevel = $user->position ? (int) $user->position->level : 99;
-        $isDg = ($viewerPosLevel <= 1) || (strtoupper($user->level ?? '') === 'ADMIN');
+        $isDg = ($viewerPosLevel <= 1);
 
         $baseQuery = InboundDocumentResponse::whereNull('parent_id')->with([
             'inboundDocument:id,general_inbound_number,dg_inbound_number,title,received_date,status,sender_organization,dg_annotation,original_file_path,original_file_name,annotated_file_path,annotated_file_name',

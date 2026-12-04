@@ -232,13 +232,12 @@ class InboundDocumentResponse extends Model
               ->orWhereHas('approvals', fn($aq) => $aq->where('user_id', $viewer->id)->orWhere('forwarded_to_id', $viewer->id));
         });
 
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel <= 1);
         $isAssistant = method_exists($viewer, 'hasPermission') && $viewer->hasPermission('inbound-documents-assistant');
 
-        // អគ្គនាយក (DG - Level 1), Admin និងជំនួយការអគ្គនាយក មើលឃើញទាំងអស់ (ក្រៅពី DRAFT របស់អ្នកដទៃ និង RETURNED ដែលមិនធ្លាប់ឆ្លង)
-        if ($isDg || $isAdmin || $isAssistant) {
+        // អគ្គនាយក (DG - Level 1) និងជំនួយការអគ្គនាយក មើលឃើញទាំងអស់ (ក្រៅពី DRAFT របស់អ្នកដទៃ និង RETURNED ដែលមិនធ្លាប់ឆ្លង)
+        if ($isDg || $isAssistant) {
             return $query;
         }
 

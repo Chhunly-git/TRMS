@@ -68,6 +68,29 @@ class WorkingGroupController extends Controller
     }
 
     /**
+     * 2B. ជម្រើសមន្ត្រីសម្រាប់បញ្ចូលក្នុងក្រុមការងារ (រាប់តែមន្ត្រី USER មិនរាប់ ADMIN)
+     */
+    public function memberOptions(Request $request)
+    {
+        $departments = \App\Models\Department::orderBy('id')->get(['id', 'name_kh', 'name_en']);
+        $offices = \App\Models\Office::orderBy('id')->get(['id', 'department_id', 'name_kh', 'name_en']);
+        $users = \App\Models\User::officers()
+            ->whereNotIn('users.status', ['DISABLED', 'SUSPENDED'])
+            ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
+            ->with(['position:id,title_kh,title_en,level', 'department:id,name_kh', 'office:id,name_kh'])
+            ->orderByRaw('COALESCE(positions.level, 999) ASC')
+            ->orderBy('users.name_kh', 'ASC')
+            ->select('users.id', 'users.name', 'users.name_kh', 'users.name_en', 'users.department_id', 'users.office_id', 'users.position_id', 'users.email', 'users.profile_image')
+            ->get();
+
+        return response()->json([
+            'departments' => $departments,
+            'offices' => $offices,
+            'users' => $users,
+        ]);
+    }
+
+    /**
      * 3. ព័ត៌មានលម្អិតក្រុមការងារ (Show)
      */
     public function show($id)
@@ -139,6 +162,16 @@ class WorkingGroupController extends Controller
         }
 
         $validated = $validator->validated();
+
+        if (!empty($validated['members'])) {
+            $memberIds = collect($validated['members'])->pluck('user_id')->unique()->values()->all();
+            if (\App\Models\User::admins()->whereIn('id', $memberIds)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'មិនអាចបញ្ចូលគណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (ADMIN) ជាសមាជិកក្រុមការងារបានឡើយ។',
+                ], 422);
+            }
+        }
 
         $group = DB::transaction(function () use ($validated, $viewer) {
             $group = WorkingGroup::create([
@@ -233,6 +266,16 @@ class WorkingGroupController extends Controller
         }
 
         $validated = $validator->validated();
+
+        if (!empty($validated['members'])) {
+            $memberIds = collect($validated['members'])->pluck('user_id')->unique()->values()->all();
+            if (\App\Models\User::admins()->whereIn('id', $memberIds)->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'មិនអាចបញ្ចូលគណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (ADMIN) ជាសមាជិកក្រុមការងារបានឡើយ។',
+                ], 422);
+            }
+        }
 
         DB::transaction(function () use ($group, $validated) {
             $group->update([
@@ -332,6 +375,13 @@ class WorkingGroupController extends Controller
         }
 
         $validated = $validator->validated();
+
+        if (\App\Models\User::admins()->where('id', $validated['user_id'])->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'មិនអាចបញ្ចូលគណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (ADMIN) ជាសមាជិកក្រុមការងារបានឡើយ។',
+            ], 422);
+        }
 
         $member = WorkingGroupMember::updateOrCreate(
             [

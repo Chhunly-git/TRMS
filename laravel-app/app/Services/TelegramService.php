@@ -803,10 +803,10 @@ class TelegramService
             if ($room && $room->manager) {
                 $managers->push($room->manager);
             }
-            $permManagers = User::where(function ($q) {
-                $q->whereJsonContains('permissions', 'manage-meeting-rooms')
-                    ->orWhere('level', 'ADMIN');
-            })->whereNotNull('telegram_chat_id')->get();
+            $permManagers = User::officers()
+                ->whereJsonContains('permissions', 'manage-meeting-rooms')
+                ->whereNotNull('telegram_chat_id')
+                ->get();
             $managers = $managers->merge($permManagers)
                 ->filter(fn($u) => (int) $u->id !== (int) $requester->id)
                 ->unique('id');
