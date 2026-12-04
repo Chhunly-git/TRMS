@@ -126,9 +126,6 @@
                 <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.LETTER?.latest_number || 'មិនទាន់មាន' }}</span>
               </span>
             </div>
-            <small class="text-muted font-11">
-              <i class="fas fa-info-circle mr-1 text-info"></i>អាចប្រើលេខស្ទួនគ្នាបានតាមតម្រូវការ
-            </small>
           </div>
         </div>
 
