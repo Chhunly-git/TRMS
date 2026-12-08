@@ -1139,15 +1139,17 @@
                       >
                         <div style="font-size: 11px; line-height: 1.35;">
                           <div class="font-weight-bold text-danger">
-                            <i class="fas fa-history mr-1"></i>
-                            {{ currentReviewPreviousPdfRev.revision_type === 'RETURN_MARKUP' ? 'មានឯកសារ PDF មុនដែលថ្នាក់ដឹកនាំបានគូសកែ' : 'មានឯកសារ PDF កំណែមុន' }}
-                            <span class="badge badge-danger ml-1">{{ currentReviewPdfRevisions.length }} កំណែ</span>
+                            <i class="fas fa-undo mr-1"></i>
+                            មានឯកសារ PDF ដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់
+                            <span class="badge badge-danger ml-1">{{ currentReviewPdfRevisions.length }} លើក</span>
                           </div>
                           <div class="text-muted">
-                            កំណែ #{{ currentReviewPreviousPdfRev.revision_number }}
-                            <span v-if="currentReviewPreviousPdfRev.round_number">• ជុំទី {{ toKhmerNum(currentReviewPreviousPdfRev.round_number) }}</span>
+                            ជុំទី {{ toKhmerNum(currentReviewPreviousPdfRev.round_number || 1) }}
                             <span v-if="currentReviewPreviousPdfRev.user">
                               • ដោយ {{ currentReviewPreviousPdfRev.user.name_kh || currentReviewPreviousPdfRev.user.name }}
+                            </span>
+                            <span v-if="currentReviewPreviousPdfRev.created_at">
+                              • {{ formatDateShort(currentReviewPreviousPdfRev.created_at) }}
                             </span>
                           </div>
                         </div>
@@ -1156,7 +1158,7 @@
                           class="btn btn-xs btn-danger font-khmer font-weight-bold shadow-xs flex-shrink-0"
                           @click="openRefPdfPreview(currentReviewDoc, currentReviewPreviousPdfRev.id)"
                         >
-                          <i class="fas fa-eye mr-1"></i> មើល PDF កំណែមុន
+                          <i class="fas fa-eye mr-1"></i> មើល PDF បញ្ជូនត្រឡប់
                         </button>
                       </div>
 
@@ -1837,8 +1839,17 @@
                       @click="viewTab = 'revisions'"
                     >
                       <i class="fas fa-code-branch mr-1 text-warning"></i>
-                      ប្រវត្តិកែប្រែ & ផ្ទៀងផ្ទាត់ (Revisions & Diff)
-                      <span class="badge badge-warning ml-1" v-if="docRevisions.length > 1">
+                      {{ isPdfOutboundDoc(currentViewDoc) ? 'ឯកសារ PDF បញ្ជូនត្រឡប់' : 'ប្រវត្តិកែប្រែ & ផ្ទៀងផ្ទាត់ (Revisions & Diff)' }}
+                      <span
+                        class="badge badge-danger ml-1"
+                        v-if="isPdfOutboundDoc(currentViewDoc) && viewPdfRevisions.length > 0"
+                      >
+                        {{ viewPdfRevisions.length }} លើក
+                      </span>
+                      <span
+                        class="badge badge-warning ml-1"
+                        v-else-if="!isPdfOutboundDoc(currentViewDoc) && docRevisions.length > 1"
+                      >
                         {{ docRevisions.length }} កំណែ
                       </span>
                     </a>
@@ -1924,15 +1935,15 @@
 
                 <!-- PDF Mode Inline Viewer -->
                 <div v-if="isPdfOutboundDoc(currentViewDoc)" class="mx-auto" style="max-width: 980px;">
-                  <!-- PDF Version Switcher Bar (when multiple PDF revisions exist) -->
+                  <!-- PDF Version Switcher Bar (shown ONLY when returned PDF snapshot(s) exist) -->
                   <div
-                    v-if="viewPdfRevisions.length > 1"
+                    v-if="showViewPdfSwitcher"
                     class="bg-white border rounded-lg px-3 py-2 mb-2 shadow-sm d-flex align-items-center justify-content-between flex-wrap"
                     style="gap: 8px;"
                   >
                     <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
                       <span class="small font-weight-bold text-dark">
-                        <i class="fas fa-layer-group text-primary mr-1"></i> កំណែឯកសារ PDF៖
+                        <i class="fas fa-layer-group text-primary mr-1"></i> មើលកំណែ PDF៖
                       </span>
                       <button
                         type="button"
@@ -1940,39 +1951,28 @@
                         :class="activeViewPdfRevId === null ? 'btn-primary' : 'btn-outline-primary'"
                         @click="loadViewPdfBlob(currentViewDoc.id, 'view', null)"
                       >
-                        <i class="fas fa-file-pdf mr-1"></i> កំណែបច្ចុប្បន្ន (ថ្មីបំផុត)
+                        <i class="fas fa-file-pdf mr-1"></i> PDF បច្ចុប្បន្ន
                       </button>
                       <button
-                        v-if="viewLatestReturnPdfRev && Number(viewLatestReturnPdfRev.id) !== Number(viewPdfRevisions[viewPdfRevisions.length - 1]?.id)"
+                        v-for="(rev, idx) in viewPdfRevisions"
+                        :key="'view_btn_ret_' + rev.id"
                         type="button"
                         class="btn btn-xs font-khmer font-weight-bold"
-                        :class="Number(activeViewPdfRevId) === Number(viewLatestReturnPdfRev.id) ? 'btn-danger' : 'btn-outline-danger'"
-                        @click="loadViewPdfBlob(currentViewDoc.id, 'view', viewLatestReturnPdfRev.id)"
+                        :class="Number(activeViewPdfRevId) === Number(rev.id) ? 'btn-danger' : 'btn-outline-danger'"
+                        @click="loadViewPdfBlob(currentViewDoc.id, 'view', rev.id)"
                       >
-                        <i class="fas fa-undo mr-1"></i> PDF មុនដែលថ្នាក់ដឹកនាំបានគូសកែ (#{{ viewLatestReturnPdfRev.revision_number }})
+                        <i class="fas fa-undo mr-1"></i> PDF បញ្ជូនត្រឡប់លើកទី {{ toKhmerNum(idx + 1) }}
+                        <span class="font-weight-normal ml-1">({{ rev.user?.name_kh || rev.user?.name }})</span>
                       </button>
                     </div>
-                    <div class="d-flex align-items-center" style="gap: 6px;">
-                      <select
-                        class="form-control form-control-sm font-khmer"
-                        style="width: auto; max-width: 290px;"
-                        :value="activeViewPdfRevId || ''"
-                        @change="loadViewPdfBlob(currentViewDoc.id, 'view', $event.target.value ? Number($event.target.value) : null)"
-                      >
-                        <option value="">-- កំណែបច្ចុប្បន្ន (ថ្មីបំផុត) --</option>
-                        <option v-for="rev in viewPdfRevisions" :key="'view_sw_' + rev.id" :value="rev.id">
-                          #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }}
-                        </option>
-                      </select>
-                      <a
-                        :href="activeViewPdfRevId ? getOutboundRevisionDownloadUrl(currentViewDoc.id, activeViewPdfRevId) : getOutboundFileDownloadUrl(currentViewDoc.id)"
-                        download
-                        class="btn btn-xs btn-outline-secondary font-khmer"
-                        title="ទាញយក PDF កំណែនេះ"
-                      >
-                        <i class="fas fa-download"></i>
-                      </a>
-                    </div>
+                    <a
+                      :href="activeViewPdfRevId ? getOutboundRevisionDownloadUrl(currentViewDoc.id, activeViewPdfRevId) : getOutboundFileDownloadUrl(currentViewDoc.id)"
+                      download
+                      class="btn btn-xs btn-outline-secondary font-khmer"
+                      title="ទាញយក PDF កំណែនេះ"
+                    >
+                      <i class="fas fa-download mr-1"></i>ទាញយក
+                    </a>
                   </div>
 
                   <div v-if="loadingViewPdf" class="text-center text-white py-5">
@@ -2266,41 +2266,33 @@
 
               <!-- TAB 3: REVISIONS & DIFF VIEWER (ផ្ទៀងផ្ទាត់ចំណុចកែប្រែ) -->
               <div v-show="viewTab === 'revisions'">
-                <!-- PDF MODE: PDF Revision History & Side-by-Side Compare -->
+                <!-- PDF MODE: Returned PDF Snapshots & Side-by-Side Compare with Current PDF -->
                 <div
                   v-if="isPdfOutboundDoc(currentViewDoc)"
                   class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3"
                   style="max-width: 1200px;"
                 >
                   <div v-if="viewPdfRevisions.length === 0" class="text-center py-4">
-                    <i class="fas fa-file-pdf fa-3x text-danger mb-2 d-block"></i>
-                    <h5 class="font-weight-bold text-dark">មិនទាន់មានប្រវត្តិកំណែឯកសារ PDF ច្រើនកំណែនៅឡើយទេ</h5>
-                    <p class="text-muted small m-0">ពេលថ្នាក់ដឹកនាំគូសណែនាំបញ្ជូនត្រឡប់ ឬអ្នករៀបចំបង្ហោះ PDF កំណែថ្មី ប្រព័ន្ធនឹងរក្សាទុកគ្រប់កំណែនៅទីនេះសម្រាប់ផ្ទៀងផ្ទាត់។</p>
+                    <i class="fas fa-check-circle fa-3x text-success mb-2 d-block"></i>
+                    <h5 class="font-weight-bold text-dark">ឯកសារនេះមិនទាន់ធ្លាប់មានការបញ្ជូនត្រឡប់ដើម្បីកែសម្រួលឡើយ</h5>
+                    <p class="text-muted small m-0">ប្រព័ន្ធរក្សាទុក PDF កំណែមុនតែនៅពេលថ្នាក់ដឹកនាំចុច «បញ្ជូនត្រឡប់» ឱ្យកែសម្រួលប៉ុណ្ណោះ ដើម្បីកុំឱ្យមានឯកសារស្ទួនច្រើន។</p>
                   </div>
                   <div v-else>
-                    <!-- PDF Compare Controls -->
+                    <!-- Returned PDF Selector Bar -->
                     <div class="d-flex flex-wrap justify-content-between align-items-end border-bottom pb-3 mb-3" style="gap: 10px;">
                       <div class="d-flex flex-wrap align-items-end" style="gap: 10px;">
                         <div>
                           <label class="small font-weight-bold text-danger d-block mb-1">
-                            <i class="fas fa-undo mr-1"></i>កំណែមុន (ខាងឆ្វេង)៖
+                            <i class="fas fa-undo mr-1"></i>ជ្រើសឯកសារ PDF បញ្ជូនត្រឡប់ (ខាងឆ្វេង)៖
                           </label>
-                          <select class="form-control form-control-sm font-weight-bold" v-model="selectedFromRevId" style="min-width: 260px;">
-                            <option v-for="rev in viewPdfRevisions" :key="'pdf_from_' + rev.id" :value="rev.id">
-                              #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }}
+                          <select class="form-control form-control-sm font-weight-bold" v-model="selectedFromRevId" style="min-width: 300px;">
+                            <option v-for="(rev, idx) in viewPdfRevisions" :key="'pdf_from_' + rev.id" :value="rev.id">
+                              បញ្ជូនត្រឡប់លើកទី {{ toKhmerNum(idx + 1) }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) — {{ rev.user?.name_kh || rev.user?.name }} ({{ formatDateShort(rev.created_at) }})
                             </option>
                           </select>
                         </div>
-                        <div class="pb-1 text-muted"><i class="fas fa-exchange-alt"></i></div>
-                        <div>
-                          <label class="small font-weight-bold text-primary d-block mb-1">
-                            <i class="fas fa-file-pdf mr-1"></i>កំណែថ្មី / ប្រៀបធៀប (ខាងស្តាំ)៖
-                          </label>
-                          <select class="form-control form-control-sm font-weight-bold" v-model="selectedToRevId" style="min-width: 260px;">
-                            <option v-for="rev in viewPdfRevisions" :key="'pdf_to_' + rev.id" :value="rev.id">
-                              #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }}
-                            </option>
-                          </select>
+                        <div v-if="pdfCompareRightBlobUrl" class="pb-1 text-muted small font-weight-bold">
+                          <i class="fas fa-exchange-alt mr-1"></i> ធៀបជាមួយ PDF បច្ចុប្បន្ន (ខាងស្តាំ)
                         </div>
                       </div>
                       <button
@@ -2309,24 +2301,23 @@
                         @click="loadPdfCompareBlobs"
                         :disabled="loadingPdfCompare"
                       >
-                        <i class="fas fa-sync-alt mr-1" :class="{ 'fa-spin': loadingPdfCompare }"></i> ផ្ទុក PDF ប្រៀបធៀបឡើងវិញ
+                        <i class="fas fa-sync-alt mr-1" :class="{ 'fa-spin': loadingPdfCompare }"></i> ផ្ទុក PDF ឡើងវិញ
                       </button>
                     </div>
 
-                    <!-- Side-by-Side PDF Preview Frames -->
+                    <!-- Side-by-Side PDF Preview Frames (Returned PDF vs Current Active PDF) -->
                     <div v-if="loadingPdfCompare" class="text-center py-5 text-muted">
                       <div class="spinner-border text-primary mb-2" role="status"></div>
                       <div class="small">កំពុងផ្ទុកឯកសារ PDF សម្រាប់ផ្ទៀងផ្ទាត់...</div>
                     </div>
                     <div v-else class="row">
-                      <div :class="fromRevision && toRevision && fromRevision.id !== toRevision.id ? 'col-lg-6 mb-3' : 'col-12 mb-3'">
-                        <div class="card border h-100 mb-0">
-                          <div class="card-header py-2 px-3 bg-light d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                      <div :class="pdfCompareRightBlobUrl ? 'col-lg-6 mb-3' : 'col-12 mb-3'">
+                        <div class="card border border-danger h-100 mb-0">
+                          <div class="card-header py-2 px-3 bg-danger text-white d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
                             <div class="small">
-                              <span class="badge mr-1" :class="getRevisionTypeBadge(fromRevision).cls">{{ getRevisionTypeBadge(fromRevision).label }}</span>
-                              <strong>កំណែ #{{ fromRevision?.revision_number }}</strong>
-                              <span class="text-muted ml-1">(ជុំទី {{ toKhmerNum(fromRevision?.round_number || 1) }})</span>
-                              <div class="text-muted" style="font-size: 11px;">
+                              <span class="badge badge-light text-danger mr-1">បញ្ជូនត្រឡប់</span>
+                              <strong>ជុំទី {{ toKhmerNum(fromRevision?.round_number || 1) }}</strong>
+                              <div style="font-size: 11px; opacity: 0.92;">
                                 ដោយ {{ fromRevision?.user?.name_kh || fromRevision?.user?.name }} • {{ formatDate(fromRevision?.created_at) }}
                               </div>
                             </div>
@@ -2334,98 +2325,86 @@
                               v-if="fromRevision?.file_path"
                               :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, fromRevision.id)"
                               download
-                              class="btn btn-xs btn-outline-secondary"
-                              title="ទាញយក PDF កំណែនេះ"
+                              class="btn btn-xs btn-light text-danger"
+                              title="ទាញយក PDF បញ្ជូនត្រឡប់នេះ"
                             >
                               <i class="fas fa-download mr-1"></i>ទាញយក
                             </a>
                           </div>
-                          <div v-if="fromRevision?.change_summary" class="px-3 py-1 bg-white border-bottom small text-dark">
-                            <i class="fas fa-comment-dots text-muted mr-1"></i>{{ fromRevision.change_summary }}
+                          <div v-if="fromRevision?.change_summary" class="px-3 py-1 bg-white border-bottom small text-danger font-weight-bold">
+                            <i class="fas fa-comment-dots mr-1"></i>{{ fromRevision.change_summary }}
                           </div>
                           <div class="card-body p-0" style="height: 520px;">
-                            <iframe v-if="pdfCompareLeftBlobUrl" :src="pdfCompareLeftBlobUrl" class="w-100 h-100 border-0" title="PDF កំណែមុន"></iframe>
+                            <iframe v-if="pdfCompareLeftBlobUrl" :src="pdfCompareLeftBlobUrl" class="w-100 h-100 border-0" title="PDF បញ្ជូនត្រឡប់"></iframe>
                             <div v-else class="text-center py-5 text-muted small">មិនមានឯកសារ PDF សម្រាប់កំណែនេះ</div>
                           </div>
                         </div>
                       </div>
 
-                      <div v-if="fromRevision && toRevision && fromRevision.id !== toRevision.id" class="col-lg-6 mb-3">
+                      <div v-if="pdfCompareRightBlobUrl" class="col-lg-6 mb-3">
                         <div class="card border border-primary h-100 mb-0">
                           <div class="card-header py-2 px-3 bg-primary text-white d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
                             <div class="small">
-                              <span class="badge badge-light text-primary mr-1">{{ getRevisionTypeBadge(toRevision).label }}</span>
-                              <strong>កំណែ #{{ toRevision?.revision_number }}</strong>
-                              <span class="ml-1" style="opacity: 0.9;">(ជុំទី {{ toKhmerNum(toRevision?.round_number || 1) }})</span>
-                              <div style="font-size: 11px; opacity: 0.9;">
-                                ដោយ {{ toRevision?.user?.name_kh || toRevision?.user?.name }} • {{ formatDate(toRevision?.created_at) }}
+                              <span class="badge badge-light text-primary mr-1">PDF បច្ចុប្បន្ន</span>
+                              <strong>ឯកសារកែសម្រួលថ្មី / បច្ចុប្បន្ន</strong>
+                              <div style="font-size: 11px; opacity: 0.92;">
+                                {{ currentViewDoc?.file_name || 'document.pdf' }}
                               </div>
                             </div>
                             <a
-                              v-if="toRevision?.file_path"
-                              :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, toRevision.id)"
+                              :href="getOutboundFileDownloadUrl(currentViewDoc.id)"
                               download
                               class="btn btn-xs btn-light text-primary"
-                              title="ទាញយក PDF កំណែនេះ"
+                              title="ទាញយក PDF បច្ចុប្បន្ន"
                             >
                               <i class="fas fa-download mr-1"></i>ទាញយក
                             </a>
                           </div>
-                          <div v-if="toRevision?.change_summary" class="px-3 py-1 bg-white border-bottom small text-dark">
-                            <i class="fas fa-comment-dots text-primary mr-1"></i>{{ toRevision.change_summary }}
-                          </div>
                           <div class="card-body p-0" style="height: 520px;">
-                            <iframe v-if="pdfCompareRightBlobUrl" :src="pdfCompareRightBlobUrl" class="w-100 h-100 border-0" title="PDF កំណែថ្មី"></iframe>
-                            <div v-else class="text-center py-5 text-muted small">មិនមានឯកសារ PDF សម្រាប់កំណែនេះ</div>
+                            <iframe :src="pdfCompareRightBlobUrl" class="w-100 h-100 border-0" title="PDF បច្ចុប្បន្ន"></iframe>
                           </div>
                         </div>
                       </div>
                     </div>
 
-                    <!-- All PDF Revisions History Table -->
+                    <!-- Returned PDF Snapshots History Table -->
                     <div class="mt-2 pt-3 border-top">
                       <div class="font-weight-bold text-dark font-14 mb-2">
-                        <i class="fas fa-history text-secondary mr-1"></i> បញ្ជីប្រវត្តិកំណែ PDF ទាំងអស់ ({{ viewPdfRevisions.length }} កំណែ)
+                        <i class="fas fa-undo text-danger mr-1"></i> បញ្ជីឯកសារ PDF ដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់ ({{ viewPdfRevisions.length }} លើក)
                       </div>
                       <div class="table-responsive">
                         <table class="table table-sm table-hover border mb-0">
                           <thead class="bg-light text-muted small">
                             <tr>
-                              <th style="width: 90px;" class="text-center">កំណែ / ជុំ</th>
-                              <th style="width: 170px;">ប្រភេទកំណែ</th>
-                              <th style="width: 170px;">អ្នកកែសម្រួល / ចំណារ</th>
-                              <th style="width: 145px;">កាលបរិច្ឆេទ</th>
-                              <th>សេចក្តីសង្ខេប</th>
+                              <th style="width: 110px;" class="text-center">លើកទី / ជុំ</th>
+                              <th style="width: 190px;">បញ្ជូនត្រឡប់ដោយ</th>
+                              <th style="width: 150px;">កាលបរិច្ឆេទ</th>
+                              <th>មូលហេតុ / សង្ខេប</th>
                               <th style="width: 180px;" class="text-center">សកម្មភាព</th>
                             </tr>
                           </thead>
                           <tbody>
                             <tr
-                              v-for="rev in viewPdfRevisions"
+                              v-for="(rev, idx) in viewPdfRevisions"
                               :key="'pdf_tbl_rev_' + rev.id"
-                              :class="{ 'table-danger': rev.revision_type === 'RETURN_MARKUP', 'table-success': rev.revision_type === 'REVISED_UPLOAD' }"
+                              :class="{ 'table-danger': fromRevision && Number(fromRevision.id) === Number(rev.id) }"
                             >
                               <td class="text-center font-weight-bold">
-                                <span class="badge badge-dark">#{{ rev.revision_number }}</span>
+                                <span class="badge badge-danger">លើកទី {{ toKhmerNum(idx + 1) }}</span>
                                 <small class="d-block text-muted">ជុំទី {{ toKhmerNum(rev.round_number || 1) }}</small>
-                              </td>
-                              <td>
-                                <span class="badge" :class="getRevisionTypeBadge(rev).cls">
-                                  {{ getRevisionTypeBadge(rev).label }}
-                                </span>
                               </td>
                               <td class="font-weight-bold text-dark small">
                                 {{ rev.user?.name_kh || rev.user?.name }}
-                                <small class="d-block text-muted font-weight-normal">{{ rev.user?.position?.title_kh || 'មន្ត្រី' }}</small>
+                                <small class="d-block text-muted font-weight-normal">{{ rev.user?.position?.title_kh || 'ថ្នាក់ដឹកនាំ' }}</small>
                               </td>
                               <td class="small text-muted">{{ formatDate(rev.created_at) }}</td>
                               <td class="small text-dark">{{ rev.change_summary || rev.file_name || '--' }}</td>
                               <td class="text-center">
                                 <button
                                   type="button"
-                                  class="btn btn-xs btn-outline-primary font-weight-bold mr-1"
+                                  class="btn btn-xs btn-outline-danger font-weight-bold mr-1"
                                   @click="openRefPdfPreview(currentViewDoc, rev.id)"
-                                  title="បើកមើលឯកសារ PDF កំណែនេះពេញផ្ទាំង"
+                                  title="បើកមើលឯកសារ PDF បញ្ជូនត្រឡប់ពេញផ្ទាំង"
                                 >
                                   <i class="fas fa-eye mr-1"></i>មើល PDF
                                 </button>
@@ -2433,7 +2412,7 @@
                                   :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, rev.id)"
                                   download
                                   class="btn btn-xs btn-outline-secondary"
-                                  title="ទាញយក PDF កំណែនេះ"
+                                  title="ទាញយក PDF នេះ"
                                 >
                                   <i class="fas fa-download"></i>
                                 </a>
@@ -2678,9 +2657,9 @@
             <div class="modal-header bg-danger text-white py-2 px-4 d-flex justify-content-between align-items-center flex-shrink-0">
               <h5 class="modal-title font-weight-bold mb-0 font-15">
                 <i class="fas fa-file-pdf mr-2"></i>
-                មើលឯកសារ PDF កំណែមុន (ប្រវត្តិឯកសារ)
+                មើលឯកសារ PDF ដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់
                 <span v-if="selectedRefPdfRevision" class="badge badge-light text-danger ml-2 font-12">
-                  កំណែ #{{ selectedRefPdfRevision.revision_number }} • ជុំទី {{ toKhmerNum(selectedRefPdfRevision.round_number || 1) }}
+                  ជុំទី {{ toKhmerNum(selectedRefPdfRevision.round_number || 1) }}
                 </span>
               </h5>
               <button type="button" class="close text-white" @click="closeRefPdfModal">
@@ -2692,7 +2671,7 @@
             <div class="bg-light border-bottom px-4 py-2 d-flex align-items-center justify-content-between flex-wrap flex-shrink-0" style="gap: 8px;">
               <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                 <label class="small font-weight-bold text-dark mb-0">
-                  <i class="fas fa-history text-danger mr-1"></i>ជ្រើសកំណែ PDF៖
+                  <i class="fas fa-undo text-danger mr-1"></i>ឯកសារបញ្ជូនត្រឡប់៖
                 </label>
                 <select
                   v-if="refPdfRevisions.length > 0"
@@ -2701,12 +2680,12 @@
                   v-model="selectedRefPdfRevId"
                   @change="onRefPdfRevChange"
                 >
-                  <option v-for="rev in refPdfRevisions" :key="'ref_opt_' + rev.id" :value="rev.id">
-                    #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }} ({{ formatDateShort(rev.created_at) }})
+                  <option v-for="(rev, idx) in refPdfRevisions" :key="'ref_opt_' + rev.id" :value="rev.id">
+                    បញ្ជូនត្រឡប់លើកទី {{ toKhmerNum(idx + 1) }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) — {{ rev.user?.name_kh || rev.user?.name }} ({{ formatDateShort(rev.created_at) }})
                   </option>
                 </select>
-                <span v-if="selectedRefPdfRevision" class="badge" :class="getRevisionTypeBadge(selectedRefPdfRevision).cls">
-                  {{ getRevisionTypeBadge(selectedRefPdfRevision).label }}
+                <span v-if="selectedRefPdfRevision" class="badge badge-danger">
+                  គំនូសណែនាំបញ្ជូនត្រឡប់
                 </span>
               </div>
               <a
@@ -2927,24 +2906,16 @@ const isPdfOutboundDoc = (doc) => {
 
 const getPdfRevisions = (doc) => {
   if (!doc || !Array.isArray(doc.revisions)) return [];
+  // បង្ហាញតែឯកសារ PDF កំណែមុនដែលត្រូវបានរក្សាទុកពេលថ្នាក់ដឹកនាំ «បញ្ជូនត្រឡប់ (RETURN)» ប៉ុណ្ណោះ
   return [...doc.revisions]
-    .filter((r) => Boolean(r.file_path))
+    .filter((r) => r.revision_type === 'RETURN_MARKUP' && Boolean(r.file_path))
     .sort((a, b) => Number(a.revision_number) - Number(b.revision_number));
 };
 
 const getLatestReturnPdfRevision = (doc) => {
-  const pdfRevs = getPdfRevisions(doc);
-  if (!pdfRevs.length) return null;
-  for (let i = pdfRevs.length - 1; i >= 0; i--) {
-    if (pdfRevs[i].revision_type === 'RETURN_MARKUP') {
-      return pdfRevs[i];
-    }
-  }
-  // Fallback: if multiple PDF revisions exist, pick the previous revision before the current active one
-  if (pdfRevs.length >= 2) {
-    return pdfRevs[pdfRevs.length - 2];
-  }
-  return null;
+  const returnRevs = getPdfRevisions(doc);
+  if (!returnRevs.length) return null;
+  return returnRevs[returnRevs.length - 1];
 };
 
 const getRevisionTypeBadge = (rev) => {
@@ -3088,24 +3059,26 @@ const onRefPdfRevChange = () => {
 
 const loadPdfCompareBlobs = async () => {
   if (!currentViewDoc.value || !isPdfOutboundDoc(currentViewDoc.value)) return;
-  const fromRev = fromRevision.value;
-  const toRev = toRevision.value;
+  const returnedRev = fromRevision.value;
   clearPdfCompareBlobUrls();
-  if (!fromRev?.file_path && !toRev?.file_path) return;
+  if (!returnedRev?.file_path) return;
   loadingPdfCompare.value = true;
   try {
-    const fetchBlob = async (rev) => {
-      if (!rev || !rev.file_path) return '';
-      const res = await axios.get(getOutboundRevisionViewFileUrl(currentViewDoc.value.id, rev.id), { responseType: 'blob' });
+    const fetchUrlBlob = async (url) => {
+      if (!url) return '';
+      const res = await axios.get(url, { responseType: 'blob' });
       const mime = res.headers?.['content-type'] || 'application/pdf';
       return URL.createObjectURL(new Blob([res.data], { type: mime }));
     };
-    const [leftUrl, rightUrl] = await Promise.all([
-      fetchBlob(fromRev),
-      toRev && fromRev && Number(toRev.id) === Number(fromRev.id) ? Promise.resolve('') : fetchBlob(toRev),
-    ]);
+    const leftUrlPromise = fetchUrlBlob(getOutboundRevisionViewFileUrl(currentViewDoc.value.id, returnedRev.id));
+    const hasDifferentActivePdf = Boolean(currentViewDoc.value.file_path)
+      && currentViewDoc.value.file_path !== returnedRev.file_path;
+    const rightUrlPromise = hasDifferentActivePdf
+      ? fetchUrlBlob(getOutboundFileViewUrl(currentViewDoc.value.id))
+      : Promise.resolve('');
+    const [leftUrl, rightUrl] = await Promise.all([leftUrlPromise, rightUrlPromise]);
     pdfCompareLeftBlobUrl.value = leftUrl;
-    pdfCompareRightBlobUrl.value = rightUrl || leftUrl;
+    pdfCompareRightBlobUrl.value = rightUrl;
   } catch (e) {
     console.error('Failed to load PDF compare blobs:', e);
   } finally {
@@ -3541,20 +3514,27 @@ const docRevisions = computed(() => {
 
 const viewPdfRevisions = computed(() => getPdfRevisions(currentViewDoc.value));
 const viewLatestReturnPdfRev = computed(() => getLatestReturnPdfRevision(currentViewDoc.value));
+const showViewPdfSwitcher = computed(() => {
+  const doc = currentViewDoc.value;
+  if (!doc || !isPdfOutboundDoc(doc)) return false;
+  const retRevs = viewPdfRevisions.value;
+  if (!retRevs.length) return false;
+  return retRevs.length > 1 || retRevs[0].file_path !== doc.file_path;
+});
 
 const currentReviewPdfRevisions = computed(() => getPdfRevisions(currentReviewDoc.value));
 const currentReviewPreviousPdfRev = computed(() => {
   const doc = currentReviewDoc.value;
   if (!doc || !isPdfOutboundDoc(doc)) return null;
-  const pdfRevs = currentReviewPdfRevisions.value;
-  if (pdfRevs.length <= 1) return null;
-  const latestReturnRev = getLatestReturnPdfRevision(doc);
-  const currentActiveRev = pdfRevs[pdfRevs.length - 1];
-  // Prefer showing the leader's RETURN_MARKUP PDF if it exists and is different from the current active file
-  if (latestReturnRev && Number(latestReturnRev.id) !== Number(currentActiveRev?.id)) {
-    return latestReturnRev;
+  const retRevs = currentReviewPdfRevisions.value;
+  if (!retRevs.length) return null;
+  // បង្ហាញតែពេលមាន PDF បញ្ជូនត្រឡប់ (RETURN_MARKUP) ដែលខុសពី PDF សកម្មបច្ចុប្បន្ន
+  for (let i = retRevs.length - 1; i >= 0; i--) {
+    if (retRevs[i].file_path && retRevs[i].file_path !== doc.file_path) {
+      return retRevs[i];
+    }
   }
-  return pdfRevs[pdfRevs.length - 2] || null;
+  return null;
 });
 
 const isReturnedDrafterResubmit = computed(() => {
@@ -3603,7 +3583,16 @@ const pickRestartInitialRecipientId = (doc) => {
 };
 
 const fromRevision = computed(() => {
-  const list = isPdfOutboundDoc(currentViewDoc.value) ? viewPdfRevisions.value : docRevisions.value;
+  if (isPdfOutboundDoc(currentViewDoc.value)) {
+    const list = viewPdfRevisions.value;
+    if (!list.length) return null;
+    if (selectedFromRevId.value) {
+      const found = list.find(r => r.id === selectedFromRevId.value);
+      if (found) return found;
+    }
+    return list[list.length - 1];
+  }
+  const list = docRevisions.value;
   if (!list.length) return null;
   if (selectedFromRevId.value) {
     const found = list.find(r => r.id === selectedFromRevId.value);
