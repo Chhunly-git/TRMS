@@ -355,7 +355,7 @@ class OutboundDocumentController extends Controller
             $query->where('status', 'APPROVED_BY_DG');
             $this->scopeAccessibleByViewer($query, $user);
         } elseif ($tab === 'in_progress') {
-            // Tab 2: In Progress (កំពុងដំណើរការ/បានឆ្លងបន្ត និងមិនទាន់ចប់ — រួមទាំង RETURNED ដែលអ្នកធ្លាប់ឆ្លងអាចតាមដាន)
+            // Tab 2: In Progress (កំពុងដំណើរការ/បានឆ្លងបន្ត និងមិនទាន់ចប់ — រួមទាំង RETURNED ដែលអ្នកធ្លាប់ឆ្លងអាចតាមដាន តែមិនស្ថិតលើដៃខ្លួន)
             $query->where(function ($q) use ($user) {
                 $q->where(function ($sub) use ($user) {
                     $sub->where('status', 'UNDER_REVIEW')
@@ -365,21 +365,33 @@ class OutboundDocumentController extends Controller
                         });
                 })->orWhere(function ($sub) use ($user) {
                     $sub->where('status', 'RETURNED')
-                        ->where('drafted_by', '!=', $user->id);
+                        ->where(function ($s2) use ($user) {
+                            $s2->where(function ($s3) use ($user) {
+                                $s3->whereNotNull('current_approver_id')
+                                   ->where('current_approver_id', '!=', $user->id);
+                            })->orWhere(function ($s3) use ($user) {
+                                $s3->whereNull('current_approver_id')
+                                   ->where('drafted_by', '!=', $user->id);
+                            });
+                        });
                 });
             });
             $this->scopeAccessibleByViewer($query, $user);
         } elseif ($tab === 'doing') {
             // Tab 1: Doing (ត្រូវធ្វើ / កំពុងរៀបចំ / ត្រូវពិនិត្យ)
-            // 1. Current reviewer waiting to review
-            // 2. Or drafter with DRAFT or RETURNED
+            // 1. Current custodian waiting to review (UNDER_REVIEW) or fix/handle returned doc (RETURNED)
+            // 2. Or drafter with DRAFT (or legacy RETURNED with null current_approver_id)
             $query->where(function ($q) use ($user) {
                 $q->where(function ($sub) use ($user) {
                     $sub->where('current_approver_id', $user->id)
-                        ->where('status', 'UNDER_REVIEW');
+                        ->whereIn('status', ['UNDER_REVIEW', 'RETURNED']);
                 })->orWhere(function ($sub) use ($user) {
                     $sub->where('drafted_by', $user->id)
-                        ->whereIn('status', ['DRAFT', 'RETURNED']);
+                        ->where('status', 'DRAFT');
+                })->orWhere(function ($sub) use ($user) {
+                    $sub->where('drafted_by', $user->id)
+                        ->where('status', 'RETURNED')
+                        ->whereNull('current_approver_id');
                 });
             });
         } else {
@@ -422,9 +434,11 @@ class OutboundDocumentController extends Controller
 
         $doingCount = InboundDocumentResponse::whereNull('parent_id')->where(function ($q) use ($user) {
             $q->where(function ($sub) use ($user) {
-                $sub->where('current_approver_id', $user->id)->where('status', 'UNDER_REVIEW');
+                $sub->where('current_approver_id', $user->id)->whereIn('status', ['UNDER_REVIEW', 'RETURNED']);
             })->orWhere(function ($sub) use ($user) {
-                $sub->where('drafted_by', $user->id)->whereIn('status', ['DRAFT', 'RETURNED']);
+                $sub->where('drafted_by', $user->id)->where('status', 'DRAFT');
+            })->orWhere(function ($sub) use ($user) {
+                $sub->where('drafted_by', $user->id)->where('status', 'RETURNED')->whereNull('current_approver_id');
             });
         })->count();
 
@@ -437,7 +451,15 @@ class OutboundDocumentController extends Controller
                     });
             })->orWhere(function ($sub) use ($user) {
                 $sub->where('status', 'RETURNED')
-                    ->where('drafted_by', '!=', $user->id);
+                    ->where(function ($s2) use ($user) {
+                        $s2->where(function ($s3) use ($user) {
+                            $s3->whereNotNull('current_approver_id')
+                               ->where('current_approver_id', '!=', $user->id);
+                        })->orWhere(function ($s3) use ($user) {
+                            $s3->whereNull('current_approver_id')
+                               ->where('drafted_by', '!=', $user->id);
+                        });
+                    });
             });
         });
         $inProgressCount = $this->scopeAccessibleByViewer($inProgressQuery, $user)->count();
@@ -860,13 +882,18 @@ class OutboundDocumentController extends Controller
         $isDg = ($viewerPosLevel <= 1);
         $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
         $isCurrentApprover = ((int) $response->current_approver_id === (int) $viewer->id && $response->status === 'UNDER_REVIEW');
+        $isReturnedCustodian = ($response->status === 'RETURNED' && (
+            (int) $response->current_approver_id === (int) $viewer->id
+            || (empty($response->current_approver_id) && $isDrafter)
+        ));
 
         if (in_array($response->status, ['APPROVED_BY_DG', 'COMPLETED', 'CANCELLED'], true)) {
             return response()->json(['message' => 'ឯកសារត្រូវបានអនុម័ត ឬបញ្ចប់រួចរាល់ មិនអាចកែប្រែបានឡើយ!'], 403);
         }
 
-        // អាចកែប្រែបានលុះត្រាតែឯកសារស្ថិតនៅលើដៃខ្លួនប៉ុណ្ណោះ (Drafter ពេល DRAFT/RETURNED ឬ Current Approver ពេល UNDER_REVIEW)
-        $canEdit = ($isDrafter && in_array($response->status, ['DRAFT', 'RETURNED'], true))
+        // អាចកែប្រែបានលុះត្រាតែឯកសារស្ថិតនៅលើដៃខ្លួនប៉ុណ្ណោះ (Drafter ពេល DRAFT, អ្នកទទួលពេល RETURNED, ឬ Current Approver ពេល UNDER_REVIEW)
+        $canEdit = ($isDrafter && $response->status === 'DRAFT')
+            || $isReturnedCustodian
             || $isCurrentApprover;
 
         if (!$canEdit) {
@@ -903,7 +930,7 @@ class OutboundDocumentController extends Controller
             'change_summary' => 'nullable|string|max:500',
         ];
 
-        if (!$isDraft && $isDrafter && !$response->current_approver_id) {
+        if (!$isDraft && (($isDrafter && $response->status === 'DRAFT') || $isReturnedCustodian)) {
             $rules['forwarded_to_id'] = 'required|exists:users,id';
         }
 
@@ -926,7 +953,7 @@ class OutboundDocumentController extends Controller
         $oldRespType = $response->response_type ?? 'REPORT';
         $oldYear = (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
 
-        $updated = DB::transaction(function () use ($request, $viewer, $response, $isDraft, $isDrafter, $isCurrentApprover, $isDg, $viewerPosLevel, $resolvedInboundIds) {
+        $updated = DB::transaction(function () use ($request, $viewer, $response, $isDraft, $isDrafter, $isCurrentApprover, $isReturnedCustodian, $isDg, $viewerPosLevel, $resolvedInboundIds) {
             $oldContent = $response->content;
             $oldTitle = $response->title;
             $oldRef = $response->reference_note;
@@ -1076,8 +1103,9 @@ class OutboundDocumentController extends Controller
                 ]);
             }
 
-            if ($isDraft && $isDrafter) {
-                $updateData['status'] = 'DRAFT';
+            if ($isDraft && ($isDrafter || $isReturnedCustodian)) {
+                // កុំទម្លាក់ស្ថានភាព RETURNED ទៅ DRAFT (ឯកជន) ដើម្បីកុំឱ្យបាត់ដានពីតារាងថ្នាក់ដឹកនាំដែលបានបញ្ជូនត្រឡប់
+                $updateData['status'] = ($response->status === 'RETURNED') ? 'RETURNED' : 'DRAFT';
                 $updateData['current_approver_id'] = $viewer->id;
                 $response->update($updateData);
                 if ($resolvedInboundIds !== null) {
@@ -1100,6 +1128,10 @@ class OutboundDocumentController extends Controller
                 $targetReviewer = User::with('position')->findOrFail($request->input('forwarded_to_id'));
                 WorkflowRecipientService::validateForward($viewer, $targetReviewer, $response);
 
+                // Single Trigger: Assign official number if Unit Head forwards outside issuing unit
+                $assignedNumber = DocumentNumberService::assign($response, $viewer, $targetReviewer);
+                $assignedNotice = $assignedNumber ? " (បានចុះលេខផ្លូវការ៖ {$assignedNumber})" : '';
+
                 $reviewerLevel = $targetReviewer->position ? (int) $targetReviewer->position->level : 99;
 
                 $stage = match (true) {
@@ -1115,6 +1147,11 @@ class OutboundDocumentController extends Controller
                 $updateData['submitted_at'] = Carbon::now();
 
                 $response->update($updateData);
+                $response->attachedLetters()->update([
+                    'status' => 'UNDER_REVIEW',
+                    'current_approver_id' => $targetReviewer->id,
+                    'current_stage' => $stage,
+                ]);
 
                 $viewerStage = match (true) {
                     $viewerPosLevel === 1 => 'DG',
@@ -1128,7 +1165,7 @@ class OutboundDocumentController extends Controller
                     'user_id' => $viewer->id,
                     'action' => $isDrafter ? 'SUBMIT' : 'FORWARD',
                     'stage' => $viewerStage,
-                    'comment' => $request->input('comment', "បានកែសម្រួល និងចារឆ្លងបន្ត{$responseTypeKh}"),
+                    'comment' => ($request->input('comment') ?: "បានកែសម្រួល និងចារឆ្លងបន្ត{$responseTypeKh}") . $assignedNotice,
                     'forwarded_to_id' => $targetReviewer->id,
                 ]);
 
@@ -1444,10 +1481,13 @@ class OutboundDocumentController extends Controller
         $validator = Validator::make($request->all(), [
             'action' => 'required|in:FORWARD,RETURN,DG_APPROVE,HOLD',
             'forwarded_to_id' => 'required_if:action,FORWARD|nullable|exists:users,id',
-            'comment' => 'nullable|string',
+            'return_to_user_id' => 'nullable|exists:users,id',
+            'comment' => 'required_if:action,RETURN|nullable|string',
             'response_number' => 'nullable|string|max:100',
             'content' => 'nullable|string',
             'annotated_file' => 'nullable|file|max:51200',
+        ], [
+            'comment.required_if' => 'សូមបញ្ចូលមូលហេតុ ឬចំណុចដែលត្រូវកែសម្រួលមុនពេលបញ្ជូនត្រឡប់!',
         ]);
 
         if ($validator->fails()) {
@@ -1468,7 +1508,12 @@ class OutboundDocumentController extends Controller
             $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
             $isDg = ($viewerPosLevel <= 1); // Strictly DG position (level 1), ADMIN is not DG
 
-            if ($response->status !== 'UNDER_REVIEW') {
+            $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
+            $canReviewReturnedAsIntermediate = ($response->status === 'RETURNED'
+                && (int) $response->current_approver_id === (int) $viewer->id
+                && !$isDrafter);
+
+            if ($response->status !== 'UNDER_REVIEW' && !$canReviewReturnedAsIntermediate) {
                 return response()->json(['message' => 'លិខិតនេះមិនស្ថិតក្នុងការពិនិត្យឆ្លងឡើយ!'], 400);
             }
 
@@ -1506,8 +1551,8 @@ class OutboundDocumentController extends Controller
                 }
             }
 
-            // If approver annotated directly on uploaded PDF: replace single cumulative file_path (delete old intermediate PDF)
-            if ($action !== 'RETURN' && $request->hasFile('annotated_file')) {
+            // 2A: If approver annotated/marked up directly on uploaded PDF (including on RETURN so drafter sees red/blue revision notes!)
+            if ($request->hasFile('annotated_file')) {
                 $oldFilePath = $response->file_path;
                 $file = $request->file('annotated_file');
                 $newFileName = $file->getClientOriginalName();
@@ -1524,7 +1569,9 @@ class OutboundDocumentController extends Controller
                 $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
                 $roleLabel = ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
                 $viewerName = $viewer->name_kh ?: $viewer->name;
-                $summary = "{$roleLabel} ({$viewerName}) បានដាក់មតិយោបល់ និងហត្ថលេខាលើ PDF";
+                $summary = $action === 'RETURN'
+                    ? "{$roleLabel} ({$viewerName}) បានគូសណែនាំកែសម្រួលលើ PDF និងបញ្ជូនត្រឡប់"
+                    : "{$roleLabel} ({$viewerName}) បានដាក់មតិយោបល់ និងហត្ថលេខាលើ PDF";
 
                 \App\Models\InboundDocumentResponseRevision::create([
                     'response_id' => $response->id,
@@ -1628,11 +1675,52 @@ class OutboundDocumentController extends Controller
 
                 $this->telegram->notifyResponseForwarded($response, $viewer, $nextReviewer, $comment);
             } elseif ($action === 'RETURN') {
-                $drafter = User::findOrFail($response->drafted_by);
+                // 1A: Default return to original drafter, or allow returning to a previous lower-ranked participant in the approval chain
+                $requestedReturnToId = $request->filled('return_to_user_id')
+                    ? (int) $request->input('return_to_user_id')
+                    : (int) $response->drafted_by;
+
+                $priorParticipantIds = $response->approvals()
+                    ->get(['user_id', 'forwarded_to_id'])
+                    ->flatMap(fn($a) => [(int) $a->user_id, (int) $a->forwarded_to_id])
+                    ->push((int) $response->drafted_by)
+                    ->filter(fn($uid) => $uid > 0 && $uid !== (int) $viewer->id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if (!in_array($requestedReturnToId, $priorParticipantIds, true)) {
+                    abort(422, 'អាចបញ្ជូនត្រឡប់បានតែទៅកាន់អ្នករៀបចំដើម ឬថ្នាក់ដឹកនាំដែលធ្លាប់ឆ្លងឯកសារនេះពីមុនប៉ុណ្ណោះ!');
+                }
+
+                $returnTarget = User::with('position')->findOrFail($requestedReturnToId);
+                $returnTargetLevel = $returnTarget->position ? (int) $returnTarget->position->level : 99;
+                if ((int) $returnTarget->id !== (int) $response->drafted_by && $returnTargetLevel <= $viewerPosLevel) {
+                    abort(422, 'អាចបញ្ជូនត្រឡប់បានតែទៅកាន់អ្នករៀបចំដើម ឬថ្នាក់ក្រោមដែលធ្លាប់ឆ្លងប៉ុណ្ណោះ!');
+                }
+
+                $viewerStage = match (true) {
+                    $viewerPosLevel === 1 => 'DG',
+                    $viewerPosLevel === 2 => 'LEADERSHIP',
+                    $viewerPosLevel <= 5 => 'DEPARTMENT',
+                    default => 'OFFICE',
+                };
+
+                $targetStage = match (true) {
+                    $returnTargetLevel === 1 => 'DG',
+                    $returnTargetLevel === 2 => 'LEADERSHIP',
+                    $returnTargetLevel <= 5 => 'DEPARTMENT',
+                    default => 'OFFICE',
+                };
 
                 $response->update([
-                    'current_approver_id' => $response->drafted_by,
-                    'current_stage' => 'OFFICE',
+                    'current_approver_id' => $returnTarget->id,
+                    'current_stage' => $targetStage,
+                    'status' => 'RETURNED',
+                ]);
+                $response->attachedLetters()->update([
+                    'current_approver_id' => $returnTarget->id,
+                    'current_stage' => $targetStage,
                     'status' => 'RETURNED',
                 ]);
 
@@ -1640,9 +1728,9 @@ class OutboundDocumentController extends Controller
                     'response_id' => $response->id,
                     'user_id' => $viewer->id,
                     'action' => 'RETURN',
-                    'stage' => 'OFFICE',
-                    'comment' => $comment ?: 'បានបញ្ជូនត្រឡប់ដើម្បីកែសម្រួលឡើងវិញ',
-                    'forwarded_to_id' => $response->drafted_by,
+                    'stage' => $viewerStage,
+                    'comment' => trim((string) $comment),
+                    'forwarded_to_id' => $returnTarget->id,
                 ]);
 
                 if ($response->inbound_document_id) {
@@ -1655,11 +1743,11 @@ class OutboundDocumentController extends Controller
                         'inbound_document_id' => $response->inbound_document_id,
                         'user_id' => $viewer->id,
                         'action' => 'RESPONSE_RETURNED',
-                        'comment' => "បានបញ្ជូន{$responseTypeKh} ត្រឡប់ទៅកាន់ " . ($drafter->name_kh ?? $drafter->name) . " វិញដើម្បីកែសម្រួល" . ($comment ? " ៖ «{$comment}»" : ""),
+                        'comment' => "បានបញ្ជូន{$responseTypeKh} ត្រឡប់ទៅកាន់ " . ($returnTarget->name_kh ?? $returnTarget->name) . " វិញដើម្បីកែសម្រួល" . ($comment ? " ៖ «{$comment}»" : ""),
                     ]);
                 }
 
-                $this->telegram->notifyResponseReturned($response, $viewer, $drafter, $comment);
+                $this->telegram->notifyResponseReturned($response, $viewer, $returnTarget, $comment);
             } elseif ($action === 'DG_APPROVE') {
                 if (!$isDg) {
                     abort(403, 'មានតែឯកឧត្តមអគ្គនាយកទេ ទើបមានសិទ្ធិឯកភាពលើលិខិតឆ្លើយតបនេះបាន!');

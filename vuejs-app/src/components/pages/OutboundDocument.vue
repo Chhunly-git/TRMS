@@ -324,12 +324,23 @@
                         v-if="canReview(doc)"
                         type="button"
                         class="btn btn-xs font-weight-bold text-nowrap shadow-xs px-2 py-1"
-                        :class="isDg ? 'btn-danger' : 'btn-primary'"
-                        :title="isDg ? 'ពិនិត្យ និងចារឯកភាពលើឯកសារ' : 'ពិនិត្យ និងចារឆ្លងបន្ត'"
+                        :class="isDg ? 'btn-danger' : (doc.status === 'RETURNED' ? 'btn-warning text-dark' : 'btn-primary')"
+                        :title="isDg ? 'ពិនិត្យ និងចារឯកភាពលើឯកសារ' : (doc.status === 'RETURNED' ? 'ពិនិត្យការបញ្ជូនត្រឡប់ / បញ្ជូនបន្ត' : 'ពិនិត្យ និងចារឆ្លងបន្ត')"
                         @click="openReviewActionModal(doc)"
                       >
-                        <i class="fas mr-1" :class="isDg ? 'fa-pen-nib' : 'fa-directions'"></i>
-                        {{ isDg ? 'ចំណារ' : (isPdfOutboundDoc(doc) ? 'ចារឆ្លង PDF' : 'ចារឆ្លង') }}
+                        <i class="fas mr-1" :class="isDg ? 'fa-pen-nib' : (doc.status === 'RETURNED' ? 'fa-undo' : 'fa-directions')"></i>
+                        {{ isDg ? 'ចំណារ' : (doc.status === 'RETURNED' ? 'ចាត់ចែងត្រឡប់' : (isPdfOutboundDoc(doc) ? 'ចារឆ្លង PDF' : 'ចារឆ្លង')) }}
+                      </button>
+
+                      <!-- 1-Click Primary Edit & Resubmit Button for Returned Document held by Drafter -->
+                      <button
+                        v-else-if="doc.status === 'RETURNED' && canEdit(doc)"
+                        type="button"
+                        class="btn btn-xs btn-danger font-weight-bold text-nowrap shadow-xs px-2 py-1"
+                        title="កែសម្រួលតាមមតិថ្នាក់ដឹកនាំ និងដាក់ស្នើឆ្លងឡើងវិញ"
+                        @click="openEditModal(doc)"
+                      >
+                        <i class="fas fa-edit mr-1"></i> កែ &amp; ដាក់ស្នើវិញ
                       </button>
 
                       <div class="btn-group btn-group-sm">
@@ -468,6 +479,39 @@
                   <div class="small text-muted">
                     រាល់ការកែប្រែទាំងអស់នឹងត្រូវបានកត់ត្រាទុកក្នុង <strong>«ប្រវត្តិកែប្រែ (Revisions & Diff)»</strong> ដោយស្វ័យប្រវត្តិដើម្បីឱ្យអ្នករៀបចំ និងថ្នាក់លើមើលឃើញច្បាស់នូវចំណុចដែលបានកែប្រែ។
                   </div>
+                </div>
+              </div>
+
+              <!-- Return Feedback Banner (when editing a RETURNED document) -->
+              <div
+                v-if="isEditing && currentEditingDoc?.status === 'RETURNED'"
+                class="alert alert-danger border border-danger rounded-lg p-3 mb-3 shadow-xs"
+              >
+                <div class="d-flex align-items-start justify-content-between flex-wrap" style="gap: 6px;">
+                  <div class="font-weight-bold text-danger">
+                    <i class="fas fa-undo mr-1"></i>
+                    ឯកសារនេះត្រូវបានបញ្ជូនត្រឡប់ដើម្បីកែសម្រួលឡើងវិញ
+                  </div>
+                  <small class="text-muted" v-if="getLatestReturnApproval(currentEditingDoc)?.created_at">
+                    <i class="far fa-clock mr-1"></i>{{ formatDate(getLatestReturnApproval(currentEditingDoc).created_at) }}
+                  </small>
+                </div>
+                <div class="mt-2 small text-dark" v-if="getLatestReturnApproval(currentEditingDoc)">
+                  <div>
+                    <strong>បញ្ជូនត្រឡប់ដោយ៖</strong>
+                    {{ getLatestReturnApproval(currentEditingDoc).user?.name_kh || getLatestReturnApproval(currentEditingDoc).user?.name || 'ថ្នាក់ដឹកនាំ' }}
+                    <span v-if="getLatestReturnApproval(currentEditingDoc).user?.position?.title_kh" class="text-muted">
+                      ({{ getLatestReturnApproval(currentEditingDoc).user.position.title_kh }})
+                    </span>
+                  </div>
+                  <div class="mt-1 p-2 bg-white rounded border border-danger-subtle font-weight-bold text-danger">
+                    <i class="fas fa-comment-dots mr-1"></i>
+                    មូលហេតុ / ចំណុចត្រូវកែសម្រួល៖ {{ getLatestReturnApproval(currentEditingDoc).comment }}
+                  </div>
+                </div>
+                <div v-if="createMode === 'PDF_UPLOAD'" class="mt-2 small text-dark">
+                  <i class="fas fa-info-circle text-danger mr-1"></i>
+                  សូមពិនិត្យគំនូស/មតិណែនាំលើ PDF ខាងក្រោម (បើមាន) រួច <strong>បង្ហោះឯកសារ PDF កំណែថ្មីស្អាតជំនួស</strong> និងជ្រើសថ្នាក់ដឹកនាំដើម្បីដាក់ស្នើឆ្លងឡើងវិញ។
                 </div>
               </div>
 
@@ -1176,6 +1220,44 @@
                       </div>
                     </div>
 
+                    <!-- 3B. Return Target Selector (1A: Default Drafter or previous lower-ranked leader in chain) -->
+                    <div class="mb-3" v-if="reviewForm.action === 'RETURN'">
+                      <div class="card border border-danger rounded-lg p-2 bg-white mb-0 shadow-xs">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                          <label class="font-weight-bold text-danger m-0 font-13">
+                            <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់ទៅកាន់ <span class="text-danger">*</span>
+                          </label>
+                          <span class="badge badge-danger">បញ្ជូនត្រឡប់កែសម្រួល</span>
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 6px;">
+                          <button
+                            v-for="cand in returnTargetCandidates"
+                            :key="'ret_cand_' + cand.id"
+                            type="button"
+                            class="btn btn-xs text-left font-khmer border px-2 py-1"
+                            :class="Number(reviewForm.return_to_user_id) === Number(cand.id) ? 'btn-danger text-white font-weight-bold shadow-xs' : 'btn-light text-dark'"
+                            @click="reviewForm.return_to_user_id = cand.id"
+                          >
+                            <i
+                              class="mr-1"
+                              :class="Number(reviewForm.return_to_user_id) === Number(cand.id) ? 'fas fa-dot-circle' : 'far fa-circle text-muted'"
+                            ></i>
+                            <span>{{ cand.name }}</span>
+                            <small
+                              class="ml-1"
+                              :class="Number(reviewForm.return_to_user_id) === Number(cand.id) ? 'text-white-50' : 'text-muted'"
+                            >
+                              ({{ cand.roleLabel }})
+                            </small>
+                          </button>
+                        </div>
+                        <div class="small text-muted mt-2" style="font-size: 11.5px;">
+                          <i class="fas fa-pen-fancy text-danger mr-1"></i>
+                          លោកអ្នកអាចគូសប៊ិក ឬដាក់មតិណែនាំលើ PDF ខាងឆ្វេង ដើម្បីឱ្យអ្នកទទួលមើលឃើញចំណុចត្រូវកែសម្រួលបានច្បាស់។
+                        </div>
+                      </div>
+                    </div>
+
                     <!-- Response Number (DG Approve) -->
                     <div class="form-group mb-3" v-if="reviewForm.action === 'DG_APPROVE'">
                       <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ (Response Number)</label>
@@ -1210,8 +1292,9 @@
                     <!-- 4. Comment Box + Personal Saved Quick Phrases + Default Quick Phrases -->
                     <div class="form-group mb-2">
                       <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap" style="gap: 4px;">
-                        <label class="font-weight-bold text-dark font-13 mb-0">
-                          {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
+                        <label class="font-weight-bold font-13 mb-0" :class="reviewForm.action === 'RETURN' ? 'text-danger' : 'text-dark'">
+                          {{ reviewForm.action === 'RETURN' ? 'មូលហេតុ / ចំណុចត្រូវកែសម្រួល' : (isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់') }}
+                          <span v-if="reviewForm.action === 'RETURN'" class="text-danger">*</span>
                         </label>
                         <button
                           type="button"
@@ -1400,6 +1483,16 @@
                   <option value="" disabled>-- សូមជ្រើសរើសថ្នាក់ដឹកនាំ --</option>
                   <option v-for="r in availableRecipients" :key="'rev_' + r.id" :value="r.id">
                     {{ r.name_kh || r.name }} - {{ r.position?.title_kh || '' }} ({{ r.office?.name_kh || r.department?.name_kh || '' }})
+                  </option>
+                </select>
+              </div>
+
+              <!-- Return Target Selector in Editor Mode (if RETURN) -->
+              <div class="form-group mb-3" v-if="reviewForm.action === 'RETURN' && returnTargetCandidates.length > 0">
+                <label class="font-weight-bold text-danger">បញ្ជូនត្រឡប់ទៅកាន់ <span class="text-danger">*</span></label>
+                <select class="form-control border-danger" v-model="reviewForm.return_to_user_id">
+                  <option v-for="cand in returnTargetCandidates" :key="'ed_ret_' + cand.id" :value="cand.id">
+                    {{ cand.name }} ({{ cand.roleLabel }})
                   </option>
                 </select>
               </div>
@@ -1759,6 +1852,28 @@
 
               <!-- TAB 1: PDF DOCUMENT VIEWER OR FORMATTED WORD DOCUMENT PREVIEW -->
               <div v-show="viewTab === 'doc'">
+                <!-- Return Feedback Banner in Detail Modal -->
+                <div
+                  v-if="currentViewDoc?.status === 'RETURNED' && getLatestReturnApproval(currentViewDoc)"
+                  class="alert alert-danger border border-danger rounded-lg p-3 mb-3 mx-auto shadow-sm"
+                  style="max-width: 980px;"
+                >
+                  <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 6px;">
+                    <strong class="text-danger">
+                      <i class="fas fa-undo mr-1"></i>
+                      បញ្ជូនត្រឡប់ដោយ៖ {{ getLatestReturnApproval(currentViewDoc).user?.name_kh || getLatestReturnApproval(currentViewDoc).user?.name || 'ថ្នាក់ដឹកនាំ' }}
+                      <span v-if="getLatestReturnApproval(currentViewDoc).user?.position?.title_kh" class="font-weight-normal text-muted">
+                        ({{ getLatestReturnApproval(currentViewDoc).user.position.title_kh }})
+                      </span>
+                    </strong>
+                    <small class="text-muted">{{ formatDate(getLatestReturnApproval(currentViewDoc).created_at) }}</small>
+                  </div>
+                  <div class="mt-2 p-2 bg-white rounded border border-danger-subtle text-danger font-weight-bold small">
+                    <i class="fas fa-comment-dots mr-1"></i>
+                    មូលហេតុត្រូវកែសម្រួល៖ {{ getLatestReturnApproval(currentViewDoc).comment }}
+                  </div>
+                </div>
+
                 <!-- PDF Mode Inline Viewer -->
                 <div v-if="isPdfOutboundDoc(currentViewDoc)" class="mx-auto" style="max-width: 980px;">
                   <div v-if="loadingViewPdf" class="text-center text-white py-5">
@@ -2597,11 +2712,58 @@ let cleanupReviewDraggable = null;
 const reviewForm = reactive({
   action: 'FORWARD', // FORWARD, RETURN, DG_APPROVE
   forwarded_to_id: '',
+  return_to_user_id: '',
   response_number: '',
   comment: '',
   embed_into_document: true,
   placement: 'AUTO',
   sign_date: '',
+});
+
+const getLatestReturnApproval = (doc) => {
+  const list = doc?.approvals || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.action === 'RETURN') return list[i];
+  }
+  return null;
+};
+
+const returnTargetCandidates = computed(() => {
+  const doc = currentReviewDoc.value;
+  if (!doc) return [];
+  const myId = Number(userStore.id);
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const myLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 99;
+  const map = new Map();
+
+  // 1. Original drafter is always the primary default candidate
+  if (doc.drafted_by && Number(doc.drafted_by) !== myId) {
+    const dUser = doc.drafted_by_user;
+    map.set(Number(doc.drafted_by), {
+      id: Number(doc.drafted_by),
+      name: dUser?.name_kh || dUser?.name || 'អ្នករៀបចំដើម',
+      roleLabel: `អ្នករៀបចំដើម${dUser?.position?.title_kh ? ' · ' + dUser.position.title_kh : ''}`,
+    });
+  }
+
+  // 2. Prior lower-ranked leaders who participated in forwarding this document
+  (doc.approvals || []).forEach((app) => {
+    const candidates = [app.user, app.forwarded_to].filter(Boolean);
+    candidates.forEach((u) => {
+      const uid = Number(u.id);
+      if (!uid || uid === myId || map.has(uid)) return;
+      const uLevel = u.position?.level !== undefined && u.position?.level !== null ? Number(u.position.level) : 99;
+      if (uLevel > myLevel) {
+        map.set(uid, {
+          id: uid,
+          name: u.name_kh || u.name || `User #${uid}`,
+          roleLabel: u.position?.title_kh || 'ថ្នាក់ដឹកនាំធ្លាប់ឆ្លង',
+        });
+      }
+    });
+  });
+
+  return Array.from(map.values());
 });
 
 // View Modal
@@ -2810,10 +2972,10 @@ const getOutboundCurrentHolder = (doc) => {
   }
 
   // DRAFT or RETURNED
-  const u = doc.drafted_by_user;
+  const isReturned = doc.status === 'RETURNED';
+  const u = isReturned ? (doc.current_approver || doc.drafted_by_user) : doc.drafted_by_user;
   if (u) {
     const name = u.name_kh || u.name || 'មន្ត្រីរៀបចំ';
-    const isReturned = doc.status === 'RETURNED';
     return {
       name,
       title: isReturned
@@ -3042,7 +3204,26 @@ const openEditModal = async (doc) => {
   form.content = doc.content || '';
   form.sign_title = doc.sign_title || userStore.position?.title_kh || '';
   form.sign_name = doc.sign_name || userStore.name_kh || userStore.name || '';
-  form.forwarded_to_id = isApproverEditing.value ? '' : (doc.current_approver_id || '');
+  // Never pre-fill forwarded_to_id with own user ID when editing a RETURNED/DRAFT doc!
+  if (isApproverEditing.value) {
+    form.forwarded_to_id = '';
+  } else if (doc.status === 'RETURNED') {
+    const latestRet = getLatestReturnApproval(doc);
+    const retById = latestRet?.user_id ? Number(latestRet.user_id) : null;
+    const isRetByAllowed = retById && availableRecipients.value.some(r => Number(r.id) === retById);
+    if (isRetByAllowed) {
+      form.forwarded_to_id = retById;
+    } else if (availableRecipients.value.length === 1) {
+      form.forwarded_to_id = availableRecipients.value[0].id;
+    } else {
+      form.forwarded_to_id = '';
+    }
+  } else {
+    const candidateId = doc.current_approver_id ? Number(doc.current_approver_id) : null;
+    const isCandidateAllowed = candidateId && candidateId !== Number(userStore.id)
+      && availableRecipients.value.some(r => Number(r.id) === candidateId);
+    form.forwarded_to_id = isCandidateAllowed ? candidateId : '';
+  }
   form.comment = '';
   form.change_summary = '';
   form.file_name = doc.file_name || '';
@@ -3287,6 +3468,8 @@ const onReviewActionChange = (newAction) => {
     reviewForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
   } else if (newAction === 'FORWARD' && !reviewForm.forwarded_to_id && availableRecipients.value.length === 1) {
     selectReviewRecipient(availableRecipients.value[0]);
+  } else if (newAction === 'RETURN' && !reviewForm.return_to_user_id && returnTargetCandidates.value.length > 0) {
+    reviewForm.return_to_user_id = returnTargetCandidates.value[0].id;
   }
 };
 
@@ -3303,10 +3486,11 @@ const openReviewActionModal = (doc) => {
     cleanupReviewDraggable();
     cleanupReviewDraggable = null;
   }
-  reviewForm.action = isDg.value ? 'DG_APPROVE' : 'FORWARD';
+  reviewForm.action = isDg.value ? 'DG_APPROVE' : (doc.status === 'RETURNED' ? 'RETURN' : 'FORWARD');
   reviewForm.forwarded_to_id = (!isDg.value && availableRecipients.value.length === 1)
     ? availableRecipients.value[0].id
     : '';
+  reviewForm.return_to_user_id = doc.drafted_by || '';
   reviewForm.response_number = doc.response_number || '';
   reviewForm.comment = '';
   reviewForm.embed_into_document = (doc.response_type !== 'LETTER');
@@ -3495,6 +3679,10 @@ const submitReviewAction = async () => {
     Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីចារឆ្លងបន្ត!' });
     return;
   }
+  if (reviewForm.action === 'RETURN' && !reviewForm.comment?.trim()) {
+    Swal.fire({ icon: 'warning', title: 'សូមបញ្ចូលមូលហេតុ', text: 'សូមបញ្ចូលមូលហេតុ ឬចំណុចដែលត្រូវកែសម្រួលមុនពេលបញ្ជូនត្រឡប់!' });
+    return;
+  }
 
   const pdfMode = isPdfOutboundDoc(currentReviewDoc.value);
 
@@ -3509,11 +3697,17 @@ const submitReviewAction = async () => {
     if (pdfMode) {
       const fd = new FormData();
       fd.append('action', reviewForm.action);
-      if (reviewForm.forwarded_to_id) fd.append('forwarded_to_id', reviewForm.forwarded_to_id);
+      if (reviewForm.action === 'FORWARD' && reviewForm.forwarded_to_id) {
+        fd.append('forwarded_to_id', reviewForm.forwarded_to_id);
+      }
+      if (reviewForm.action === 'RETURN' && reviewForm.return_to_user_id) {
+        fd.append('return_to_user_id', reviewForm.return_to_user_id);
+      }
       if (reviewForm.response_number) fd.append('response_number', reviewForm.response_number);
       if (reviewForm.comment) fd.append('comment', reviewForm.comment);
 
-      if (reviewForm.action !== 'RETURN' && reviewPdfAnnotatorRef.value?.hasAnnotations?.()) {
+      // 2A: Export & upload annotated PDF on FORWARD, DG_APPROVE, AND RETURN (if leader marked up revision notes!)
+      if (reviewPdfAnnotatorRef.value?.hasAnnotations?.()) {
         const safeNum = String(currentReviewDoc.value?.response_number || currentReviewDoc.value?.id || 'outbound').replace(/[^a-zA-Z0-9_-]/g, '_');
         const annotatedPdf = await reviewPdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
         if (annotatedPdf) {
@@ -3534,7 +3728,8 @@ const submitReviewAction = async () => {
 
       await apiReviewOutboundAction(currentReviewDoc.value.id, {
         action: reviewForm.action,
-        forwarded_to_id: reviewForm.forwarded_to_id || undefined,
+        forwarded_to_id: reviewForm.action === 'FORWARD' ? (reviewForm.forwarded_to_id || undefined) : undefined,
+        return_to_user_id: reviewForm.action === 'RETURN' ? (reviewForm.return_to_user_id || undefined) : undefined,
         response_number: reviewForm.response_number || undefined,
         comment: reviewForm.comment || undefined,
         content: finalContent || undefined,
@@ -4116,18 +4311,30 @@ const deleteAction = async (doc) => {
 
 // Permission Helpers (Strict Current Custodian: only when document is currently with oneself)
 const canReview = (doc) => {
-  if (!doc || doc.status !== 'UNDER_REVIEW') return false;
-  return Number(doc.current_approver_id) === Number(userStore.id);
+  if (!doc) return false;
+  const myId = Number(userStore.id);
+  if (doc.status === 'UNDER_REVIEW') {
+    return Number(doc.current_approver_id) === myId;
+  }
+  // Intermediate leader who received a RETURNED doc can forward back up OR return further down to drafter
+  if (doc.status === 'RETURNED' && Number(doc.current_approver_id) === myId && Number(doc.drafted_by) !== myId) {
+    return true;
+  }
+  return false;
 };
 
 const canEdit = (doc) => {
   if (!doc) return false;
-  if (['DRAFT', 'RETURNED'].includes(doc.status)) {
-    return Number(doc.drafted_by) === Number(userStore.id);
+  const myId = Number(userStore.id);
+  if (doc.status === 'DRAFT') {
+    return Number(doc.drafted_by) === myId;
+  }
+  if (doc.status === 'RETURNED') {
+    return Number(doc.current_approver_id) === myId || (!doc.current_approver_id && Number(doc.drafted_by) === myId);
   }
   // Superior / Approver can edit ONLY when forwarded directly to them while UNDER_REVIEW
   if (doc.status === 'UNDER_REVIEW') {
-    return Number(doc.current_approver_id) === Number(userStore.id);
+    return Number(doc.current_approver_id) === myId;
   }
   return false;
 };
