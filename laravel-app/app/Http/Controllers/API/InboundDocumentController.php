@@ -155,6 +155,14 @@ class InboundDocumentController extends Controller
             $scope = 'my_todo';
         }
 
+        $myUnitMeta = null;
+        if ($scope === 'my_unit') {
+            $myUnitMeta = $this->resolveMyUnitMeta($viewer);
+            if (!$myUnitMeta['can_view']) {
+                $scope = 'all';
+            }
+        }
+
         $query = InboundDocument::with([
             'registeredByUser:id,name,name_kh,email,profile_image',
             'assistant:id,name,name_kh,email,profile_image',
@@ -228,7 +236,7 @@ class InboundDocumentController extends Controller
         } elseif ($scope === 'my_done') {
             $this->scopeMyDone($query, $viewer);
         } elseif ($scope === 'my_unit') {
-            $this->scopeMyUnit($query, $viewer);
+            $this->scopeMyUnit($query, $viewer, $myUnitMeta);
         } elseif ($scope === 'response_workflow') {
             $query->where(function ($q) use ($viewer) {
                 $q->where('status', 'IN_RESPONSE_PROGRESS')
@@ -356,7 +364,10 @@ class InboundDocumentController extends Controller
 
         $myTodo = $this->scopeMyTodo(clone $baseAccessibleQuery, $viewer)->count();
         $myDone = $this->scopeMyDone(clone $baseAccessibleQuery, $viewer)->count();
-        $myUnit = $this->scopeMyUnit(clone $baseAccessibleQuery, $viewer)->count();
+        $myUnitMeta = $this->resolveMyUnitMeta($viewer);
+        $myUnit = $myUnitMeta['can_view']
+            ? $this->scopeMyUnit(clone $baseAccessibleQuery, $viewer, $myUnitMeta)->count()
+            : 0;
 
         $today = Carbon::today();
         $overdueCount = (clone $baseAccessibleQuery)
@@ -424,6 +435,8 @@ class InboundDocumentController extends Controller
             'my_todo' => $myTodo,
             'my_done' => $myDone,
             'my_unit' => $myUnit,
+            'can_view_my_unit' => $myUnitMeta['can_view'],
+            'my_unit_label' => $myUnitMeta['label_kh'],
             'overdue' => $overdueCount,
             'due_soon' => $dueSoonCount,
         ]);
@@ -651,57 +664,214 @@ class InboundDocumentController extends Controller
     }
 
     /**
-     * Scope: អង្គភាពរបស់ខ្ញុំ (My Unit)
+     * Single Source of Truth: កំណត់ថាអ្នកប្រើប្រាស់គួរមើលឃើញ «អង្គភាពរបស់ខ្ញុំ» (My Unit) ឬទេ
+     * ផ្អែកលើ DocumentWorkflowConfig (Workflow Setup -> View Type Group) និងឋានានុក្រមតួនាទីលំនាំដើម
      */
-    protected function scopeMyUnit($query, $viewer)
+    protected function resolveMyUnitMeta(User $viewer): array
     {
-        $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
-        $viewerPosLevel = $viewer->position ? (int)$viewer->position->level : 99;
-        $isLeadership = ($viewerPosLevel <= 2);
+        $viewer->loadMissing('position');
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isDg = ($viewerPosLevel === 1);
+        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
+        $hasDept = !empty($viewer->department_id);
+        $hasOffice = !empty($viewer->office_id);
+        $hasUnit = $hasDept || $hasOffice;
 
-        // DG, Deputy DG, or Admin sees all organizational documents
-        if ($isAdmin || $isLeadership) {
-            return $query;
+        // 1. អគ្គនាយក (Level 1) មើលឃើញទូទាំងអគ្គនាយកដ្ឋានរួចហើយ និងគ្មានអង្គភាពតូចជាងនេះ
+        if ($isDg) {
+            return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => null];
         }
 
-        $isDeptDirector = ($viewerPosLevel <= 4) && !empty($viewer->department_id);
-        $isOfficeLeadership = ($viewerPosLevel <= 8) && !empty($viewer->office_id);
+        // 2. ជំនួយការអគ្គនាយក មើលឃើញគ្រប់ឯកសារក្នុងប្រព័ន្ធ → បង្ហាញ "អង្គភាពរបស់ខ្ញុំ" បើមានអង្គភាពដើម្បីច្រោះរហ័ស
+        if ($isAssistant) {
+            if (!$hasUnit) {
+                return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => null];
+            }
+            $useDept = $hasDept && ($viewerPosLevel <= 5 || !$hasOffice);
+            return [
+                'can_view' => true,
+                'mode' => $useDept ? 'OWN_DEPARTMENT' : 'OWN_OFFICE',
+                'label_kh' => $useDept ? 'នាយកដ្ឋាន' : 'ការិយាល័យ',
+                'wf_config' => null,
+            ];
+        }
 
-        return $query->where(function ($q) use ($viewer, $isDeptDirector, $isOfficeLeadership) {
-            // Only dispatched/in progress/completed documents
-            $q->whereIn('status', ['DISPATCHED', 'IN_RESPONSE_PROGRESS', 'COMPLETED']);
+        // 3. ពិនិត្យ DocumentWorkflowConfig (Workflow Setup -> View Type Group) ជាគោលកណ្តាល
+        $wfConfig = \App\Models\DocumentWorkflowConfig::where('user_id', $viewer->id)->first();
+        if ($wfConfig && !empty($wfConfig->view_type)) {
+            switch ($wfConfig->view_type) {
+                case 'SELF_ONLY':
+                    return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => $wfConfig];
 
-            if ($isDeptDirector) {
-                $q->where(function ($dq) use ($viewer) {
-                    $dq->where('target_department_id', $viewer->department_id)
-                       ->orWhereHas('assignments', fn($aq) => $aq->where('department_id', $viewer->department_id))
-                       ->orWhereHas('targetOffice', fn($oq) => $oq->where('department_id', $viewer->department_id))
-                       ->orWhereHas('assignments.office', fn($oq) => $oq->where('department_id', $viewer->department_id))
-                       ->orWhereHas('targetUser', fn($uq) => $uq->where('department_id', $viewer->department_id))
-                       ->orWhereHas('assignments.user', fn($uq) => $uq->where('department_id', $viewer->department_id))
-                       ->orWhereHas('responses', fn($rq) => $rq->where('department_id', $viewer->department_id));
+                case 'DEPARTMENT':
+                    $deptIds = !empty($wfConfig->view_dept_ids)
+                        ? array_values(array_filter($wfConfig->view_dept_ids))
+                        : array_values(array_filter([$viewer->department_id]));
+                    if (empty($deptIds)) {
+                        return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => $wfConfig];
+                    }
+                    return ['can_view' => true, 'mode' => 'CONFIG_DEPARTMENT', 'label_kh' => 'នាយកដ្ឋាន', 'wf_config' => $wfConfig];
+
+                case 'OFFICE':
+                    $officeIds = !empty($wfConfig->view_office_ids)
+                        ? array_values(array_filter($wfConfig->view_office_ids))
+                        : array_values(array_filter([$viewer->office_id]));
+                    if (empty($officeIds)) {
+                        return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => $wfConfig];
+                    }
+                    return ['can_view' => true, 'mode' => 'CONFIG_OFFICE', 'label_kh' => 'ការិយាល័យ', 'wf_config' => $wfConfig];
+
+                case 'SUBORDINATES':
+                    if (!$hasUnit) {
+                        return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => $wfConfig];
+                    }
+                    return [
+                        'can_view' => true,
+                        'mode' => 'CONFIG_SUBORDINATES',
+                        'label_kh' => $hasOffice ? 'ការិយាល័យ (ក្រោមឱវាទ)' : 'នាយកដ្ឋាន (ក្រោមឱវាទ)',
+                        'wf_config' => $wfConfig,
+                    ];
+
+                case 'CUSTOM':
+                    $hasCustomTargets = !empty($wfConfig->view_dept_ids)
+                        || !empty($wfConfig->view_office_ids)
+                        || !empty($wfConfig->view_working_group_ids)
+                        || !empty($wfConfig->view_user_ids);
+                    if (!$hasCustomTargets && !$hasUnit) {
+                        return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => $wfConfig];
+                    }
+                    return [
+                        'can_view' => true,
+                        'mode' => $hasCustomTargets ? 'CONFIG_CUSTOM' : ($hasOffice ? 'OWN_OFFICE' : 'OWN_DEPARTMENT'),
+                        'label_kh' => $hasCustomTargets ? 'អង្គភាពដែលបានកំណត់' : ($hasOffice ? 'ការិយាល័យ' : 'នាយកដ្ឋាន'),
+                        'wf_config' => $wfConfig,
+                    ];
+
+                case 'ALL':
+                    if (!$hasUnit) {
+                        return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => $wfConfig];
+                    }
+                    $useDept = $hasDept && ($viewerPosLevel <= 5 || !$hasOffice);
+                    return [
+                        'can_view' => true,
+                        'mode' => $useDept ? 'OWN_DEPARTMENT' : 'OWN_OFFICE',
+                        'label_kh' => $useDept ? 'នាយកដ្ឋាន' : 'ការិយាល័យ',
+                        'wf_config' => $wfConfig,
+                    ];
+            }
+        }
+
+        // 4. លំនាំដើមតាមឋានានុក្រមតួនាទី (គ្មាន DocumentWorkflowConfig)
+        // ថ្នាក់ដឹកនាំនាយកដ្ឋាន (Level 2-5 ដែលមាន department_id)
+        if ($viewerPosLevel <= 5 && $hasDept) {
+            return ['can_view' => true, 'mode' => 'OWN_DEPARTMENT', 'label_kh' => 'នាយកដ្ឋាន', 'wf_config' => null];
+        }
+
+        // ថ្នាក់ដឹកនាំការិយាល័យ (Level 6-8 ដែលមាន office_id)
+        if ($viewerPosLevel <= 8 && $hasOffice) {
+            return ['can_view' => true, 'mode' => 'OWN_OFFICE', 'label_kh' => 'ការិយាល័យ', 'wf_config' => null];
+        }
+
+        // មន្ត្រីទូទៅ (Level >= 9) គ្មានមុខងារបន្ថែម / គ្មាន WorkflowConfig → លាក់ "អង្គភាពរបស់ខ្ញុំ"
+        return ['can_view' => false, 'mode' => 'NONE', 'label_kh' => '', 'wf_config' => null];
+    }
+
+    /**
+     * Scope: អង្គភាពរបស់ខ្ញុំ (My Unit) — ស៊ីសង្វាក់ជាមួយ Workflow Setup (DocumentWorkflowConfig)
+     */
+    protected function scopeMyUnit($query, $viewer, ?array $meta = null)
+    {
+        $meta = $meta ?? $this->resolveMyUnitMeta($viewer);
+        if (empty($meta['can_view'])) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $mode = $meta['mode'];
+        $wfConfig = $meta['wf_config'] ?? null;
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+
+        $applyDepartmentFilter = function ($q, array $deptIds) {
+            $q->whereIn('target_department_id', $deptIds)
+              ->orWhereHas('assignments', fn($aq) => $aq->whereIn('department_id', $deptIds))
+              ->orWhereHas('targetOffice', fn($oq) => $oq->whereIn('department_id', $deptIds))
+              ->orWhereHas('assignments.office', fn($oq) => $oq->whereIn('department_id', $deptIds))
+              ->orWhereHas('targetUser', fn($uq) => $uq->whereIn('department_id', $deptIds))
+              ->orWhereHas('assignments.user', fn($uq) => $uq->whereIn('department_id', $deptIds))
+              ->orWhereHas('responses', fn($rq) => $rq->whereIn('department_id', $deptIds));
+        };
+
+        $applyOfficeFilter = function ($q, array $officeIds) {
+            $q->whereIn('target_office_id', $officeIds)
+              ->orWhereHas('assignments', fn($aq) => $aq->whereIn('office_id', $officeIds))
+              ->orWhereHas('targetUser', fn($uq) => $uq->whereIn('office_id', $officeIds))
+              ->orWhereHas('assignments.user', fn($uq) => $uq->whereIn('office_id', $officeIds))
+              ->orWhereHas('responses', fn($rq) => $rq->whereIn('office_id', $officeIds));
+        };
+
+        return $query->where(function ($q) use ($viewer, $mode, $wfConfig, $viewerPosLevel, $applyDepartmentFilter, $applyOfficeFilter) {
+            $q->whereIn('status', ['DISPATCHED', 'IN_RESPONSE_PROGRESS', 'SUBMITTED_TO_DG', 'COMPLETED']);
+
+            if ($mode === 'OWN_DEPARTMENT') {
+                $q->where(fn($dq) => $applyDepartmentFilter($dq, [(int) $viewer->department_id]));
+            } elseif ($mode === 'OWN_OFFICE') {
+                $q->where(fn($oq) => $applyOfficeFilter($oq, [(int) $viewer->office_id]));
+            } elseif ($mode === 'CONFIG_DEPARTMENT') {
+                $deptIds = !empty($wfConfig->view_dept_ids)
+                    ? array_values(array_filter($wfConfig->view_dept_ids))
+                    : array_values(array_filter([$viewer->department_id]));
+                $q->where(fn($dq) => $applyDepartmentFilter($dq, $deptIds));
+            } elseif ($mode === 'CONFIG_OFFICE') {
+                $officeIds = !empty($wfConfig->view_office_ids)
+                    ? array_values(array_filter($wfConfig->view_office_ids))
+                    : array_values(array_filter([$viewer->office_id]));
+                $q->where(fn($oq) => $applyOfficeFilter($oq, $officeIds));
+            } elseif ($mode === 'CONFIG_SUBORDINATES') {
+                $q->where(function ($sq) use ($viewer, $viewerPosLevel) {
+                    $sq->whereHas('targetUser', function ($uq) use ($viewer, $viewerPosLevel) {
+                        $uq->where(function ($unitQ) use ($viewer) {
+                            if ($viewer->office_id) {
+                                $unitQ->where('office_id', $viewer->office_id);
+                            } elseif ($viewer->department_id) {
+                                $unitQ->where('department_id', $viewer->department_id);
+                            }
+                        })->whereHas('position', fn($pq) => $pq->where('level', '>', $viewerPosLevel));
+                    })->orWhereHas('assignments.user', function ($uq) use ($viewer, $viewerPosLevel) {
+                        $uq->where(function ($unitQ) use ($viewer) {
+                            if ($viewer->office_id) {
+                                $unitQ->where('office_id', $viewer->office_id);
+                            } elseif ($viewer->department_id) {
+                                $unitQ->where('department_id', $viewer->department_id);
+                            }
+                        })->whereHas('position', fn($pq) => $pq->where('level', '>', $viewerPosLevel));
+                    });
                 });
-            } elseif ($isOfficeLeadership) {
-                $q->where(function ($oq) use ($viewer) {
-                    $oq->where('target_office_id', $viewer->office_id)
-                       ->orWhereHas('assignments', fn($aq) => $aq->where('office_id', $viewer->office_id))
-                       ->orWhereHas('targetUser', fn($uq) => $uq->where('office_id', $viewer->office_id))
-                       ->orWhereHas('assignments.user', fn($uq) => $uq->where('office_id', $viewer->office_id))
-                       ->orWhereHas('responses', fn($rq) => $rq->where('office_id', $viewer->office_id));
-                });
-            } else {
-                // Regular officer: only documents assigned directly to them or their working group
-                $userWgIds = \App\Models\WorkingGroupMember::where('user_id', $viewer->id)
-                    ->where('status', 'ACTIVE')
-                    ->pluck('working_group_id')
-                    ->toArray();
+            } elseif ($mode === 'CONFIG_CUSTOM' && $wfConfig) {
+                $customDeptIds = array_values(array_filter($wfConfig->view_dept_ids ?: []));
+                $customOfficeIds = array_values(array_filter($wfConfig->view_office_ids ?: []));
+                $customUserIds = array_values(array_filter($wfConfig->view_user_ids ?: []));
+                $customWgIds = array_values(array_filter($wfConfig->view_working_group_ids ?: []));
 
-                $q->where(function ($oq) use ($viewer, $userWgIds) {
-                    $oq->where('target_user_id', $viewer->id)
-                       ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id));
-
-                    if (!empty($userWgIds)) {
-                        $oq->orWhereHas('assignments', fn($aq) => $aq->whereIn('working_group_id', $userWgIds));
+                $q->where(function ($cq) use ($customDeptIds, $customOfficeIds, $customUserIds, $customWgIds, $applyDepartmentFilter, $applyOfficeFilter) {
+                    $hasCondition = false;
+                    if (!empty($customDeptIds)) {
+                        $hasCondition = true;
+                        $cq->orWhere(fn($dq) => $applyDepartmentFilter($dq, $customDeptIds));
+                    }
+                    if (!empty($customOfficeIds)) {
+                        $hasCondition = true;
+                        $cq->orWhere(fn($oq) => $applyOfficeFilter($oq, $customOfficeIds));
+                    }
+                    if (!empty($customUserIds)) {
+                        $hasCondition = true;
+                        $cq->orWhereIn('target_user_id', $customUserIds)
+                           ->orWhereHas('assignments', fn($aq) => $aq->whereIn('user_id', $customUserIds));
+                    }
+                    if (!empty($customWgIds)) {
+                        $hasCondition = true;
+                        $cq->orWhereHas('assignments', fn($aq) => $aq->whereIn('working_group_id', $customWgIds));
+                    }
+                    if (!$hasCondition) {
+                        $cq->whereRaw('1 = 0');
                     }
                 });
             }

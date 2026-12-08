@@ -128,7 +128,7 @@
         <!-- Secondary Stats Row with My Unit and Deadline Counters -->
         <div class="row mb-3">
           <!-- Card: អង្គភាពរបស់ខ្ញុំ (My Unit) -->
-          <div class="col-xl-4 col-md-4 col-sm-6 mb-2" v-if="userStore.department_id || userStore.office_id">
+          <div class="col-xl-4 col-md-4 col-sm-6 mb-2" v-if="canShowMyUnit">
             <div
               class="stat-mini-card stat-mini-teal shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': activeTab === 'my_unit' }"
@@ -139,7 +139,7 @@
                 <span class="stat-mini-title">អង្គភាពរបស់ខ្ញុំ</span>
                 <div class="d-flex align-items-baseline mt-1">
                   <span class="stat-mini-number text-teal">{{ stats.my_unit || 0 }}</span>
-                  <span class="stat-mini-tag ml-2 text-teal">នាយកដ្ឋាន/ការិយាល័យ</span>
+                  <span class="stat-mini-tag ml-2 text-teal">{{ stats.my_unit_label || 'នាយកដ្ឋាន/ការិយាល័យ' }}</span>
                 </div>
               </div>
               <div class="stat-mini-icon bg-teal-subtle text-teal">
@@ -150,7 +150,7 @@
           </div>
 
           <!-- Card: ជិតដល់កាលកំណត់ (Due Soon <= 3 days) -->
-          <div :class="(userStore.department_id || userStore.office_id) ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
+          <div :class="canShowMyUnit ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
             <div
               class="stat-mini-card stat-mini-amber shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': filters.deadline_filter === 'due_soon' }"
@@ -172,7 +172,7 @@
           </div>
 
           <!-- Card: ហួសកាលកំណត់ (Overdue) -->
-          <div :class="(userStore.department_id || userStore.office_id) ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
+          <div :class="canShowMyUnit ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
             <div
               class="stat-mini-card stat-mini-red shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': filters.deadline_filter === 'overdue' }"
@@ -250,8 +250,8 @@
                 </a>
               </li>
 
-              <!-- Tab 5: អង្គភាពរបស់ខ្ញុំ (My Unit) - For Department / Office leaders & members -->
-              <li class="nav-item" v-if="userStore.department_id || userStore.office_id">
+              <!-- Tab 5: អង្គភាពរបស់ខ្ញុំ (My Unit) - Shown based on Workflow Setup & Role hierarchy -->
+              <li class="nav-item" v-if="canShowMyUnit">
                 <a
                   class="nav-link font-weight-bold"
                   :class="{ active: activeTab === 'my_unit' }"
@@ -3457,6 +3457,8 @@ const stats = ref({
   my_todo: 0,
   my_done: 0,
   my_unit: 0,
+  can_view_my_unit: null,
+  my_unit_label: '',
   overdue: 0,
   due_soon: 0,
 });
@@ -3465,6 +3467,39 @@ const recipientOptions = ref({
   departments: [],
   offices: [],
   users: [],
+});
+
+const canShowMyUnit = computed(() => {
+  // Single Source of Truth ពី Backend (Workflow Setup + ឋានានុក្រមតួនាទី)
+  if (typeof stats.value?.can_view_my_unit === 'boolean') {
+    return stats.value.can_view_my_unit;
+  }
+  // Client-side fallback មុនពេល stats ផ្ទុកចប់ ដើម្បីកុំឱ្យលោត UI
+  const hasDept = Boolean(userStore.department_id);
+  const hasOffice = Boolean(userStore.office_id);
+  const hasUnit = hasDept || hasOffice;
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const posLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 99;
+
+  if (posLevel === 1) return false;
+  if (userStore.can('inbound-documents-assistant')) return hasUnit;
+
+  const wf = recipientOptions.value?.my_workflow_config;
+  if (wf?.view_type) {
+    if (wf.view_type === 'SELF_ONLY') return false;
+    if (wf.view_type === 'CUSTOM') {
+      return hasUnit
+        || Boolean(wf.view_dept_ids?.length)
+        || Boolean(wf.view_office_ids?.length)
+        || Boolean(wf.view_working_group_ids?.length)
+        || Boolean(wf.view_user_ids?.length);
+    }
+    return hasUnit;
+  }
+
+  if (posLevel <= 5 && hasDept) return true;
+  if (posLevel <= 8 && hasOffice) return true;
+  return false;
 });
 
 const filters = reactive({
@@ -5193,6 +5228,9 @@ const loadStats = async () => {
   try {
     const res = await apiGetInboundDocumentStats();
     stats.value = res.data;
+    if (activeTab.value === 'my_unit' && stats.value?.can_view_my_unit === false) {
+      switchTab('all');
+    }
   } catch (err) {
     console.error('Failed to load stats:', err);
   }
@@ -5211,6 +5249,8 @@ const syncTabFromRoute = () => {
   const t = route.query.tab;
   if (['reception', 'assistant_inbox', 'dg_inbox'].includes(t)) {
     activeTab.value = 'pending';
+  } else if (t === 'my_unit' && !canShowMyUnit.value) {
+    activeTab.value = 'all';
   } else if (t && ['all', 'pending', 'doing', 'completed', 'my_unit'].includes(t)) {
     activeTab.value = t;
   } else {
@@ -5219,16 +5259,17 @@ const syncTabFromRoute = () => {
 };
 
 const switchTab = (tab) => {
-  activeTab.value = tab;
+  const targetTab = (tab === 'my_unit' && !canShowMyUnit.value) ? 'all' : tab;
+  activeTab.value = targetTab;
   filters.status = '';
   filters.deadline_filter = '';
   filters.page = 1;
   const defaultTab = 'all';
   const currentTab = route.query.tab || defaultTab;
-  if (currentTab !== tab) {
+  if (currentTab !== targetTab) {
     router.replace({
       name: 'inbound-documents',
-      query: tab === defaultTab ? {} : { ...route.query, tab }
+      query: targetTab === defaultTab ? {} : { ...route.query, tab: targetTab }
     });
   }
   loadDocuments();
