@@ -75,6 +75,14 @@ export function getOutboundFileViewUrl(id) {
   return `${APP_API_URL}/outbound-documents/${id}/view-file${getAuthTokenQuery()}`;
 }
 
+export function getOutboundRevisionViewFileUrl(id, revisionId) {
+  return `${APP_API_URL}/outbound-documents/${id}/revisions/${revisionId}/view-file${getAuthTokenQuery()}`;
+}
+
+export function getOutboundRevisionDownloadUrl(id, revisionId) {
+  return `${APP_API_URL}/outbound-documents/${id}/revisions/${revisionId}/download-file${getAuthTokenQuery()}`;
+}
+
 // 10. Structured Composer v2 API Endpoints
 export function apiGetOpinionSlots(id) {
   return axios.get(`${APP_API_URL}/outbound-documents/${id}/opinion-slots`);

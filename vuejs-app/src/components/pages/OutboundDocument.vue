@@ -509,9 +509,19 @@
                     មូលហេតុ / ចំណុចត្រូវកែសម្រួល៖ {{ getLatestReturnApproval(currentEditingDoc).comment }}
                   </div>
                 </div>
-                <div v-if="createMode === 'PDF_UPLOAD'" class="mt-2 small text-dark">
-                  <i class="fas fa-info-circle text-danger mr-1"></i>
-                  សូមពិនិត្យគំនូស/មតិណែនាំលើ PDF ខាងក្រោម (បើមាន) រួច <strong>បង្ហោះឯកសារ PDF កំណែថ្មីស្អាតជំនួស</strong> និងជ្រើសថ្នាក់ដឹកនាំដើម្បីដាក់ស្នើឆ្លងឡើងវិញ។
+                <div v-if="createMode === 'PDF_UPLOAD'" class="mt-2 d-flex align-items-center justify-content-between flex-wrap" style="gap: 8px;">
+                  <div class="small text-dark">
+                    <i class="fas fa-info-circle text-danger mr-1"></i>
+                    សូមពិនិត្យគំនូស/មតិណែនាំលើ PDF រួច <strong>បង្ហោះឯកសារ PDF កំណែថ្មីស្អាតជំនួស</strong> — ក្រោយដាក់ស្នើ ឯកសារត្រូវ <strong>ឆ្លងសារដើមឡើងវិញ</strong> ហើយ PDF ដែលថ្នាក់ដឹកនាំបានគូសកែនឹងត្រូវរក្សាទុកក្នុងប្រវត្តិសម្រាប់ផ្ទៀងផ្ទាត់។
+                  </div>
+                  <button
+                    v-if="currentEditingDoc?.file_path || getPdfRevisions(currentEditingDoc).length > 0"
+                    type="button"
+                    class="btn btn-xs btn-danger font-khmer font-weight-bold shadow-xs flex-shrink-0"
+                    @click="openRefPdfPreview(currentEditingDoc, getLatestReturnPdfRevision(currentEditingDoc)?.id || null)"
+                  >
+                    <i class="fas fa-file-pdf mr-1"></i> មើល PDF ដែលថ្នាក់ដឹកនាំបានគូសកែ
+                  </button>
                 </div>
               </div>
 
@@ -936,14 +946,20 @@
                   <div :class="createMode === 'PDF_UPLOAD' ? 'col-12' : 'col-md-6 mb-3 mb-md-0'">
                     <label class="form-label font-weight-bold">
                       <i class="fas fa-user-check text-success mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត
+                      <span v-if="isReturnedDrafterResubmit" class="badge badge-warning text-dark ml-1 font-11">
+                        <i class="fas fa-redo-alt mr-1"></i>ឆ្លងសារដើមឡើងវិញ
+                      </span>
                     </label>
                     <select class="form-control font-weight-bold text-dark" v-model="form.forwarded_to_id">
                       <option value="">-- ជ្រើសរើសថ្នាក់ដឹកនាំបន្ទាប់ (ឬទុកទទេបើគ្រាន់តែរក្សាទុកកែប្រែ) --</option>
-                      <option v-for="r in availableRecipients" :key="r.id" :value="r.id">
+                      <option v-for="r in editFormRecipients" :key="r.id" :value="r.id">
                         {{ r.name_kh || r.name }} - {{ r.position?.title_kh || '' }} ({{ r.office?.name_kh || r.department?.name_kh || '' }})
                       </option>
                     </select>
-                    <small class="text-muted">ជ្រើសរើសដើម្បីចារឆ្លងឡើងលើបន្ត ឬទុកទទេបើចង់រក្សាទុកក្នុងដៃសិន</small>
+                    <small v-if="isReturnedDrafterResubmit" class="text-primary font-weight-bold d-block mt-1">
+                      <i class="fas fa-info-circle mr-1"></i> ឯកសារកែសម្រួលថ្មីត្រូវឆ្លងសារដើមឡើងវិញតាមលំដាប់ថ្នាក់ (ចាប់ផ្ដើមពីថ្នាក់លើដំបូងដូចជុំទី ១)។
+                    </small>
+                    <small v-else class="text-muted">ជ្រើសរើសដើម្បីចារឆ្លងឡើងលើបន្ត ឬទុកទទេបើចង់រក្សាទុកក្នុងដៃសិន</small>
                   </div>
 
                   <div class="col-md-6" v-if="createMode !== 'PDF_UPLOAD'">
@@ -1031,7 +1047,8 @@
                   @click="submitForm(false, true)"
                   :disabled="submitting || !form.forwarded_to_id"
                 >
-                  <i class="fas fa-paper-plane mr-1"></i> ដាក់ស្នើឆ្លង
+                  <i class="fas fa-paper-plane mr-1"></i>
+                  {{ isReturnedDrafterResubmit ? 'ដាក់ស្នើឆ្លងសារដើមឡើងវិញ' : 'ដាក់ស្នើឆ្លង' }}
                 </button>
               </div>
             </div>
@@ -1112,6 +1129,37 @@
                         <span class="mx-2">•</span>
                         អ្នករៀបចំ៖ <strong>{{ currentReviewDoc.drafted_by_user?.name_kh || currentReviewDoc.drafted_by_user?.name }}</strong>
                       </div>
+
+                      <!-- Quick Button to View Previous Leader-Marked-Up PDF Revision (without disturbing active PdfAnnotator) -->
+                      <div
+                        v-if="currentReviewPreviousPdfRev"
+                        class="mt-2 p-2 rounded border d-flex align-items-center justify-content-between flex-wrap"
+                        :class="currentReviewPreviousPdfRev.revision_type === 'RETURN_MARKUP' ? 'bg-danger-subtle border-danger' : 'bg-warning-subtle border-warning'"
+                        style="gap: 6px; background-color: #fff5f5;"
+                      >
+                        <div style="font-size: 11px; line-height: 1.35;">
+                          <div class="font-weight-bold text-danger">
+                            <i class="fas fa-history mr-1"></i>
+                            {{ currentReviewPreviousPdfRev.revision_type === 'RETURN_MARKUP' ? 'មានឯកសារ PDF មុនដែលថ្នាក់ដឹកនាំបានគូសកែ' : 'មានឯកសារ PDF កំណែមុន' }}
+                            <span class="badge badge-danger ml-1">{{ currentReviewPdfRevisions.length }} កំណែ</span>
+                          </div>
+                          <div class="text-muted">
+                            កំណែ #{{ currentReviewPreviousPdfRev.revision_number }}
+                            <span v-if="currentReviewPreviousPdfRev.round_number">• ជុំទី {{ toKhmerNum(currentReviewPreviousPdfRev.round_number) }}</span>
+                            <span v-if="currentReviewPreviousPdfRev.user">
+                              • ដោយ {{ currentReviewPreviousPdfRev.user.name_kh || currentReviewPreviousPdfRev.user.name }}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-danger font-khmer font-weight-bold shadow-xs flex-shrink-0"
+                          @click="openRefPdfPreview(currentReviewDoc, currentReviewPreviousPdfRev.id)"
+                        >
+                          <i class="fas fa-eye mr-1"></i> មើល PDF កំណែមុន
+                        </button>
+                      </div>
+
                       <div v-if="reviewPriorRemarks.length > 0" class="mt-2 pt-2 border-top">
                         <span class="text-primary font-weight-bold d-block mb-1" style="font-size: 11px;">
                           <i class="fas fa-history mr-1"></i>ប្រវត្តិមតិយោបល់មុនៗ ({{ reviewPriorRemarks.length }})៖
@@ -1876,6 +1924,57 @@
 
                 <!-- PDF Mode Inline Viewer -->
                 <div v-if="isPdfOutboundDoc(currentViewDoc)" class="mx-auto" style="max-width: 980px;">
+                  <!-- PDF Version Switcher Bar (when multiple PDF revisions exist) -->
+                  <div
+                    v-if="viewPdfRevisions.length > 1"
+                    class="bg-white border rounded-lg px-3 py-2 mb-2 shadow-sm d-flex align-items-center justify-content-between flex-wrap"
+                    style="gap: 8px;"
+                  >
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                      <span class="small font-weight-bold text-dark">
+                        <i class="fas fa-layer-group text-primary mr-1"></i> កំណែឯកសារ PDF៖
+                      </span>
+                      <button
+                        type="button"
+                        class="btn btn-xs font-khmer font-weight-bold"
+                        :class="activeViewPdfRevId === null ? 'btn-primary' : 'btn-outline-primary'"
+                        @click="loadViewPdfBlob(currentViewDoc.id, 'view', null)"
+                      >
+                        <i class="fas fa-file-pdf mr-1"></i> កំណែបច្ចុប្បន្ន (ថ្មីបំផុត)
+                      </button>
+                      <button
+                        v-if="viewLatestReturnPdfRev && Number(viewLatestReturnPdfRev.id) !== Number(viewPdfRevisions[viewPdfRevisions.length - 1]?.id)"
+                        type="button"
+                        class="btn btn-xs font-khmer font-weight-bold"
+                        :class="Number(activeViewPdfRevId) === Number(viewLatestReturnPdfRev.id) ? 'btn-danger' : 'btn-outline-danger'"
+                        @click="loadViewPdfBlob(currentViewDoc.id, 'view', viewLatestReturnPdfRev.id)"
+                      >
+                        <i class="fas fa-undo mr-1"></i> PDF មុនដែលថ្នាក់ដឹកនាំបានគូសកែ (#{{ viewLatestReturnPdfRev.revision_number }})
+                      </button>
+                    </div>
+                    <div class="d-flex align-items-center" style="gap: 6px;">
+                      <select
+                        class="form-control form-control-sm font-khmer"
+                        style="width: auto; max-width: 290px;"
+                        :value="activeViewPdfRevId || ''"
+                        @change="loadViewPdfBlob(currentViewDoc.id, 'view', $event.target.value ? Number($event.target.value) : null)"
+                      >
+                        <option value="">-- កំណែបច្ចុប្បន្ន (ថ្មីបំផុត) --</option>
+                        <option v-for="rev in viewPdfRevisions" :key="'view_sw_' + rev.id" :value="rev.id">
+                          #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }}
+                        </option>
+                      </select>
+                      <a
+                        :href="activeViewPdfRevId ? getOutboundRevisionDownloadUrl(currentViewDoc.id, activeViewPdfRevId) : getOutboundFileDownloadUrl(currentViewDoc.id)"
+                        download
+                        class="btn btn-xs btn-outline-secondary font-khmer"
+                        title="ទាញយក PDF កំណែនេះ"
+                      >
+                        <i class="fas fa-download"></i>
+                      </a>
+                    </div>
+                  </div>
+
                   <div v-if="loadingViewPdf" class="text-center text-white py-5">
                     <div class="spinner-border text-light mb-2" role="status"></div>
                     <div class="font-13">កំពុងផ្ទុកឯកសារ PDF...</div>
@@ -1889,7 +1988,7 @@
                   </div>
                   <div v-else class="alert alert-warning text-center">
                     <i class="fas fa-exclamation-triangle mr-1"></i> មិនអាចបង្ហាញឯកសារ PDF ផ្ទាល់បានឡើយ —
-                    <a :href="getOutboundFileDownloadUrl(currentViewDoc.id)" download class="font-weight-bold text-primary">ចុចទីនេះដើម្បីទាញយក PDF</a>
+                    <a :href="activeViewPdfRevId ? getOutboundRevisionDownloadUrl(currentViewDoc.id, activeViewPdfRevId) : getOutboundFileDownloadUrl(currentViewDoc.id)" download class="font-weight-bold text-primary">ចុចទីនេះដើម្បីទាញយក PDF</a>
                   </div>
                 </div>
 
@@ -2167,7 +2266,188 @@
 
               <!-- TAB 3: REVISIONS & DIFF VIEWER (ផ្ទៀងផ្ទាត់ចំណុចកែប្រែ) -->
               <div v-show="viewTab === 'revisions'">
-                <div class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3" style="max-width: 1050px;">
+                <!-- PDF MODE: PDF Revision History & Side-by-Side Compare -->
+                <div
+                  v-if="isPdfOutboundDoc(currentViewDoc)"
+                  class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3"
+                  style="max-width: 1200px;"
+                >
+                  <div v-if="viewPdfRevisions.length === 0" class="text-center py-4">
+                    <i class="fas fa-file-pdf fa-3x text-danger mb-2 d-block"></i>
+                    <h5 class="font-weight-bold text-dark">មិនទាន់មានប្រវត្តិកំណែឯកសារ PDF ច្រើនកំណែនៅឡើយទេ</h5>
+                    <p class="text-muted small m-0">ពេលថ្នាក់ដឹកនាំគូសណែនាំបញ្ជូនត្រឡប់ ឬអ្នករៀបចំបង្ហោះ PDF កំណែថ្មី ប្រព័ន្ធនឹងរក្សាទុកគ្រប់កំណែនៅទីនេះសម្រាប់ផ្ទៀងផ្ទាត់។</p>
+                  </div>
+                  <div v-else>
+                    <!-- PDF Compare Controls -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-end border-bottom pb-3 mb-3" style="gap: 10px;">
+                      <div class="d-flex flex-wrap align-items-end" style="gap: 10px;">
+                        <div>
+                          <label class="small font-weight-bold text-danger d-block mb-1">
+                            <i class="fas fa-undo mr-1"></i>កំណែមុន (ខាងឆ្វេង)៖
+                          </label>
+                          <select class="form-control form-control-sm font-weight-bold" v-model="selectedFromRevId" style="min-width: 260px;">
+                            <option v-for="rev in viewPdfRevisions" :key="'pdf_from_' + rev.id" :value="rev.id">
+                              #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }}
+                            </option>
+                          </select>
+                        </div>
+                        <div class="pb-1 text-muted"><i class="fas fa-exchange-alt"></i></div>
+                        <div>
+                          <label class="small font-weight-bold text-primary d-block mb-1">
+                            <i class="fas fa-file-pdf mr-1"></i>កំណែថ្មី / ប្រៀបធៀប (ខាងស្តាំ)៖
+                          </label>
+                          <select class="form-control form-control-sm font-weight-bold" v-model="selectedToRevId" style="min-width: 260px;">
+                            <option v-for="rev in viewPdfRevisions" :key="'pdf_to_' + rev.id" :value="rev.id">
+                              #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }}
+                            </option>
+                          </select>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary font-weight-bold"
+                        @click="loadPdfCompareBlobs"
+                        :disabled="loadingPdfCompare"
+                      >
+                        <i class="fas fa-sync-alt mr-1" :class="{ 'fa-spin': loadingPdfCompare }"></i> ផ្ទុក PDF ប្រៀបធៀបឡើងវិញ
+                      </button>
+                    </div>
+
+                    <!-- Side-by-Side PDF Preview Frames -->
+                    <div v-if="loadingPdfCompare" class="text-center py-5 text-muted">
+                      <div class="spinner-border text-primary mb-2" role="status"></div>
+                      <div class="small">កំពុងផ្ទុកឯកសារ PDF សម្រាប់ផ្ទៀងផ្ទាត់...</div>
+                    </div>
+                    <div v-else class="row">
+                      <div :class="fromRevision && toRevision && fromRevision.id !== toRevision.id ? 'col-lg-6 mb-3' : 'col-12 mb-3'">
+                        <div class="card border h-100 mb-0">
+                          <div class="card-header py-2 px-3 bg-light d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                            <div class="small">
+                              <span class="badge mr-1" :class="getRevisionTypeBadge(fromRevision).cls">{{ getRevisionTypeBadge(fromRevision).label }}</span>
+                              <strong>កំណែ #{{ fromRevision?.revision_number }}</strong>
+                              <span class="text-muted ml-1">(ជុំទី {{ toKhmerNum(fromRevision?.round_number || 1) }})</span>
+                              <div class="text-muted" style="font-size: 11px;">
+                                ដោយ {{ fromRevision?.user?.name_kh || fromRevision?.user?.name }} • {{ formatDate(fromRevision?.created_at) }}
+                              </div>
+                            </div>
+                            <a
+                              v-if="fromRevision?.file_path"
+                              :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, fromRevision.id)"
+                              download
+                              class="btn btn-xs btn-outline-secondary"
+                              title="ទាញយក PDF កំណែនេះ"
+                            >
+                              <i class="fas fa-download mr-1"></i>ទាញយក
+                            </a>
+                          </div>
+                          <div v-if="fromRevision?.change_summary" class="px-3 py-1 bg-white border-bottom small text-dark">
+                            <i class="fas fa-comment-dots text-muted mr-1"></i>{{ fromRevision.change_summary }}
+                          </div>
+                          <div class="card-body p-0" style="height: 520px;">
+                            <iframe v-if="pdfCompareLeftBlobUrl" :src="pdfCompareLeftBlobUrl" class="w-100 h-100 border-0" title="PDF កំណែមុន"></iframe>
+                            <div v-else class="text-center py-5 text-muted small">មិនមានឯកសារ PDF សម្រាប់កំណែនេះ</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div v-if="fromRevision && toRevision && fromRevision.id !== toRevision.id" class="col-lg-6 mb-3">
+                        <div class="card border border-primary h-100 mb-0">
+                          <div class="card-header py-2 px-3 bg-primary text-white d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                            <div class="small">
+                              <span class="badge badge-light text-primary mr-1">{{ getRevisionTypeBadge(toRevision).label }}</span>
+                              <strong>កំណែ #{{ toRevision?.revision_number }}</strong>
+                              <span class="ml-1" style="opacity: 0.9;">(ជុំទី {{ toKhmerNum(toRevision?.round_number || 1) }})</span>
+                              <div style="font-size: 11px; opacity: 0.9;">
+                                ដោយ {{ toRevision?.user?.name_kh || toRevision?.user?.name }} • {{ formatDate(toRevision?.created_at) }}
+                              </div>
+                            </div>
+                            <a
+                              v-if="toRevision?.file_path"
+                              :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, toRevision.id)"
+                              download
+                              class="btn btn-xs btn-light text-primary"
+                              title="ទាញយក PDF កំណែនេះ"
+                            >
+                              <i class="fas fa-download mr-1"></i>ទាញយក
+                            </a>
+                          </div>
+                          <div v-if="toRevision?.change_summary" class="px-3 py-1 bg-white border-bottom small text-dark">
+                            <i class="fas fa-comment-dots text-primary mr-1"></i>{{ toRevision.change_summary }}
+                          </div>
+                          <div class="card-body p-0" style="height: 520px;">
+                            <iframe v-if="pdfCompareRightBlobUrl" :src="pdfCompareRightBlobUrl" class="w-100 h-100 border-0" title="PDF កំណែថ្មី"></iframe>
+                            <div v-else class="text-center py-5 text-muted small">មិនមានឯកសារ PDF សម្រាប់កំណែនេះ</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- All PDF Revisions History Table -->
+                    <div class="mt-2 pt-3 border-top">
+                      <div class="font-weight-bold text-dark font-14 mb-2">
+                        <i class="fas fa-history text-secondary mr-1"></i> បញ្ជីប្រវត្តិកំណែ PDF ទាំងអស់ ({{ viewPdfRevisions.length }} កំណែ)
+                      </div>
+                      <div class="table-responsive">
+                        <table class="table table-sm table-hover border mb-0">
+                          <thead class="bg-light text-muted small">
+                            <tr>
+                              <th style="width: 90px;" class="text-center">កំណែ / ជុំ</th>
+                              <th style="width: 170px;">ប្រភេទកំណែ</th>
+                              <th style="width: 170px;">អ្នកកែសម្រួល / ចំណារ</th>
+                              <th style="width: 145px;">កាលបរិច្ឆេទ</th>
+                              <th>សេចក្តីសង្ខេប</th>
+                              <th style="width: 180px;" class="text-center">សកម្មភាព</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr
+                              v-for="rev in viewPdfRevisions"
+                              :key="'pdf_tbl_rev_' + rev.id"
+                              :class="{ 'table-danger': rev.revision_type === 'RETURN_MARKUP', 'table-success': rev.revision_type === 'REVISED_UPLOAD' }"
+                            >
+                              <td class="text-center font-weight-bold">
+                                <span class="badge badge-dark">#{{ rev.revision_number }}</span>
+                                <small class="d-block text-muted">ជុំទី {{ toKhmerNum(rev.round_number || 1) }}</small>
+                              </td>
+                              <td>
+                                <span class="badge" :class="getRevisionTypeBadge(rev).cls">
+                                  {{ getRevisionTypeBadge(rev).label }}
+                                </span>
+                              </td>
+                              <td class="font-weight-bold text-dark small">
+                                {{ rev.user?.name_kh || rev.user?.name }}
+                                <small class="d-block text-muted font-weight-normal">{{ rev.user?.position?.title_kh || 'មន្ត្រី' }}</small>
+                              </td>
+                              <td class="small text-muted">{{ formatDate(rev.created_at) }}</td>
+                              <td class="small text-dark">{{ rev.change_summary || rev.file_name || '--' }}</td>
+                              <td class="text-center">
+                                <button
+                                  type="button"
+                                  class="btn btn-xs btn-outline-primary font-weight-bold mr-1"
+                                  @click="openRefPdfPreview(currentViewDoc, rev.id)"
+                                  title="បើកមើលឯកសារ PDF កំណែនេះពេញផ្ទាំង"
+                                >
+                                  <i class="fas fa-eye mr-1"></i>មើល PDF
+                                </button>
+                                <a
+                                  :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, rev.id)"
+                                  download
+                                  class="btn btn-xs btn-outline-secondary"
+                                  title="ទាញយក PDF កំណែនេះ"
+                                >
+                                  <i class="fas fa-download"></i>
+                                </a>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- WORD EDITOR MODE: Existing HTML Revisions & Diff Viewer -->
+                <div v-else class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3" style="max-width: 1050px;">
                   <!-- No Revisions Alert -->
                   <div v-if="docRevisions.length <= 1" class="text-center py-4">
                     <i class="fas fa-info-circle fa-3x text-info mb-2 d-block"></i>
@@ -2390,6 +2670,105 @@
       </div>
     </Teleport>
 
+    <!-- Reference PDF Revision Preview Modal (standalone overlay above Review/Edit/Detail modals) -->
+    <Teleport to="body">
+      <div class="custom-modal-backdrop" v-if="showRefPdfModal && refPdfDoc" style="z-index: 1090;">
+        <div class="modal-dialog modal-dialog-centered my-auto" style="width: 94vw; max-width: 1120px;">
+          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column font-khmer" style="height: 90vh;">
+            <div class="modal-header bg-danger text-white py-2 px-4 d-flex justify-content-between align-items-center flex-shrink-0">
+              <h5 class="modal-title font-weight-bold mb-0 font-15">
+                <i class="fas fa-file-pdf mr-2"></i>
+                មើលឯកសារ PDF កំណែមុន (ប្រវត្តិឯកសារ)
+                <span v-if="selectedRefPdfRevision" class="badge badge-light text-danger ml-2 font-12">
+                  កំណែ #{{ selectedRefPdfRevision.revision_number }} • ជុំទី {{ toKhmerNum(selectedRefPdfRevision.round_number || 1) }}
+                </span>
+              </h5>
+              <button type="button" class="close text-white" @click="closeRefPdfModal">
+                <span>&times;</span>
+              </button>
+            </div>
+
+            <!-- Revision Selector & Summary Bar -->
+            <div class="bg-light border-bottom px-4 py-2 d-flex align-items-center justify-content-between flex-wrap flex-shrink-0" style="gap: 8px;">
+              <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                <label class="small font-weight-bold text-dark mb-0">
+                  <i class="fas fa-history text-danger mr-1"></i>ជ្រើសកំណែ PDF៖
+                </label>
+                <select
+                  v-if="refPdfRevisions.length > 0"
+                  class="form-control form-control-sm font-weight-bold font-khmer"
+                  style="width: auto; min-width: 300px;"
+                  v-model="selectedRefPdfRevId"
+                  @change="onRefPdfRevChange"
+                >
+                  <option v-for="rev in refPdfRevisions" :key="'ref_opt_' + rev.id" :value="rev.id">
+                    #{{ rev.revision_number }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) • {{ getRevisionTypeBadge(rev).label }} — {{ rev.user?.name_kh || rev.user?.name }} ({{ formatDateShort(rev.created_at) }})
+                  </option>
+                </select>
+                <span v-if="selectedRefPdfRevision" class="badge" :class="getRevisionTypeBadge(selectedRefPdfRevision).cls">
+                  {{ getRevisionTypeBadge(selectedRefPdfRevision).label }}
+                </span>
+              </div>
+              <a
+                :href="selectedRefPdfRevId ? getOutboundRevisionDownloadUrl(refPdfDoc.id, selectedRefPdfRevId) : getOutboundFileDownloadUrl(refPdfDoc.id)"
+                download
+                class="btn btn-xs btn-outline-danger font-weight-bold"
+              >
+                <i class="fas fa-download mr-1"></i> ទាញយក PDF នេះ
+              </a>
+            </div>
+
+            <!-- Revision Note / Leader Feedback -->
+            <div
+              v-if="selectedRefPdfRevision?.change_summary"
+              class="px-4 py-2 bg-white border-bottom small text-dark flex-shrink-0"
+            >
+              <strong class="text-danger">
+                <i class="fas fa-comment-dots mr-1"></i>
+                {{ selectedRefPdfRevision.user?.name_kh || selectedRefPdfRevision.user?.name }}
+                <span v-if="selectedRefPdfRevision.user?.position?.title_kh" class="text-muted font-weight-normal">
+                  ({{ selectedRefPdfRevision.user.position.title_kh }})
+                </span>៖
+              </strong>
+              <span class="ml-1">{{ selectedRefPdfRevision.change_summary }}</span>
+              <span class="text-muted ml-2">({{ formatDate(selectedRefPdfRevision.created_at) }})</span>
+            </div>
+
+            <!-- PDF Viewer Body -->
+            <div class="modal-body p-0 bg-dark flex-grow-1 position-relative">
+              <div v-if="loadingRefPdf" class="d-flex flex-column align-items-center justify-content-center h-100 text-white">
+                <div class="spinner-border text-light mb-2" role="status"></div>
+                <div class="small">កំពុងផ្ទុកឯកសារ PDF កំណែមុន...</div>
+              </div>
+              <iframe
+                v-else-if="refPdfBlobUrl"
+                :src="refPdfBlobUrl"
+                class="w-100 h-100 border-0 bg-white"
+                title="មើលឯកសារ PDF កំណែមុន"
+              ></iframe>
+              <div v-else class="d-flex flex-column align-items-center justify-content-center h-100 text-white p-4 text-center">
+                <i class="fas fa-exclamation-triangle fa-2x text-warning mb-2"></i>
+                <div>មិនអាចបង្ហាញឯកសារ PDF ផ្ទាល់បានឡើយ</div>
+                <a
+                  :href="selectedRefPdfRevId ? getOutboundRevisionDownloadUrl(refPdfDoc.id, selectedRefPdfRevId) : getOutboundFileDownloadUrl(refPdfDoc.id)"
+                  download
+                  class="btn btn-sm btn-light text-danger font-weight-bold mt-2"
+                >
+                  <i class="fas fa-download mr-1"></i> ចុចទីនេះដើម្បីទាញយក PDF
+                </a>
+              </div>
+            </div>
+
+            <div class="modal-footer bg-light py-2 px-4 justify-content-end flex-shrink-0">
+              <button type="button" class="btn btn-secondary px-4" @click="closeRefPdfModal">
+                បិទផ្ទាំង
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- Reviewer / Drafter Signature Modal -->
     <Teleport to="body">
       <SignatureModal v-model:show="showReviewSignatureModal" @saved="onSignatureSaved" />
@@ -2426,6 +2805,8 @@ import {
   apiDeleteMyQuickPhrase,
   getOutboundFileDownloadUrl,
   getOutboundFileViewUrl,
+  getOutboundRevisionViewFileUrl,
+  getOutboundRevisionDownloadUrl,
 } from '@/functions/api/outboundDocument';
 import {
   getViewOriginalUrl,
@@ -2520,6 +2901,19 @@ const createPdfAnnotatorRef = ref(null);
 const reviewPdfAnnotatorRef = ref(null);
 const viewPdfBlobUrl = ref('');
 const loadingViewPdf = ref(false);
+const activeViewPdfRevId = ref(null); // null = latest active PDF; number = specific archived revision ID
+
+// Reference PDF Preview Modal (for viewing previous leader-marked-up PDF without disturbing active PdfAnnotator)
+const showRefPdfModal = ref(false);
+const refPdfDoc = ref(null);
+const selectedRefPdfRevId = ref(null);
+const refPdfBlobUrl = ref('');
+const loadingRefPdf = ref(false);
+
+// Side-by-Side PDF Compare in Detail Modal -> Revisions Tab
+const pdfCompareLeftBlobUrl = ref('');
+const pdfCompareRightBlobUrl = ref('');
+const loadingPdfCompare = ref(false);
 
 const onSignatureSaved = () => {
   createPdfAnnotatorRef.value?.reloadSignature?.();
@@ -2529,6 +2923,55 @@ const onSignatureSaved = () => {
 const isPdfOutboundDoc = (doc) => {
   if (!doc) return false;
   return Number(doc.format_version) === 3 || (!doc.content && Boolean(doc.file_path));
+};
+
+const getPdfRevisions = (doc) => {
+  if (!doc || !Array.isArray(doc.revisions)) return [];
+  return [...doc.revisions]
+    .filter((r) => Boolean(r.file_path))
+    .sort((a, b) => Number(a.revision_number) - Number(b.revision_number));
+};
+
+const getLatestReturnPdfRevision = (doc) => {
+  const pdfRevs = getPdfRevisions(doc);
+  if (!pdfRevs.length) return null;
+  for (let i = pdfRevs.length - 1; i >= 0; i--) {
+    if (pdfRevs[i].revision_type === 'RETURN_MARKUP') {
+      return pdfRevs[i];
+    }
+  }
+  // Fallback: if multiple PDF revisions exist, pick the previous revision before the current active one
+  if (pdfRevs.length >= 2) {
+    return pdfRevs[pdfRevs.length - 2];
+  }
+  return null;
+};
+
+const getRevisionTypeBadge = (rev) => {
+  switch (rev?.revision_type) {
+    case 'RETURN_MARKUP':
+      return { label: 'គំនូសណែនាំបញ្ជូនត្រឡប់', cls: 'badge-danger' };
+    case 'REVISED_UPLOAD':
+      return { label: 'កំណែកែសម្រួលថ្មី', cls: 'badge-success' };
+    case 'LEADER_ANNOTATION':
+      return { label: 'ចំណារថ្នាក់ដឹកនាំ', cls: 'badge-primary' };
+    case 'INITIAL':
+      return { label: 'កំណែដើម', cls: 'badge-secondary' };
+    default:
+      return { label: 'កែសម្រួលខ្លឹមសារ', cls: 'badge-info' };
+  }
+};
+
+const getInitialSubmitApproval = (doc) => {
+  if (!doc || !Array.isArray(doc.approvals)) return null;
+  const drafterId = Number(doc.drafted_by || 0);
+  const submits = doc.approvals.filter(
+    (a) => a.action === 'SUBMIT' && a.forwarded_to_id && (!drafterId || Number(a.user_id) === drafterId)
+  );
+  if (submits.length > 0) {
+    return submits[0];
+  }
+  return doc.approvals.find((a) => a.forwarded_to_id) || null;
 };
 
 const clearSelectedFilePreviewUrl = () => {
@@ -2545,16 +2988,38 @@ const clearViewPdfBlobUrl = () => {
   viewPdfBlobUrl.value = '';
 };
 
-const loadViewPdfBlob = async (docId, target = 'view') => {
+const clearRefPdfBlobUrl = () => {
+  if (refPdfBlobUrl.value && refPdfBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(refPdfBlobUrl.value);
+  }
+  refPdfBlobUrl.value = '';
+};
+
+const clearPdfCompareBlobUrls = () => {
+  if (pdfCompareLeftBlobUrl.value && pdfCompareLeftBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(pdfCompareLeftBlobUrl.value);
+  }
+  if (pdfCompareRightBlobUrl.value && pdfCompareRightBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(pdfCompareRightBlobUrl.value);
+  }
+  pdfCompareLeftBlobUrl.value = '';
+  pdfCompareRightBlobUrl.value = '';
+};
+
+const loadViewPdfBlob = async (docId, target = 'view', revisionId = null) => {
   if (!docId) return;
   if (target === 'view') {
     clearViewPdfBlobUrl();
     loadingViewPdf.value = true;
+    activeViewPdfRevId.value = revisionId ? Number(revisionId) : null;
   } else {
     clearSelectedFilePreviewUrl();
   }
   try {
-    const res = await axios.get(getOutboundFileViewUrl(docId), { responseType: 'blob' });
+    const url = revisionId
+      ? getOutboundRevisionViewFileUrl(docId, revisionId)
+      : getOutboundFileViewUrl(docId);
+    const res = await axios.get(url, { responseType: 'blob' });
     const mime = res.headers?.['content-type'] || 'application/pdf';
     const blobUrl = URL.createObjectURL(new Blob([res.data], { type: mime }));
     if (target === 'view') {
@@ -2568,6 +3033,83 @@ const loadViewPdfBlob = async (docId, target = 'view') => {
     if (target === 'view') {
       loadingViewPdf.value = false;
     }
+  }
+};
+
+const refPdfRevisions = computed(() => getPdfRevisions(refPdfDoc.value));
+const selectedRefPdfRevision = computed(() => {
+  if (!refPdfRevisions.value.length) return null;
+  return refPdfRevisions.value.find((r) => Number(r.id) === Number(selectedRefPdfRevId.value))
+    || refPdfRevisions.value[refPdfRevisions.value.length - 1];
+});
+
+const loadRefPdfBlob = async (docId, revId = null) => {
+  if (!docId) return;
+  clearRefPdfBlobUrl();
+  loadingRefPdf.value = true;
+  try {
+    const url = revId
+      ? getOutboundRevisionViewFileUrl(docId, revId)
+      : getOutboundFileViewUrl(docId);
+    const res = await axios.get(url, { responseType: 'blob' });
+    const mime = res.headers?.['content-type'] || 'application/pdf';
+    refPdfBlobUrl.value = URL.createObjectURL(new Blob([res.data], { type: mime }));
+  } catch (e) {
+    console.error('Failed to load reference PDF revision blob:', e);
+  } finally {
+    loadingRefPdf.value = false;
+  }
+};
+
+const openRefPdfPreview = async (doc, preferredRevId = null) => {
+  if (!doc) return;
+  refPdfDoc.value = doc;
+  const pdfRevs = getPdfRevisions(doc);
+  let targetRevId = preferredRevId ? Number(preferredRevId) : null;
+  if (!targetRevId && pdfRevs.length > 0) {
+    const retRev = getLatestReturnPdfRevision(doc);
+    targetRevId = retRev ? Number(retRev.id) : Number(pdfRevs[pdfRevs.length - 1].id);
+  }
+  selectedRefPdfRevId.value = targetRevId;
+  showRefPdfModal.value = true;
+  await loadRefPdfBlob(doc.id, targetRevId);
+};
+
+const closeRefPdfModal = () => {
+  showRefPdfModal.value = false;
+  clearRefPdfBlobUrl();
+};
+
+const onRefPdfRevChange = () => {
+  if (refPdfDoc.value && selectedRefPdfRevId.value) {
+    loadRefPdfBlob(refPdfDoc.value.id, selectedRefPdfRevId.value);
+  }
+};
+
+const loadPdfCompareBlobs = async () => {
+  if (!currentViewDoc.value || !isPdfOutboundDoc(currentViewDoc.value)) return;
+  const fromRev = fromRevision.value;
+  const toRev = toRevision.value;
+  clearPdfCompareBlobUrls();
+  if (!fromRev?.file_path && !toRev?.file_path) return;
+  loadingPdfCompare.value = true;
+  try {
+    const fetchBlob = async (rev) => {
+      if (!rev || !rev.file_path) return '';
+      const res = await axios.get(getOutboundRevisionViewFileUrl(currentViewDoc.value.id, rev.id), { responseType: 'blob' });
+      const mime = res.headers?.['content-type'] || 'application/pdf';
+      return URL.createObjectURL(new Blob([res.data], { type: mime }));
+    };
+    const [leftUrl, rightUrl] = await Promise.all([
+      fetchBlob(fromRev),
+      toRev && fromRev && Number(toRev.id) === Number(fromRev.id) ? Promise.resolve('') : fetchBlob(toRev),
+    ]);
+    pdfCompareLeftBlobUrl.value = leftUrl;
+    pdfCompareRightBlobUrl.value = rightUrl || leftUrl;
+  } catch (e) {
+    console.error('Failed to load PDF compare blobs:', e);
+  } finally {
+    loadingPdfCompare.value = false;
   }
 };
 
@@ -2997,25 +3539,90 @@ const docRevisions = computed(() => {
   return [...currentViewDoc.value.revisions].sort((a, b) => a.revision_number - b.revision_number);
 });
 
+const viewPdfRevisions = computed(() => getPdfRevisions(currentViewDoc.value));
+const viewLatestReturnPdfRev = computed(() => getLatestReturnPdfRevision(currentViewDoc.value));
+
+const currentReviewPdfRevisions = computed(() => getPdfRevisions(currentReviewDoc.value));
+const currentReviewPreviousPdfRev = computed(() => {
+  const doc = currentReviewDoc.value;
+  if (!doc || !isPdfOutboundDoc(doc)) return null;
+  const pdfRevs = currentReviewPdfRevisions.value;
+  if (pdfRevs.length <= 1) return null;
+  const latestReturnRev = getLatestReturnPdfRevision(doc);
+  const currentActiveRev = pdfRevs[pdfRevs.length - 1];
+  // Prefer showing the leader's RETURN_MARKUP PDF if it exists and is different from the current active file
+  if (latestReturnRev && Number(latestReturnRev.id) !== Number(currentActiveRev?.id)) {
+    return latestReturnRev;
+  }
+  return pdfRevs[pdfRevs.length - 2] || null;
+});
+
+const isReturnedDrafterResubmit = computed(() => {
+  return Boolean(
+    isEditing.value
+    && currentEditingDoc.value?.status === 'RETURNED'
+    && Number(currentEditingDoc.value?.drafted_by) === Number(userStore.id)
+  );
+});
+
+const editFormRecipients = computed(() => {
+  const all = availableRecipients.value || [];
+  if (!isReturnedDrafterResubmit.value) {
+    return all;
+  }
+  // ឆ្លងសារដើមឡើងវិញ (Option A): បើជុំទី ១ ចាប់ផ្ដើមពីថ្នាក់ OFFICE ឬ DEPARTMENT កម្រិតជ្រើសឱ្យស្របតាមដំណាក់កាលចាប់ផ្ដើមដូចជុំទី ១
+  const firstSubmit = getInitialSubmitApproval(currentEditingDoc.value);
+  const initialLevel = firstSubmit?.forwarded_to?.position?.level != null
+    ? Number(firstSubmit.forwarded_to.position.level)
+    : null;
+
+  if (initialLevel !== null && initialLevel >= 6) {
+    const officeSuperiors = all.filter((r) => r.position?.level != null && Number(r.position.level) >= 6);
+    if (officeSuperiors.length > 0) return officeSuperiors;
+  } else if (initialLevel !== null && initialLevel >= 3 && initialLevel <= 5) {
+    const deptSuperiors = all.filter((r) => r.position?.level != null && Number(r.position.level) >= 3 && Number(r.position.level) <= 5);
+    if (deptSuperiors.length > 0) return deptSuperiors;
+  }
+
+  return all;
+});
+
+const pickRestartInitialRecipientId = (doc) => {
+  const candidates = editFormRecipients.value || [];
+  if (!candidates.length) return '';
+  const firstSubmit = getInitialSubmitApproval(doc);
+  const firstTargetId = firstSubmit?.forwarded_to_id ? Number(firstSubmit.forwarded_to_id) : null;
+  if (firstTargetId && candidates.some((r) => Number(r.id) === firstTargetId)) {
+    return firstTargetId;
+  }
+  // Fallback: pick immediate superior (largest numeric position.level = lowest superior rank closest to drafter)
+  const sortedByClosest = [...candidates].sort(
+    (a, b) => Number(b.position?.level ?? 0) - Number(a.position?.level ?? 0)
+  );
+  return sortedByClosest[0]?.id || '';
+};
+
 const fromRevision = computed(() => {
-  if (!docRevisions.value.length) return null;
+  const list = isPdfOutboundDoc(currentViewDoc.value) ? viewPdfRevisions.value : docRevisions.value;
+  if (!list.length) return null;
   if (selectedFromRevId.value) {
-    const found = docRevisions.value.find(r => r.id === selectedFromRevId.value);
+    const found = list.find(r => r.id === selectedFromRevId.value);
     if (found) return found;
   }
-  if (docRevisions.value.length >= 2) {
-    return docRevisions.value[docRevisions.value.length - 2];
+  if (list.length >= 2) {
+    return list[list.length - 2];
   }
-  return docRevisions.value[0];
+  return list[0];
 });
 
 const toRevision = computed(() => {
-  if (!docRevisions.value.length) return null;
+  const list = isPdfOutboundDoc(currentViewDoc.value) ? viewPdfRevisions.value : docRevisions.value;
+  if (!list.length) return null;
   if (selectedToRevId.value) {
-    const found = docRevisions.value.find(r => r.id === selectedToRevId.value);
+    const found = list.find(r => r.id === selectedToRevId.value);
     if (found) return found;
   }
-  return docRevisions.value[docRevisions.value.length - 1];
+  return list[list.length - 1];
 });
 
 const diffTitle = computed(() => {
@@ -3034,14 +3641,21 @@ const diffContent = computed(() => {
 });
 
 const selectRevisionForCompare = (rev) => {
+  const list = isPdfOutboundDoc(currentViewDoc.value) ? viewPdfRevisions.value : docRevisions.value;
   selectedToRevId.value = rev.id;
-  const idx = docRevisions.value.findIndex(r => r.id === rev.id);
+  const idx = list.findIndex(r => r.id === rev.id);
   if (idx > 0) {
-    selectedFromRevId.value = docRevisions.value[idx - 1].id;
+    selectedFromRevId.value = list[idx - 1].id;
   } else {
     selectedFromRevId.value = rev.id;
   }
 };
+
+watch([viewTab, selectedFromRevId, selectedToRevId, () => currentViewDoc.value?.id], () => {
+  if (showViewModal.value && viewTab.value === 'revisions' && isPdfOutboundDoc(currentViewDoc.value)) {
+    loadPdfCompareBlobs();
+  }
+});
 
 const onInboundDocSelected = () => {
   syncFormInboundAutoFields();
@@ -3208,11 +3822,9 @@ const openEditModal = async (doc) => {
   if (isApproverEditing.value) {
     form.forwarded_to_id = '';
   } else if (doc.status === 'RETURNED') {
-    const latestRet = getLatestReturnApproval(doc);
-    const retById = latestRet?.user_id ? Number(latestRet.user_id) : null;
-    const isRetByAllowed = retById && availableRecipients.value.some(r => Number(r.id) === retById);
-    if (isRetByAllowed) {
-      form.forwarded_to_id = retById;
+    // ឆ្លងសារដើមឡើងវិញ៖ ជ្រើសថ្នាក់ដឹកនាំដំបូងពីជុំទី ១ ជាលំនាំដើម (មិនមែនជ្រើសអ្នកបញ្ជូនត្រឡប់ថ្នាក់ខ្ពស់ទេ!)
+    if (Number(doc.drafted_by) === Number(userStore.id)) {
+      form.forwarded_to_id = pickRestartInitialRecipientId(doc);
     } else if (availableRecipients.value.length === 1) {
       form.forwarded_to_id = availableRecipients.value[0].id;
     } else {
@@ -3242,13 +3854,19 @@ const openEditModal = async (doc) => {
   showCreateModal.value = true;
 
   try {
-    const detailRes = await apiGetOutboundDetail(doc.id);
+    const detailRes = await apiGetOutboundDocument(doc.id);
     if (detailRes.data?.data) {
       const fullDoc = detailRes.data.data;
       currentEditingDoc.value = fullDoc;
       currentEditingApprovals.value = fullDoc.approvals || [];
       if (fullDoc.response_number) {
         form.response_number = fullDoc.response_number;
+      }
+      if (fullDoc.status === 'RETURNED' && Number(fullDoc.drafted_by) === Number(userStore.id)) {
+        const validIds = editFormRecipients.value.map((r) => Number(r.id));
+        if (!form.forwarded_to_id || !validIds.includes(Number(form.forwarded_to_id))) {
+          form.forwarded_to_id = pickRestartInitialRecipientId(fullDoc);
+        }
       }
       const fullLinked = getLinkedInboundDocs(fullDoc);
       if (fullLinked.length > 0) {
@@ -3289,6 +3907,28 @@ const submitForm = async (isDraft, willForward = true) => {
   if (!isDraft && willForward && !form.forwarded_to_id) {
     Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត!' });
     return;
+  }
+
+  // Warn if drafter is resubmitting a RETURNED PDF document without selecting a newly revised PDF file
+  if (
+    isReturnedDrafterResubmit.value
+    && createMode.value === 'PDF_UPLOAD'
+    && !isDraft
+    && willForward
+    && !selectedFile.value
+  ) {
+    const confirmNoNewPdf = await Swal.fire({
+      icon: 'question',
+      title: 'មិនទាន់បានបង្ហោះ PDF កំណែថ្មី',
+      text: 'លោកអ្នកមិនទាន់បានជ្រើសឯកសារ PDF កំណែថ្មីដែលបានកែសម្រួលជំនួសទេ។ តើលោកអ្នកចង់បន្តដាក់ស្នើឆ្លងសារដើមឡើងវិញដោយប្រើឯកសារ PDF បច្ចុប្បន្នមែនឬ?',
+      showCancelButton: true,
+      confirmButtonText: 'បាទ/ចាស បន្តដាក់ស្នើ',
+      cancelButtonText: 'ត្រឡប់ទៅជ្រើស PDF ថ្មី',
+      confirmButtonColor: '#007bff',
+    });
+    if (!confirmNoNewPdf.isConfirmed) {
+      return;
+    }
   }
 
   submitting.value = true;
@@ -3473,7 +4113,7 @@ const onReviewActionChange = (newAction) => {
   }
 };
 
-const openReviewActionModal = (doc) => {
+const openReviewActionModal = async (doc) => {
   if (!canReview(doc)) {
     Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចចុះហត្ថលេខា និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
     return;
@@ -3497,6 +4137,16 @@ const openReviewActionModal = (doc) => {
   reviewForm.placement = 'AUTO';
   reviewForm.sign_date = getShortKhmerDateString(new Date());
   showReviewModal.value = true;
+
+  // Fetch full detail (including latest revisions & approvals) so leader can view previous marked-up PDF revisions
+  try {
+    const res = await apiGetOutboundDocument(doc.id);
+    if (res.data?.data && currentReviewDoc.value?.id === doc.id) {
+      currentReviewDoc.value = res.data.data;
+    }
+  } catch (e) {
+    console.error('Failed to refresh review doc detail:', e);
+  }
 };
 
 const isReviewWorkingV2 = computed(() => (reviewWorkingHtml.value || '').includes('data-doc-v="2"'));
@@ -4064,9 +4714,11 @@ const openViewModal = async (doc) => {
   previewAsPages.value = true;
   viewDocGuides.value = [];
   viewTab.value = 'doc';
+  activeViewPdfRevId.value = null;
   clearViewPdfBlobUrl();
+  clearPdfCompareBlobUrls();
   if (isPdfOutboundDoc(doc) && doc.file_path) {
-    loadViewPdfBlob(doc.id, 'view');
+    loadViewPdfBlob(doc.id, 'view', null);
   }
   showViewModal.value = true;
 
@@ -4079,13 +4731,20 @@ const openViewModal = async (doc) => {
       }
       currentViewDoc.value = full;
       originalContentBackup.value = full.content || '';
-      if (res.data.data.revisions?.length >= 2) {
-        const sorted = [...res.data.data.revisions].sort((a, b) => a.revision_number - b.revision_number);
-        selectedFromRevId.value = sorted[sorted.length - 2].id;
-        selectedToRevId.value = sorted[sorted.length - 1].id;
-      } else if (res.data.data.revisions?.length === 1) {
-        selectedFromRevId.value = res.data.data.revisions[0].id;
-        selectedToRevId.value = res.data.data.revisions[0].id;
+      const isPdf = isPdfOutboundDoc(full);
+      const revList = isPdf ? getPdfRevisions(full) : [...(full.revisions || [])].sort((a, b) => a.revision_number - b.revision_number);
+      if (revList.length >= 2) {
+        const latestRev = revList[revList.length - 1];
+        const latestRetRev = isPdf ? getLatestReturnPdfRevision(full) : null;
+        if (latestRetRev && Number(latestRetRev.id) !== Number(latestRev.id)) {
+          selectedFromRevId.value = latestRetRev.id;
+        } else {
+          selectedFromRevId.value = revList[revList.length - 2].id;
+        }
+        selectedToRevId.value = latestRev.id;
+      } else if (revList.length === 1) {
+        selectedFromRevId.value = revList[0].id;
+        selectedToRevId.value = revList[0].id;
       }
     }
   } catch (err) {
@@ -4501,6 +5160,10 @@ onUnmounted(() => {
     cleanupPreviewDraggable();
     cleanupPreviewDraggable = null;
   }
+  clearSelectedFilePreviewUrl();
+  clearViewPdfBlobUrl();
+  clearRefPdfBlobUrl();
+  clearPdfCompareBlobUrls();
 });
 </script>
 

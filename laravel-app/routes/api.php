@@ -208,6 +208,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
             Route::post('/{id}/cancel', [OutboundDocumentController::class, 'cancel']);
             Route::get('/{id}/download-file', [OutboundDocumentController::class, 'downloadFile']);
             Route::get('/{id}/view-file', [OutboundDocumentController::class, 'viewFile']);
+            Route::get('/{id}/revisions/{revisionId}/view-file', [OutboundDocumentController::class, 'viewRevisionFile']);
+            Route::get('/{id}/revisions/{revisionId}/download-file', [OutboundDocumentController::class, 'downloadRevisionFile']);
             Route::delete('/{id}', [OutboundDocumentController::class, 'destroy']);
         });
     });

@@ -147,6 +147,37 @@ class WorkflowRecipientService
     }
 
     /**
+     * Check whether the document has been RETURNED and still lacks a fresh Unit Head FORWARD in the current round.
+     */
+    public static function needsFreshUnitHeadApprovalInCurrentRound(InboundDocumentResponse $response): bool
+    {
+        if (!$response->id) {
+            return false;
+        }
+
+        $latestReturn = $response->approvals()
+            ->where('action', 'RETURN')
+            ->orderByDesc('id')
+            ->first();
+
+        if (!$latestReturn) {
+            return false;
+        }
+
+        $forwardApprovalsAfterReturn = $response->approvals()
+            ->with('user.position')
+            ->where('id', '>', $latestReturn->id)
+            ->whereIn('action', ['FORWARD', 'SUBMIT'])
+            ->get();
+
+        $unitHeadForwardedInCurrentRound = $forwardApprovalsAfterReturn->contains(
+            fn($app) => $app->user && DocumentNumberService::isUnitHead($app->user, $response)
+        );
+
+        return !$unitHeadForwardedInCurrentRound;
+    }
+
+    /**
      * Server-side validation of a document forward
      */
     public static function validateForward(User $sender, User $target, InboundDocumentResponse $response): void
@@ -156,12 +187,50 @@ class WorkflowRecipientService
             abort(403, 'លោកអ្នកមិនមានសិទ្ធិបញ្ជូនឯកសារទៅកាន់បុគ្គលនេះឡើយ (តាមការកំណត់ Workflow Sending Config)!');
         }
 
-        // 2. Hard guard: un-numbered document cannot leave its issuing unit unless forwarded by the Unit Head
-        if ($response->number_seq === null) {
+        // 2. Restart-from-beginning Starting Stage Guard (Option A):
+        // ពេលអ្នកបង្កើតដាក់ស្នើឡើងវិញក្រោយឯកសារត្រូវបាន RETURN ត្រូវឆ្លងចាប់ផ្ដើមពីដំណាក់កាលដំបូងដូចជុំទី ១
+        if ($response->id && $response->status === 'RETURNED' && (int) $response->drafted_by === (int) $sender->id) {
+            $firstSubmit = $response->approvals()
+                ->with('forwardedTo.position')
+                ->where('action', 'SUBMIT')
+                ->where('user_id', $sender->id)
+                ->whereNotNull('forwarded_to_id')
+                ->orderBy('id', 'asc')
+                ->first();
+
+            $initialTargetLevel = $firstSubmit?->forwardedTo?->position
+                ? (int) $firstSubmit->forwardedTo->position->level
+                : null;
+            $targetLevel = $target->position ? (int) $target->position->level : 99;
+
+            if ($initialTargetLevel !== null && $initialTargetLevel >= 6) {
+                $hasActiveOfficeSuperior = self::allowedRecipientsQuery($sender)
+                    ->where('positions.level', '>=', 6)
+                    ->exists();
+                if ($hasActiveOfficeSuperior && $targetLevel < 6) {
+                    abort(422, 'ឯកសារកែសម្រួលថ្មីត្រូវឆ្លងសារដើមឡើងវិញតាមលំដាប់ថ្នាក់ (សូមដាក់ស្នើឆ្លងថ្នាក់ការិយាល័យជាមុនសិនដូចជុំទី ១)!');
+                }
+            } elseif ($initialTargetLevel !== null && $initialTargetLevel >= 3 && $initialTargetLevel <= 5) {
+                $hasActiveDeptSuperior = self::allowedRecipientsQuery($sender)
+                    ->whereBetween('positions.level', [3, 5])
+                    ->exists();
+                if ($hasActiveDeptSuperior && $targetLevel < 3) {
+                    abort(422, 'ឯកសារកែសម្រួលថ្មីត្រូវឆ្លងសារដើមឡើងវិញតាមលំដាប់ថ្នាក់ (សូមដាក់ស្នើឆ្លងថ្នាក់នាយកដ្ឋានជាមុនសិនដូចជុំទី ១)!');
+                }
+            }
+        }
+
+        // 3. Hard guard: un-numbered document OR returned document in a new round cannot leave its issuing unit
+        // unless forwarded by the Unit Head in the current round
+        $needsFreshUnitHead = self::needsFreshUnitHeadApprovalInCurrentRound($response);
+        if ($response->number_seq === null || $needsFreshUnitHead) {
             $isHead = DocumentNumberService::isUnitHead($sender, $response);
             $isLeaving = DocumentNumberService::isLeavingUnit($response, $target);
 
             if (!$isHead && $isLeaving) {
+                if ($needsFreshUnitHead && $response->number_seq !== null) {
+                    abort(422, 'ឯកសារកែសម្រួលថ្មីត្រូវឆ្លងការពិនិត្យ និងចុះហត្ថលេខាពីប្រធានអង្គភាពសារដើមឡើងវិញជាមុនសិន មុននឹងបញ្ជូនចេញក្រៅអង្គភាព!');
+                }
                 abort(422, 'សេចក្តីព្រាងឯកសារនេះមិនទាន់ត្រូវបានចុះហត្ថលេខាដោយប្រធានអង្គភាពចេញលិខិតនៅឡើយទេ មិនអាចបញ្ជូនចេញក្រៅអង្គភាពបានឡើយ!');
             }
         }
