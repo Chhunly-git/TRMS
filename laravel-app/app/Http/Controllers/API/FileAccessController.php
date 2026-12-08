@@ -25,11 +25,11 @@ class FileAccessController extends Controller
             abort(403, 'Unauthorized file path');
         }
 
-        if (!StorageService::exists($path)) {
+        $response = StorageService::responseIfExists($path);
+        if (!$response) {
             abort(404, 'File not found');
         }
 
-        $response = StorageService::response($path);
         $response->headers->set('Cache-Control', 'private, max-age=1800');
 
         return $response;

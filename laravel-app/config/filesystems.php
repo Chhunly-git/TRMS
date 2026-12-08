@@ -56,6 +56,10 @@ return [
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', true),
+            'http' => [
+                'connect_timeout' => 3,
+                'timeout' => 10,
+            ],
             'throw' => false,
             'report' => false,
         ],
@@ -69,6 +73,10 @@ return [
             'url' => env('AWS_URL', 'http://localhost:9000/trms-bucket'),
             'endpoint' => env('AWS_ENDPOINT', 'http://minio-service:9000'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', true),
+            'http' => [
+                'connect_timeout' => 3,
+                'timeout' => 10,
+            ],
             'throw' => false,
             'report' => false,
         ],
