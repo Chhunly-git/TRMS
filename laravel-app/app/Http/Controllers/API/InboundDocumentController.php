@@ -201,19 +201,35 @@ class InboundDocumentController extends Controller
                     }
                 });
         } elseif ($tab === 'doing') {
+            $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+            $isOfficeChief = in_array($viewerPosLevel, [6, 7], true);
+            $isDeptLeader = ($viewerPosLevel <= 5);
             $query->where('status', '!=', 'COMPLETED')
-                ->where(function ($q) use ($viewer, $isDg, $isAssistant) {
+                ->where(function ($q) use ($viewer, $isDg, $isAssistant, $isOfficeChief, $isDeptLeader) {
                     if ($isDg) {
                         $q->whereNull('dispatched_at');
                     } elseif ($isAssistant) {
                         $q->whereNull('dispatched_at')->whereNull('assistant_reviewed_at');
                     } else {
                         $q->where('target_user_id', $viewer->id)
-                          ->orWhereHas('assignments', function ($aq) use ($viewer) {
-                              $aq->where(function ($sub) use ($viewer) {
+                          ->orWhereHas('assignments', function ($aq) use ($viewer, $isOfficeChief, $isDeptLeader) {
+                              $aq->where(function ($sub) use ($viewer, $isOfficeChief, $isDeptLeader) {
                                   $sub->where('user_id', $viewer->id);
-                                  if ($viewer->office_id) $sub->orWhere('office_id', $viewer->office_id);
-                                  if ($viewer->department_id) $sub->orWhere('department_id', $viewer->department_id);
+                                  if ($viewer->office_id && $isOfficeChief) {
+                                      $sub->orWhere(function ($oq) use ($viewer) {
+                                          $oq->where('target_type', 'OFFICE')
+                                             ->where('office_id', $viewer->office_id)
+                                             ->whereNull('user_id');
+                                      });
+                                  }
+                                  if ($viewer->department_id && $isDeptLeader) {
+                                      $sub->orWhere(function ($dq) use ($viewer) {
+                                          $dq->where('target_type', 'DEPARTMENT')
+                                             ->where('department_id', $viewer->department_id)
+                                             ->whereNull('office_id')
+                                             ->whereNull('user_id');
+                                      });
+                                  }
                               })->where('status', 'PENDING')
                                 ->where('assigned_by', '!=', $viewer->id);
                           });
@@ -383,20 +399,35 @@ class InboundDocumentController extends Controller
             ->whereNotIn('status', ['COMPLETED', 'CANCELLED'])
             ->count();
 
+        $isOfficeChiefStats = in_array($viewerPosLevel, [6, 7], true);
+        $isDeptLeaderStats = ($viewerPosLevel <= 5);
         $tabDoingCount = (clone $baseAccessibleQuery)
             ->where('status', '!=', 'COMPLETED')
-            ->where(function ($q) use ($viewer, $isDg, $isAssistant) {
+            ->where(function ($q) use ($viewer, $isDg, $isAssistant, $isOfficeChiefStats, $isDeptLeaderStats) {
                 if ($isDg) {
                     $q->whereNull('dispatched_at');
                 } elseif ($isAssistant) {
                     $q->whereNull('dispatched_at')->whereNull('assistant_reviewed_at');
                 } else {
                     $q->where('target_user_id', $viewer->id)
-                      ->orWhereHas('assignments', function ($aq) use ($viewer) {
-                          $aq->where(function ($sub) use ($viewer) {
+                      ->orWhereHas('assignments', function ($aq) use ($viewer, $isOfficeChiefStats, $isDeptLeaderStats) {
+                          $aq->where(function ($sub) use ($viewer, $isOfficeChiefStats, $isDeptLeaderStats) {
                               $sub->where('user_id', $viewer->id);
-                              if ($viewer->office_id) $sub->orWhere('office_id', $viewer->office_id);
-                              if ($viewer->department_id) $sub->orWhere('department_id', $viewer->department_id);
+                              if ($viewer->office_id && $isOfficeChiefStats) {
+                                  $sub->orWhere(function ($oq) use ($viewer) {
+                                      $oq->where('target_type', 'OFFICE')
+                                         ->where('office_id', $viewer->office_id)
+                                         ->whereNull('user_id');
+                                  });
+                              }
+                              if ($viewer->department_id && $isDeptLeaderStats) {
+                                  $sub->orWhere(function ($dq) use ($viewer) {
+                                      $dq->where('target_type', 'DEPARTMENT')
+                                         ->where('department_id', $viewer->department_id)
+                                         ->whereNull('office_id')
+                                         ->whereNull('user_id');
+                                  });
+                              }
                           })->where('status', 'PENDING')
                             ->where('assigned_by', '!=', $viewer->id);
                       });
@@ -579,17 +610,18 @@ class InboundDocumentController extends Controller
                 });
 
                 // 5. Assigned to this office (not yet delegated to a specific officer)
-                // Only for Office Chief / Acting / Deputy Chief (level <= 8) or Admin
-                $isOfficeChief = ($viewerPosLevel <= 8);
+                // មានតែប្រធានការិយាល័យ (Level 6) ឬប្រធានស្តីទីការិយាល័យ (Level 7) ឬ Admin ប៉ុណ្ណោះ
+                $isOfficeChief = in_array($viewerPosLevel, [6, 7], true);
                 if ($viewer->office_id && ($isOfficeChief || $isAdmin)) {
                     $q->orWhere(function ($oq) use ($viewer) {
                         $oq->where('target_office_id', $viewer->office_id)
                            ->whereNull('target_user_id');
                     });
                     $q->orWhereHas('assignments', function ($aq) use ($viewer) {
-                        $aq->where('office_id', $viewer->office_id)
+                        $aq->where('target_type', 'OFFICE')
+                           ->where('office_id', $viewer->office_id)
                            ->whereNull('user_id')
-                           ->whereNotIn('status', ['COMPLETED']);
+                           ->whereNotIn('status', ['COMPLETED', 'RECALLED']);
                     });
                 }
 
@@ -603,7 +635,9 @@ class InboundDocumentController extends Controller
                            ->whereNull('target_user_id');
                     });
                     $q->orWhereHas('assignments', function ($aq) use ($viewer) {
-                        $aq->where('department_id', $viewer->department_id)
+                        $aq->where('target_type', 'DEPARTMENT')
+                           ->where('department_id', $viewer->department_id)
+                           ->whereNull('office_id')
                            ->whereNull('user_id')
                            ->whereNotIn('status', ['COMPLETED', 'RECALLED']);
                     });
@@ -1844,21 +1878,24 @@ class InboundDocumentController extends Controller
 
         $isDeptDirector = ($viewerPosLevel <= 4) && !empty($viewer->department_id);
         $isDeptLeader = ($viewerPosLevel <= 5) && !empty($viewer->department_id);
-        $isOfficeLeader = ($viewerPosLevel <= 8) && !empty($viewer->office_id); // Head of Division (6), Acting (7), Deputy Head (8)
-        $isDirectlyAssigned = ((int)$doc->target_user_id === (int)$viewer->id)
-            || $doc->assignments->contains(fn($a) => (int)$a->user_id === (int)$viewer->id);
+        $isOfficeChief = in_array($viewerPosLevel, [6, 7], true) && !empty($viewer->office_id); // មានតែប្រធានការិយាល័យ (6) ឬប្រធានស្តីទី (7) ប៉ុណ្ណោះសម្រាប់ចំណារចូលការិយាល័យ
+        $isOfficeLeader = ($viewerPosLevel <= 8) && !empty($viewer->office_id); // ប្រើសម្រាប់លំដាប់ក្រោមឱវាទក្នុងការិយាល័យពេលអនុប្រធាន (8) ត្រូវបានចំណារចំឈ្មោះផ្ទាល់
 
-        $hasDeptAssignment = $doc->assignments->contains(fn($a) => (int)$a->department_id === (int)$viewer->department_id);
-        $hasOfficeAssignment = $doc->assignments->contains(fn($a) => (int)$a->office_id === (int)$viewer->office_id);
+        $activeDocAssignments = $doc->assignments->filter(fn($a) => $a->status !== 'RECALLED');
+        $isDirectlyAssigned = ((int)$doc->target_user_id === (int)$viewer->id)
+            || $activeDocAssignments->contains(fn($a) => $a->target_type === 'USER' && (int)$a->user_id === (int)$viewer->id);
+
+        $hasDeptAssignment = $activeDocAssignments->contains(fn($a) => $a->target_type === 'DEPARTMENT' && (int)$a->department_id === (int)$viewer->department_id);
+        $hasOfficeAssignment = $activeDocAssignments->contains(fn($a) => $a->target_type === 'OFFICE' && (int)$a->office_id === (int)$viewer->office_id);
 
         $isAuthorized = $isSuper
             || $isWgLeader
             || ($isDeptLeader && (
-                (int)$doc->target_department_id === (int)$viewer->department_id
+                ($activeDocAssignments->isEmpty() && (int)$doc->target_department_id === (int)$viewer->department_id)
                 || $hasDeptAssignment
             ))
-            || ($isOfficeLeader && (
-                (int)$doc->target_office_id === (int)$viewer->office_id
+            || ($isOfficeChief && (
+                ($activeDocAssignments->isEmpty() && (int)$doc->target_office_id === (int)$viewer->office_id)
                 || $hasOfficeAssignment
             ))
             || $isDirectlyAssigned;

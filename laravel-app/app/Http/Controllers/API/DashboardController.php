@@ -152,28 +152,30 @@ class DashboardController extends Controller
             $myOverdueCount = 0;
             $recentTodoDocs = collect();
         } else {
-            // User's To-Do Documents Query
+            // User's To-Do Documents Query (strictly bounded by InboundDocument::accessibleByViewer)
             $myTodoQuery = $this->buildMyTodoQuery($viewer);
             $myTodoCount = (clone $myTodoQuery)->count();
 
-            // User's Done Documents Count
-            $myDoneCount = InboundDocument::where(function ($q) use ($viewer) {
-                $q->where('acknowledged_by', $viewer->id)
-                    ->orWhere(function ($q2) use ($viewer) {
-                        $q2->where('status', 'COMPLETED')
-                           ->where('target_user_id', $viewer->id);
-                    })
-                    ->orWhereHas('responses', function ($rq) use ($viewer) {
-                        $rq->where('drafted_by', $viewer->id);
-                    })
-                    ->orWhereHas('responses.approvals', function ($aq) use ($viewer) {
-                        $aq->where('user_id', $viewer->id);
-                    })
-                    ->orWhereHas('movements', function ($mq) use ($viewer) {
-                        $mq->where('user_id', $viewer->id)
-                           ->whereIn('action', ['FORWARDED', 'DISPATCHED', 'DG_ANNOTATED', 'ACKNOWLEDGED']);
-                    });
-            })->count();
+            // User's Done Documents Count (strictly bounded by InboundDocument::accessibleByViewer)
+            $myDoneCount = InboundDocument::query()
+                ->accessibleByViewer($viewer)
+                ->where(function ($q) use ($viewer) {
+                    $q->where('acknowledged_by', $viewer->id)
+                        ->orWhere(function ($q2) use ($viewer) {
+                            $q2->where('status', 'COMPLETED')
+                               ->where('target_user_id', $viewer->id);
+                        })
+                        ->orWhereHas('responses', function ($rq) use ($viewer) {
+                            $rq->where('drafted_by', $viewer->id);
+                        })
+                        ->orWhereHas('responses.approvals', function ($aq) use ($viewer) {
+                            $aq->where('user_id', $viewer->id);
+                        })
+                        ->orWhereHas('movements', function ($mq) use ($viewer) {
+                            $mq->where('user_id', $viewer->id)
+                               ->whereIn('action', ['FORWARDED', 'DISPATCHED', 'DG_ANNOTATED', 'ACKNOWLEDGED']);
+                        });
+                })->count();
 
             // User's Due Soon and Overdue in To-Do list
             $myDueSoonCount = (clone $myTodoQuery)
@@ -208,28 +210,35 @@ class DashboardController extends Controller
                 ]);
         }
 
-        // System-wide statistics for Admin / Leadership
+        // System-wide statistics for Admin / DG (Level 1), and Workflow-scoped overview for Deputy DG (Level 2)
         $adminStats = [];
-        if ($isAdmin || ($viewer->position && (int) $viewer->position->level <= 2)) {
-            $totalActive = InboundDocument::whereNotIn('status', ['COMPLETED', 'CANCELLED'])->count();
-            $receptionPending = InboundDocument::whereIn('status', ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT'])->count();
-            $dgPending = InboundDocument::where('status', 'SUBMITTED_TO_DG')->count();
-            $dgAnnotated = InboundDocument::where('status', 'DG_ANNOTATED')->count();
-            $inResponse = InboundDocument::where('status', 'IN_RESPONSE_PROGRESS')->count();
-            $dispatched = InboundDocument::where('status', 'DISPATCHED')->count();
-            $completed = InboundDocument::where('status', 'COMPLETED')->count();
+        $posLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        if ($isAdmin || $posLevel <= 2) {
+            // Admin & DG (Level 1) see full organization; Deputy DG (Level 2) strictly obeys DocumentWorkflowConfig!
+            $overviewBase = ($isAdmin || $posLevel === 1)
+                ? InboundDocument::query()
+                : InboundDocument::query()->accessibleByViewer($viewer);
 
-            $systemDueSoon = InboundDocument::whereNotIn('status', ['COMPLETED', 'CANCELLED'])
+            $totalActive = (clone $overviewBase)->whereNotIn('status', ['COMPLETED', 'CANCELLED'])->count();
+            $receptionPending = (clone $overviewBase)->whereIn('status', ['RECEPTION_DRAFT', 'SUBMITTED_TO_ASSISTANT'])->count();
+            $dgPending = (clone $overviewBase)->where('status', 'SUBMITTED_TO_DG')->count();
+            $dgAnnotated = (clone $overviewBase)->where('status', 'DG_ANNOTATED')->count();
+            $inResponse = (clone $overviewBase)->where('status', 'IN_RESPONSE_PROGRESS')->count();
+            $dispatched = (clone $overviewBase)->where('status', 'DISPATCHED')->count();
+            $completed = (clone $overviewBase)->where('status', 'COMPLETED')->count();
+
+            $systemDueSoon = (clone $overviewBase)->whereNotIn('status', ['COMPLETED', 'CANCELLED'])
                 ->whereNotNull('deadline')
                 ->whereBetween('deadline', [$todayDateStr, $threeDaysLaterStr])
                 ->count();
 
-            $systemOverdue = InboundDocument::whereNotIn('status', ['COMPLETED', 'CANCELLED'])
+            $systemOverdue = (clone $overviewBase)->whereNotIn('status', ['COMPLETED', 'CANCELLED'])
                 ->whereNotNull('deadline')
                 ->where('deadline', '<', $todayDateStr)
                 ->count();
 
-            $recentInbound = InboundDocument::with(['targetDepartment:id,name_kh', 'targetOffice:id,name_kh', 'targetUser:id,name,name_kh'])
+            $recentInbound = (clone $overviewBase)
+                ->with(['targetDepartment:id,name_kh', 'targetOffice:id,name_kh', 'targetUser:id,name,name_kh'])
                 ->orderBy('id', 'desc')
                 ->take(6)
                 ->get([
@@ -247,7 +256,7 @@ class DashboardController extends Controller
 
             $adminStats = [
                 'total_active' => $totalActive,
-                'total_all' => InboundDocument::count(),
+                'total_all' => (clone $overviewBase)->count(),
                 'reception_pending' => $receptionPending,
                 'dg_pending' => $dgPending,
                 'dg_annotated' => $dgAnnotated,
@@ -271,16 +280,27 @@ class DashboardController extends Controller
     }
 
     /**
-     * Build My To-Do query matching InboundDocumentController logic
+     * Build My To-Do query matching InboundDocumentController::scopeMyTodo() + accessibleByViewer()
      */
     protected function buildMyTodoQuery($viewer)
     {
-        $isDg = ($viewer->position && (int) $viewer->position->level === 1);
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isDg = ($viewerPosLevel === 1);
         $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
         $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
+        $isOfficeChief = in_array($viewerPosLevel, [6, 7], true);
+        $isDeptLeader = ($viewerPosLevel <= 5);
 
-        return InboundDocument::whereNotIn('status', ['COMPLETED', 'CANCELLED'])
-            ->where(function ($q) use ($viewer, $isDg, $isAssistant, $isReceptionist) {
+        $userWgIds = \App\Models\WorkingGroupMember::where('user_id', $viewer->id)
+            ->where('status', 'ACTIVE')
+            ->pluck('working_group_id')
+            ->toArray();
+
+        // CRITICAL: Always enforce InboundDocument::accessibleByViewer($viewer) so Dashboard NEVER leaks unauthorized docs!
+        return InboundDocument::query()
+            ->accessibleByViewer($viewer)
+            ->whereNotIn('status', ['COMPLETED', 'CANCELLED'])
+            ->where(function ($q) use ($viewer, $isDg, $isAssistant, $isReceptionist, $isOfficeChief, $isDeptLeader, $userWgIds) {
                 if ($isReceptionist) {
                     $q->orWhere('status', 'RECEPTION_DRAFT');
                 }
@@ -290,21 +310,53 @@ class DashboardController extends Controller
                 if ($isDg) {
                     $q->orWhere('status', 'SUBMITTED_TO_DG');
                 }
+
+                // 1. Assigned specifically to this user
                 $q->orWhere('target_user_id', $viewer->id);
-                if ($viewer->office_id) {
+                $q->orWhereHas('assignments', function ($aq) use ($viewer) {
+                    $aq->where('user_id', $viewer->id)
+                       ->whereNotIn('status', ['COMPLETED', 'RECALLED']);
+                });
+
+                // 2. Assigned to this office (ONLY Office Chief L6 / Acting Chief L7 — NOT Deputy Chief L8 or Officer L9!)
+                if ($viewer->office_id && $isOfficeChief) {
                     $q->orWhere(function ($oq) use ($viewer) {
                         $oq->where('target_office_id', $viewer->office_id)
                            ->whereNull('target_user_id');
                     });
+                    $q->orWhereHas('assignments', function ($aq) use ($viewer) {
+                        $aq->where('target_type', 'OFFICE')
+                           ->where('office_id', $viewer->office_id)
+                           ->whereNull('user_id')
+                           ->whereNotIn('status', ['COMPLETED', 'RECALLED']);
+                    });
                 }
-                $isDeptDirector = ($viewer->position && (int)$viewer->position->level <= 4);
-                if ($viewer->department_id && ($isDeptDirector || empty($viewer->office_id))) {
+
+                // 3. Assigned to this department (ONLY Department Leadership L<=5)
+                if ($viewer->department_id && $isDeptLeader) {
                     $q->orWhere(function ($dq) use ($viewer) {
                         $dq->where('target_department_id', $viewer->department_id)
                            ->whereNull('target_office_id')
                            ->whereNull('target_user_id');
                     });
+                    $q->orWhereHas('assignments', function ($aq) use ($viewer) {
+                        $aq->where('target_type', 'DEPARTMENT')
+                           ->where('department_id', $viewer->department_id)
+                           ->whereNull('office_id')
+                           ->whereNull('user_id')
+                           ->whereNotIn('status', ['COMPLETED', 'RECALLED']);
+                    });
                 }
+
+                // 4. Assigned to an active Working Group of this user
+                if (!empty($userWgIds)) {
+                    $q->orWhereHas('assignments', function ($aq) use ($userWgIds) {
+                        $aq->whereIn('working_group_id', $userWgIds)
+                           ->whereNotIn('status', ['COMPLETED', 'RECALLED']);
+                    });
+                }
+
+                // 5. Active outbound response review or returned draft
                 $q->orWhereHas('responses', function ($rq) use ($viewer) {
                     $rq->where(function ($subRq) use ($viewer) {
                         $subRq->where('current_approver_id', $viewer->id)

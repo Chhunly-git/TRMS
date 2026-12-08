@@ -271,7 +271,7 @@ class InboundDocument extends Model
                 });
             }
 
-            // 5. SUBORDINATES: Can view own documents + subordinates in their unit
+            // 5. SUBORDINATES: Can view own documents + own unit-head assignments + subordinates in their unit
             if ($wfConfig->view_type === 'SUBORDINATES') {
                 return $query->where(function ($q) use ($viewer, $viewerPosLevel) {
                     $q->where('target_user_id', $viewer->id)
@@ -293,6 +293,20 @@ class InboundDocument extends Model
                               elseif ($viewer->department_id) $sq->where('department_id', $viewer->department_id);
                           })->whereHas('position', fn($pq) => $pq->where('level', '>', $viewerPosLevel));
                       });
+
+                    // ប្រធានការិយាល័យ (L6) / ប្រធានស្តីទីការិយាល័យ (L7) ត្រូវមើលឃើញឯកសារដែលចំណារចូលការិយាល័យរបស់ខ្លួន
+                    if (in_array($viewerPosLevel, [6, 7], true) && !empty($viewer->office_id)) {
+                        $q->orWhere('target_office_id', $viewer->office_id)
+                          ->orWhereHas('assignments', fn($aq) => $aq->where('target_type', 'OFFICE')->where('office_id', $viewer->office_id));
+                    }
+
+                    // ថ្នាក់ដឹកនាំនាយកដ្ឋាន (L<=5) ត្រូវមើលឃើញឯកសារដែលចំណារចូលនាយកដ្ឋាន ឬការិយាល័យក្រោមឱវាទខ្លួន
+                    if ($viewerPosLevel <= 5 && !empty($viewer->department_id)) {
+                        $q->orWhere('target_department_id', $viewer->department_id)
+                          ->orWhereHas('assignments', fn($aq) => $aq->where('target_type', 'DEPARTMENT')->where('department_id', $viewer->department_id))
+                          ->orWhereHas('targetOffice', fn($oq) => $oq->where('department_id', $viewer->department_id))
+                          ->orWhereHas('assignments.office', fn($oq) => $oq->where('department_id', $viewer->department_id));
+                    }
                 });
             }
 

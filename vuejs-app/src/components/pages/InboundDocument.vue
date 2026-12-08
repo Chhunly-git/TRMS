@@ -4445,8 +4445,9 @@ const canForward = (doc) => {
     if (wgPending || activeAssignments.length === 0) return true;
   }
 
-  // 3. Office leadership (Level <= 8): scoped strictly to THIS user's OWN office branch!
-  if (userLevel <= 8 && userOfficeId) {
+  // 3. Office Chief / Acting Chief (Level 6-7 ONLY): scoped strictly to THIS user's OWN office branch!
+  // អនុប្រធានការិយាល័យ (Level 8) មិនអាចចំណារបន្តលើចំណារចូលការិយាល័យទេ (លុះត្រាតែចំណារចំឈ្មោះផ្ទាល់នៅចំណុចទី ១)
+  if ((userLevel === 6 || userLevel === 7) && userOfficeId) {
     const myOfficeAssignments = activeAssignments.filter(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId);
     const myOfficePending = myOfficeAssignments.some(a => a.status === 'PENDING');
     const hasMyOfficeOfficers = activeAssignments.some(a => a.target_type === 'USER' && Number(a.office_id || a.office?.id) === userOfficeId);

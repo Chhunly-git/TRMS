@@ -325,9 +325,9 @@ class TelegramService
             if ($a->user_id && $a->user) {
                 $recipients->push($a->user);
             }
-            if ($a->office_id) {
+            if ($a->office_id && $a->target_type === 'OFFICE') {
                 $officeHeads = User::where('office_id', $a->office_id)
-                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7, 8]))
+                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7]))
                     ->whereNotNull('telegram_chat_id')
                     ->get();
                 $recipients = $recipients->merge($officeHeads);
@@ -362,7 +362,7 @@ class TelegramService
                 $recipients = $recipients->merge($deptHeads);
             } elseif ($doc->target_type === 'OFFICE' && $doc->target_office_id) {
                 $officeHeads = User::where('office_id', $doc->target_office_id)
-                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7, 8]))
+                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7]))
                     ->whereNotNull('telegram_chat_id')
                     ->get();
                 $recipients = $recipients->merge($officeHeads);
