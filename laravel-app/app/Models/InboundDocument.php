@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -170,9 +172,233 @@ class InboundDocument extends Model
         return $this->hasMany(InboundDocumentResponse::class, 'inbound_document_id')->orderBy('id', 'desc');
     }
 
+    public function linkedResponses(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            InboundDocumentResponse::class,
+            'inbound_document_response_links',
+            'inbound_document_id',
+            'response_id'
+        )->withPivot('order_index')->withTimestamps()->orderBy('inbound_document_responses.id', 'desc');
+    }
+
     public function latestResponse(): HasOne
     {
         return $this->hasOne(InboundDocumentResponse::class, 'inbound_document_id')->latestOfMany();
+    }
+
+    /**
+     * Single Source of Truth: Scope ឯកសារចូលដែលអ្នកប្រើប្រាស់មានសិទ្ធិមើល
+     * ប្រើរួមទាំងក្នុង InboundDocumentController និង OutboundDocumentController
+     */
+    public function scopeAccessibleByViewer(Builder $query, User $viewer): Builder
+    {
+        $viewer->loadMissing('position');
+        $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
+        $isDg = ($viewerPosLevel === 1);
+        $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
+
+        // អគ្គនាយក (DG - Level 1) និងជំនួយការអគ្គនាយក អាចមើលឃើញគ្រប់ឯកសារទាំងអស់ដោយស្វ័យប្រវត្តិ
+        if ($isDg || $isAssistant) {
+            return $query;
+        }
+
+        // Check explicit DocumentWorkflowConfig (View Type Group)
+        $wfConfig = DocumentWorkflowConfig::where('user_id', $viewer->id)->first();
+
+        if ($wfConfig) {
+            // 1. ALL: Full view across all documents in system
+            if ($wfConfig->view_type === 'ALL') {
+                return $query;
+            }
+
+            // 2. SELF_ONLY: Only documents assigned, drafted, registered, or acknowledged by the user
+            if ($wfConfig->view_type === 'SELF_ONLY') {
+                return $query->where(function ($q) use ($viewer) {
+                    $q->where('target_user_id', $viewer->id)
+                      ->orWhere('registered_by', $viewer->id)
+                      ->orWhere('acknowledged_by', $viewer->id)
+                      ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id))
+                      ->orWhereHas('responses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('linkedResponses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('movements', fn($mq) => $mq->where('user_id', $viewer->id));
+                });
+            }
+
+            // 3. DEPARTMENT: Can view all documents within their department
+            if ($wfConfig->view_type === 'DEPARTMENT') {
+                $deptIds = !empty($wfConfig->view_dept_ids) ? $wfConfig->view_dept_ids : array_filter([$viewer->department_id]);
+                return $query->where(function ($q) use ($viewer, $deptIds) {
+                    $q->where('target_user_id', $viewer->id)
+                      ->orWhere('registered_by', $viewer->id)
+                      ->orWhere('acknowledged_by', $viewer->id)
+                      ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id))
+                      ->orWhereHas('responses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('linkedResponses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('movements', fn($mq) => $mq->where('user_id', $viewer->id));
+
+                    if (!empty($deptIds)) {
+                        $q->orWhereIn('target_department_id', $deptIds)
+                          ->orWhereHas('assignments', fn($aq) => $aq->whereIn('department_id', $deptIds))
+                          ->orWhereHas('targetOffice', fn($oq) => $oq->whereIn('department_id', $deptIds))
+                          ->orWhereHas('assignments.office', fn($oq) => $oq->whereIn('department_id', $deptIds))
+                          ->orWhereHas('targetUser', fn($uq) => $uq->whereIn('department_id', $deptIds))
+                          ->orWhereHas('assignments.user', fn($uq) => $uq->whereIn('department_id', $deptIds))
+                          ->orWhereHas('responses', fn($rq) => $rq->whereIn('department_id', $deptIds));
+                    }
+                });
+            }
+
+            // 4. OFFICE: Can view all documents within their office
+            if ($wfConfig->view_type === 'OFFICE') {
+                $officeIds = !empty($wfConfig->view_office_ids) ? $wfConfig->view_office_ids : array_filter([$viewer->office_id]);
+                return $query->where(function ($q) use ($viewer, $officeIds) {
+                    $q->where('target_user_id', $viewer->id)
+                      ->orWhere('registered_by', $viewer->id)
+                      ->orWhere('acknowledged_by', $viewer->id)
+                      ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id))
+                      ->orWhereHas('responses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('linkedResponses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('movements', fn($mq) => $mq->where('user_id', $viewer->id));
+
+                    if (!empty($officeIds)) {
+                        $q->orWhereIn('target_office_id', $officeIds)
+                          ->orWhereHas('assignments', fn($aq) => $aq->whereIn('office_id', $officeIds))
+                          ->orWhereHas('targetUser', fn($uq) => $uq->whereIn('office_id', $officeIds))
+                          ->orWhereHas('assignments.user', fn($uq) => $uq->whereIn('office_id', $officeIds))
+                          ->orWhereHas('responses', fn($rq) => $rq->whereIn('office_id', $officeIds));
+                    }
+                });
+            }
+
+            // 5. SUBORDINATES: Can view own documents + subordinates in their unit
+            if ($wfConfig->view_type === 'SUBORDINATES') {
+                return $query->where(function ($q) use ($viewer, $viewerPosLevel) {
+                    $q->where('target_user_id', $viewer->id)
+                      ->orWhere('registered_by', $viewer->id)
+                      ->orWhere('acknowledged_by', $viewer->id)
+                      ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id))
+                      ->orWhereHas('responses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('linkedResponses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('movements', fn($mq) => $mq->where('user_id', $viewer->id))
+                      ->orWhereHas('targetUser', function ($uq) use ($viewer, $viewerPosLevel) {
+                          $uq->where(function ($sq) use ($viewer) {
+                              if ($viewer->office_id) $sq->where('office_id', $viewer->office_id);
+                              elseif ($viewer->department_id) $sq->where('department_id', $viewer->department_id);
+                          })->whereHas('position', fn($pq) => $pq->where('level', '>', $viewerPosLevel));
+                      })
+                      ->orWhereHas('assignments.user', function ($uq) use ($viewer, $viewerPosLevel) {
+                          $uq->where(function ($sq) use ($viewer) {
+                              if ($viewer->office_id) $sq->where('office_id', $viewer->office_id);
+                              elseif ($viewer->department_id) $sq->where('department_id', $viewer->department_id);
+                          })->whereHas('position', fn($pq) => $pq->where('level', '>', $viewerPosLevel));
+                      });
+                });
+            }
+
+            // 6. CUSTOM: Can view specific departments, offices, users, or working groups selected by admin
+            if ($wfConfig->view_type === 'CUSTOM') {
+                $customDeptIds = $wfConfig->view_dept_ids ?: [];
+                $customOfficeIds = $wfConfig->view_office_ids ?: [];
+                $customUserIds = $wfConfig->view_user_ids ?: [];
+                $customWgIds = $wfConfig->view_working_group_ids ?: [];
+
+                return $query->where(function ($q) use ($viewer, $customDeptIds, $customOfficeIds, $customUserIds, $customWgIds) {
+                    $q->where('target_user_id', $viewer->id)
+                      ->orWhere('registered_by', $viewer->id)
+                      ->orWhere('acknowledged_by', $viewer->id)
+                      ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id))
+                      ->orWhereHas('responses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('linkedResponses', fn($rq) => $rq->where('drafted_by', $viewer->id)->orWhere('current_approver_id', $viewer->id))
+                      ->orWhereHas('movements', fn($mq) => $mq->where('user_id', $viewer->id));
+
+                    if (!empty($customDeptIds)) {
+                        $q->orWhereIn('target_department_id', $customDeptIds)
+                          ->orWhereHas('assignments', fn($aq) => $aq->whereIn('department_id', $customDeptIds));
+                    }
+                    if (!empty($customOfficeIds)) {
+                        $q->orWhereIn('target_office_id', $customOfficeIds)
+                          ->orWhereHas('assignments', fn($aq) => $aq->whereIn('office_id', $customOfficeIds));
+                    }
+                    if (!empty($customUserIds)) {
+                        $q->orWhereIn('target_user_id', $customUserIds)
+                          ->orWhereHas('assignments', fn($aq) => $aq->whereIn('user_id', $customUserIds));
+                    }
+                    if (!empty($customWgIds)) {
+                        $q->orWhereHas('assignments', fn($aq) => $aq->whereIn('working_group_id', $customWgIds));
+                    }
+                });
+            }
+        }
+
+        // Default hierarchy when no explicit DocumentWorkflowConfig exists
+        $isReceptionist = $viewer->hasPermission('inbound-documents-receptionist');
+        $isDeptDirector = ($viewerPosLevel <= 5) && !empty($viewer->department_id);
+        $isOfficeLeadership = ($viewerPosLevel <= 8) && !empty($viewer->office_id);
+
+        $userWgIds = WorkingGroupMember::where('user_id', $viewer->id)
+            ->where('status', 'ACTIVE')
+            ->pluck('working_group_id')
+            ->toArray();
+
+        return $query->where(function ($q) use ($viewer, $isReceptionist, $isDeptDirector, $isOfficeLeadership, $userWgIds) {
+            if ($isReceptionist) {
+                $q->orWhere('registered_by', $viewer->id)
+                  ->orWhere('status', 'RECEPTION_DRAFT');
+            }
+
+            // Documents specifically assigned / forwarded to this user
+            $q->orWhere('target_user_id', $viewer->id)
+              ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $viewer->id))
+              ->orWhere('registered_by', $viewer->id)
+              ->orWhere('acknowledged_by', $viewer->id)
+              ->orWhereHas('responses', function ($rq) use ($viewer) {
+                  $rq->where('drafted_by', $viewer->id)
+                     ->orWhere('current_approver_id', $viewer->id)
+                     ->orWhereHas('approvals', fn($aq) => $aq->where('user_id', $viewer->id));
+              })
+              ->orWhereHas('linkedResponses', function ($rq) use ($viewer) {
+                  $rq->where('drafted_by', $viewer->id)
+                     ->orWhere('current_approver_id', $viewer->id)
+                     ->orWhereHas('approvals', fn($aq) => $aq->where('user_id', $viewer->id));
+              })
+              ->orWhereHas('movements', fn($mq) => $mq->where('user_id', $viewer->id));
+
+            // Active Working Group member
+            if (!empty($userWgIds)) {
+                $q->orWhereHas('assignments', fn($aq) => $aq->whereIn('working_group_id', $userWgIds));
+            }
+
+            // Department Leadership (Level 3-5)
+            if ($isDeptDirector) {
+                $q->orWhere(function ($dq) use ($viewer) {
+                    $dq->whereIn('status', ['DISPATCHED', 'IN_RESPONSE_PROGRESS', 'SUBMITTED_TO_DG', 'COMPLETED'])
+                       ->where(function ($subDq) use ($viewer) {
+                           $subDq->where('target_department_id', $viewer->department_id)
+                                 ->orWhereHas('assignments', fn($aq) => $aq->where('department_id', $viewer->department_id))
+                                 ->orWhereHas('targetOffice', fn($oq) => $oq->where('department_id', $viewer->department_id))
+                                 ->orWhereHas('assignments.office', fn($oq) => $oq->where('department_id', $viewer->department_id))
+                                 ->orWhereHas('targetUser', fn($uq) => $uq->where('department_id', $viewer->department_id))
+                                 ->orWhereHas('assignments.user', fn($uq) => $uq->where('department_id', $viewer->department_id))
+                                 ->orWhereHas('responses', fn($rq) => $rq->where('department_id', $viewer->department_id));
+                       });
+                });
+            }
+
+            // Office Leadership (Level 6-8)
+            if ($isOfficeLeadership) {
+                $q->orWhere(function ($oq) use ($viewer) {
+                    $oq->whereIn('status', ['DISPATCHED', 'IN_RESPONSE_PROGRESS', 'COMPLETED'])
+                       ->where(function ($subOq) use ($viewer) {
+                           $subOq->where('target_office_id', $viewer->office_id)
+                                 ->orWhereHas('assignments', fn($aq) => $aq->where('office_id', $viewer->office_id))
+                                 ->orWhereHas('targetUser', fn($uq) => $uq->where('office_id', $viewer->office_id))
+                                 ->orWhereHas('assignments.user', fn($uq) => $uq->where('office_id', $viewer->office_id))
+                                 ->orWhereHas('responses', fn($rq) => $rq->where('office_id', $viewer->office_id));
+                       });
+                });
+            }
+        });
     }
 
     // Accessors for Khmer presentation

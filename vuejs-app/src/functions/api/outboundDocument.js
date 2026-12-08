@@ -7,6 +7,11 @@ export function apiGetOutboundOptions() {
   return axios.get(`${APP_API_URL}/outbound-documents/options`);
 }
 
+// 1b. ស្វែងរកឯកសារចូលដែលមានសិទ្ធិមើលសម្រាប់ភ្ជាប់ជាឧបសម្ព័ន្ធ (Searchable Multi-Select)
+export function apiSearchOutboundInboundOptions(params = {}) {
+  return axios.get(`${APP_API_URL}/outbound-documents/inbound-options`, { params });
+}
+
 // 2. ទាញយកបញ្ជីឯកសារចេញ (Doing, In Progress, Complete)
 export function apiGetOutboundDocuments(params = {}) {
   return axios.get(`${APP_API_URL}/outbound-documents`, { params });

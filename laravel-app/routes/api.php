@@ -190,6 +190,7 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         // គ្រប់គ្រងឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ (Outbound Documents / Response Letters / Reports)
         Route::prefix('outbound-documents')->group(function () {
             Route::get('/options', [OutboundDocumentController::class, 'options']);
+            Route::get('/inbound-options', [OutboundDocumentController::class, 'inboundOptions']);
             Route::get('/quick-phrases', [OutboundDocumentController::class, 'getQuickPhrases']);
             Route::post('/quick-phrases', [OutboundDocumentController::class, 'saveQuickPhrase']);
             Route::delete('/quick-phrases/{index}', [OutboundDocumentController::class, 'deleteQuickPhrase']);

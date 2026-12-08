@@ -248,14 +248,23 @@
                     <div v-if="doc.reference_note" class="text-muted small">
                       <i class="fas fa-quote-left mr-1 text-black-50"></i>{{ formatReferenceText(doc.reference_note) }}
                     </div>
-                    <!-- Linked Inbound Document -->
-                    <div v-if="doc.inbound_document" class="mt-1 d-flex flex-wrap align-items-center gap-1">
-                      <span class="badge badge-light border text-primary small">
-                        <i class="fas fa-link mr-1"></i>ឯកសារចូលលេខ៖
-                        {{ doc.inbound_document.general_inbound_number }}
+                    <!-- Linked Inbound Documents (1 or multiple) -->
+                    <div v-if="getLinkedInboundDocs(doc).length > 0" class="mt-1 d-flex flex-wrap align-items-center" style="gap: 4px;">
+                      <span
+                        v-for="inDoc in getLinkedInboundDocs(doc).slice(0, 2)"
+                        :key="'tbl-in-' + doc.id + '-' + inDoc.id"
+                        class="badge badge-light border text-primary small"
+                        :title="inDoc.title"
+                      >
+                        <i class="fas fa-link mr-1"></i>ឯកសារចូល៖ {{ inDoc.general_inbound_number || ('#' + inDoc.id) }}
+                        <span v-if="inDoc.received_date" class="text-muted ml-1">({{ formatDateShort(inDoc.received_date) }})</span>
                       </span>
-                      <span v-if="doc.inbound_document.received_date" class="small text-muted ml-1">
-                        ({{ formatDateShort(doc.inbound_document.received_date) }})
+                      <span
+                        v-if="getLinkedInboundDocs(doc).length > 2"
+                        class="badge badge-info small"
+                        :title="getLinkedInboundDocs(doc).map(d => (d.general_inbound_number || ('#' + d.id)) + ' - ' + (d.title || '')).join('\n')"
+                      >
+                        +{{ getLinkedInboundDocs(doc).length - 2 }} ឯកសារទៀត
                       </span>
                     </div>
                   </td>
@@ -462,20 +471,145 @@
                 </div>
               </div>
 
-              <!-- 1. Optional Link to Inbound Document -->
+              <!-- 1. Optional Multi-Link to Accessible Inbound Documents (Searchable Multi-Select) -->
               <div class="card border rounded-lg p-3 bg-white mb-3 shadow-xs">
-                <label class="form-label font-weight-bold text-dark d-flex align-items-center">
-                  <i class="fas fa-link text-primary mr-2"></i>
-                  ភ្ជាប់ជាមួយឯកសារចូលឧបសម្ព័ន្ធ (បើមាន)
-                </label>
-                <select class="form-control" v-model="form.inbound_document_id" @change="onInboundDocSelected">
-                  <option :value="null">-- ពុំមានឯកសារចូលភ្ជាប់ --</option>
-                  <option v-for="inDoc in options.inbound_documents" :key="inDoc.id" :value="inDoc.id">
-                    [លេខ៖ {{ inDoc.general_inbound_number }}] {{ inDoc.title }} (ពី៖ {{ inDoc.sender_organization || 'ទូទៅ' }})
-                  </option>
-                </select>
-                <small class="text-muted mt-1" v-if="selectedInboundDoc">
-                  ចំណារឯកឧត្តមអគ្គនាយក៖ <span class="text-danger font-weight-bold">{{ selectedInboundDoc.dg_annotation || 'ពុំមាន' }}</span>
+                <div class="d-flex align-items-center justify-content-between flex-wrap mb-2" style="gap: 6px;">
+                  <label class="form-label font-weight-bold text-dark d-flex align-items-center mb-0">
+                    <i class="fas fa-link text-primary mr-2"></i>
+                    ភ្ជាប់ជាមួយឯកសារចូលឧបសម្ព័ន្ធ (បើមាន)
+                    <span v-if="selectedInboundDocs.length > 0" class="badge badge-primary ml-2">
+                      បានជ្រើសរើស {{ selectedInboundDocs.length }} ឯកសារ
+                    </span>
+                  </label>
+                  <div class="d-flex align-items-center" style="gap: 6px;">
+                    <button
+                      v-if="selectedInboundDocs.length > 0"
+                      type="button"
+                      class="btn btn-xs btn-outline-danger font-khmer py-0 px-2"
+                      @click="clearSelectedInboundDocs"
+                    >
+                      <i class="fas fa-times mr-1"></i>លុបការជ្រើសរើសទាំងអស់
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-outline-primary font-khmer py-0 px-2"
+                      @click="toggleInboundPicker"
+                    >
+                      <i class="fas mr-1" :class="inboundPickerOpen ? 'fa-chevron-up' : 'fa-search'"></i>
+                      {{ inboundPickerOpen ? 'បង្រួមបញ្ជី' : 'ស្វែងរក / ជ្រើសរើសឯកសារចូល' }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Selected Inbound Document Chips / Summary Cards -->
+                <div v-if="selectedInboundDocs.length > 0" class="mb-2 d-flex flex-column" style="gap: 6px;">
+                  <div
+                    v-for="(selDoc, idx) in selectedInboundDocs"
+                    :key="'sel-in-' + selDoc.id"
+                    class="p-2 rounded border bg-light d-flex align-items-start justify-content-between"
+                    style="gap: 8px;"
+                  >
+                    <div class="small" style="min-width: 0;">
+                      <div class="font-weight-bold text-dark">
+                        <span class="badge badge-primary mr-1">{{ idx + 1 }}</span>
+                        <span class="text-primary">[លេខ៖ {{ selDoc.general_inbound_number || ('#' + selDoc.id) }}]</span>
+                        <span v-if="selDoc.dg_inbound_number" class="badge badge-danger ml-1">{{ selDoc.dg_inbound_number }}</span>
+                        <span class="ml-1">{{ selDoc.title }}</span>
+                      </div>
+                      <div class="text-muted mt-1" style="font-size: 11.5px;">
+                        <span v-if="selDoc.sender_organization"><i class="fas fa-building mr-1"></i>{{ selDoc.sender_organization }}</span>
+                        <span v-if="selDoc.received_date" class="ml-2"><i class="far fa-calendar-alt mr-1"></i>{{ formatDateShort(selDoc.received_date) }}</span>
+                        <span v-if="selDoc.dg_annotation" class="d-block text-danger mt-1">
+                          <i class="fas fa-pen-nib mr-1"></i>ចំណារ ឯ.ឧ អគ្គនាយក៖ <strong>{{ selDoc.dg_annotation }}</strong>
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-outline-danger flex-shrink-0"
+                      title="ដកឯកសារចូលនេះចេញ"
+                      @click="removeInboundDocSelection(selDoc.id)"
+                    >
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Search Input (always visible for quick discovery) -->
+                <div class="input-group input-group-sm">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text bg-white border-right-0">
+                      <i class="fas" :class="inboundSearchLoading ? 'fa-spinner fa-spin text-primary' : 'fa-search text-muted'"></i>
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    class="form-control border-left-0 font-khmer"
+                    v-model="inboundSearchQuery"
+                    placeholder="ស្វែងរកតាមលេខចូល, លេខ អគ្គនាយក, កម្មវត្ថុ ឬស្ថាប័នផ្ញើ (អាចជ្រើសរើសលើសពី ១)..."
+                    @focus="inboundPickerOpen = true"
+                    @input="onInboundSearchInput"
+                  />
+                  <div v-if="inboundSearchQuery" class="input-group-append">
+                    <button type="button" class="btn btn-outline-secondary" @click="clearInboundSearch" title="សម្អាតពាក្យស្វែងរក">
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Scrollable Multi-Select List of Accessible Inbound Documents -->
+                <div
+                  v-if="inboundPickerOpen"
+                  class="mt-2 border rounded bg-white"
+                  style="max-height: 220px; overflow-y: auto;"
+                >
+                  <div v-if="inboundSearchLoading" class="text-center text-muted small py-3">
+                    <i class="fas fa-spinner fa-spin mr-1 text-primary"></i>កំពុងស្វែងរកឯកសារចូល...
+                  </div>
+                  <div v-else-if="filteredInboundOptions.length === 0" class="text-center text-muted small py-3 px-2">
+                    <i class="fas fa-inbox mr-1"></i>
+                    ពុំមានឯកសារចូលដែលលោកអ្នកមានសិទ្ធិមើល ឬត្រូវនឹងពាក្យស្វែងរកឡើយ
+                  </div>
+                  <div
+                    v-else
+                    v-for="inDoc in filteredInboundOptions"
+                    :key="'opt-in-' + inDoc.id"
+                    class="px-2 py-2 border-bottom d-flex align-items-start cursor-pointer"
+                    :class="isInboundDocSelected(inDoc.id) ? 'bg-light' : ''"
+                    style="gap: 8px; transition: background 0.15s;"
+                    @click="toggleInboundDocSelection(inDoc)"
+                  >
+                    <input
+                      type="checkbox"
+                      class="mt-1 flex-shrink-0 cursor-pointer"
+                      :checked="isInboundDocSelected(inDoc.id)"
+                      @click.stop="toggleInboundDocSelection(inDoc)"
+                    />
+                    <div class="small flex-grow-1" style="min-width: 0;">
+                      <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px;">
+                        <span class="font-weight-bold text-dark">
+                          <span class="text-primary">[{{ inDoc.general_inbound_number || ('#' + inDoc.id) }}]</span>
+                          <span v-if="inDoc.dg_inbound_number" class="badge badge-danger ml-1">{{ inDoc.dg_inbound_number }}</span>
+                          <span class="ml-1">{{ inDoc.title }}</span>
+                        </span>
+                        <span
+                          class="badge flex-shrink-0"
+                          :class="inDoc.status === 'COMPLETED' ? 'badge-success' : 'badge-info'"
+                          style="font-size: 10px;"
+                        >
+                          {{ inDoc.status === 'COMPLETED' ? 'បានបញ្ចប់' : 'កំពុងអនុវត្ត' }}
+                        </span>
+                      </div>
+                      <div class="text-muted" style="font-size: 11px;">
+                        <span>ពី៖ {{ inDoc.sender_organization || 'ទូទៅ' }}</span>
+                        <span v-if="inDoc.received_date" class="ml-2">• ថ្ងៃទី {{ formatDateShort(inDoc.received_date) }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <small class="text-muted mt-1 d-block" style="font-size: 11px;">
+                  <i class="fas fa-shield-alt text-success mr-1"></i>
+                  បង្ហាញតែឯកសារចូលដែលថ្នាក់ដឹកនាំចាត់មកលោកអ្នក ឬឯកសារដែលលោកអ្នកមានសិទ្ធិមើលប៉ុណ្ណោះ (អាចជ្រើសរើសលើសពី ១ ឯកសារ)
                 </small>
               </div>
 
@@ -1727,78 +1861,85 @@
                     </div>
                     <span
                       class="badge px-2 py-1"
-                      :class="(currentViewDoc.inbound_document || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'badge-primary' : 'badge-light text-muted'"
+                      :class="(getLinkedInboundDocs(currentViewDoc).length > 0 || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'badge-primary' : 'badge-light text-muted'"
                     >
                       <i class="fas fa-folder-open mr-1"></i>
-                      {{ (currentViewDoc.inbound_document || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'មានឯកសារយោង/ឧបសម្ព័ន្ធ' : 'គ្មានឯកសារយោង' }}
+                      {{ (getLinkedInboundDocs(currentViewDoc).length > 0 || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'មានឯកសារយោង/ឧបសម្ព័ន្ធ' : 'គ្មានឯកសារយោង' }}
                     </span>
                   </div>
 
-                  <!-- 1. Linked Inbound Document (ឯកសារចូលយោង) -->
-                  <div v-if="currentViewDoc.inbound_document" class="mb-3 p-3 rounded border bg-light">
+                  <!-- 1. Linked Inbound Documents (ឯកសារចូលយោង - ១ ឬច្រើន) -->
+                  <div
+                    v-for="(inDoc, inIdx) in getLinkedInboundDocs(currentViewDoc)"
+                    :key="'view-in-' + inDoc.id"
+                    class="mb-3 p-3 rounded border bg-light"
+                  >
                     <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                       <div class="font-weight-bold text-primary font-14">
-                        <i class="fas fa-link mr-1"></i> ឯកសារចូលយោង (Linked Inbound Document)
+                        <i class="fas fa-link mr-1"></i>
+                        ឯកសារចូលយោង
+                        <span v-if="getLinkedInboundDocs(currentViewDoc).length > 1">ទី {{ toKhmerNum(inIdx + 1) }}</span>
+                        (Linked Inbound Document)
                       </div>
-                      <span v-if="currentViewDoc.inbound_document.received_date" class="small text-muted">
-                        <i class="far fa-calendar-alt mr-1"></i> កាលបរិច្ឆេទទទួល៖ {{ formatDateShort(currentViewDoc.inbound_document.received_date) }}
+                      <span v-if="inDoc.received_date" class="small text-muted">
+                        <i class="far fa-calendar-alt mr-1"></i> កាលបរិច្ឆេទទទួល៖ {{ formatDateShort(inDoc.received_date) }}
                       </span>
                     </div>
 
                     <div class="row small mb-2">
                       <div class="col-md-6 mb-1">
                         <span class="text-muted">លេខចូលទូទៅ៖</span>
-                        <strong class="text-dark ml-1">{{ currentViewDoc.inbound_document.general_inbound_number || '-' }}</strong>
+                        <strong class="text-dark ml-1">{{ inDoc.general_inbound_number || '-' }}</strong>
                       </div>
-                      <div class="col-md-6 mb-1" v-if="currentViewDoc.inbound_document.dg_inbound_number">
+                      <div class="col-md-6 mb-1" v-if="inDoc.dg_inbound_number">
                         <span class="text-muted">លេខចូល ឯ.ឧ អគ្គនាយក៖</span>
-                        <strong class="text-danger ml-1">{{ currentViewDoc.inbound_document.dg_inbound_number }}</strong>
+                        <strong class="text-danger ml-1">{{ inDoc.dg_inbound_number }}</strong>
                       </div>
-                      <div class="col-12 mb-1" v-if="currentViewDoc.inbound_document.sender_organization">
+                      <div class="col-12 mb-1" v-if="inDoc.sender_organization">
                         <span class="text-muted">មកពីស្ថាប័ន/អង្គភាព៖</span>
-                        <strong class="text-dark ml-1">{{ currentViewDoc.inbound_document.sender_organization }}</strong>
+                        <strong class="text-dark ml-1">{{ inDoc.sender_organization }}</strong>
                       </div>
                       <div class="col-12 mb-1">
                         <span class="text-muted">កម្មវត្ថុ៖</span>
-                        <strong class="text-dark ml-1">{{ currentViewDoc.inbound_document.title }}</strong>
+                        <strong class="text-dark ml-1">{{ inDoc.title }}</strong>
                       </div>
                     </div>
 
                     <!-- DG Annotation if any -->
-                    <div v-if="currentViewDoc.inbound_document.dg_annotation" class="p-2 mb-2 rounded bg-white border border-danger-subtle small">
+                    <div v-if="inDoc.dg_annotation" class="p-2 mb-2 rounded bg-white border border-danger-subtle small">
                       <span class="font-weight-bold text-danger"><i class="fas fa-pen-nib mr-1"></i> ចំណារ ឯ.ឧ អគ្គនាយក៖</span>
-                      <span class="text-dark ml-1">{{ currentViewDoc.inbound_document.dg_annotation }}</span>
+                      <span class="text-dark ml-1">{{ inDoc.dg_annotation }}</span>
                     </div>
 
                     <!-- Inbound File View/Download Buttons -->
                     <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
                       <a
-                        v-if="currentViewDoc.inbound_document.original_file_path"
-                        :href="getViewOriginalUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.original_file_path"
+                        :href="getViewOriginalUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-primary"
                       >
                         <i class="fas fa-eye mr-1"></i> មើលឯកសារចូលដើម
                       </a>
                       <a
-                        v-if="currentViewDoc.inbound_document.original_file_path"
-                        :href="getOriginalDownloadUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.original_file_path"
+                        :href="getOriginalDownloadUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-secondary"
                       >
                         <i class="fas fa-download mr-1"></i> ទាញយកច្បាប់ដើម
                       </a>
                       <a
-                        v-if="currentViewDoc.inbound_document.annotated_file_path"
-                        :href="getViewAnnotatedUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.annotated_file_path"
+                        :href="getViewAnnotatedUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-danger"
                       >
                         <i class="fas fa-file-signature mr-1"></i> មើលឯកសារមានចំណារ
                       </a>
                       <a
-                        v-if="currentViewDoc.inbound_document.annotated_file_path"
-                        :href="getAnnotatedDownloadUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.annotated_file_path"
+                        :href="getAnnotatedDownloadUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-secondary"
                       >
@@ -1848,7 +1989,7 @@
 
                   <!-- 4. Empty State Fallback -->
                   <div
-                    v-if="!currentViewDoc.inbound_document && !currentViewDoc.reference_note && !currentViewDoc.file_path"
+                    v-if="getLinkedInboundDocs(currentViewDoc).length === 0 && !currentViewDoc.reference_note && !currentViewDoc.file_path"
                     class="text-center py-4 text-muted small"
                   >
                     <i class="fas fa-folder-open fa-2x mb-2 text-black-50 d-block"></i>
@@ -2157,6 +2298,7 @@ import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow,
 const defaultFooterHtml = ref(DEFAULT_PAGE1_FOOTER_HTML);
 import {
   apiGetOutboundOptions,
+  apiSearchOutboundInboundOptions,
   apiGetOutboundDocuments,
   apiGetOutboundDocument,
   apiCreateOutboundDocument,
@@ -2316,6 +2458,7 @@ const loadViewPdfBlob = async (docId, target = 'view') => {
 
 const form = reactive({
   inbound_document_id: null,
+  inbound_document_ids: [],
   department_id: null,
   response_type: 'REPORT',
   response_number: '',
@@ -2474,10 +2617,154 @@ const isDg = computed(() => {
   return level <= 1;
 });
 
-const selectedInboundDoc = computed(() => {
-  if (!form.inbound_document_id) return null;
-  return options.inbound_documents.find(d => d.id === form.inbound_document_id) || null;
+// Searchable Multi-Select Inbound Document Picker state & helpers
+const inboundSearchQuery = ref('');
+const inboundSearchLoading = ref(false);
+const inboundPickerOpen = ref(false);
+const selectedInboundDocsMap = ref({});
+const lastAutoReferenceNote = ref('');
+let inboundSearchTimer = null;
+
+const getLinkedInboundDocs = (doc) => {
+  if (!doc) return [];
+  if (Array.isArray(doc.linked_inbound_documents) && doc.linked_inbound_documents.length > 0) {
+    return doc.linked_inbound_documents;
+  }
+  if (doc.inbound_document) {
+    return [doc.inbound_document];
+  }
+  return [];
+};
+
+const cacheInboundDocs = (list = []) => {
+  if (!Array.isArray(list)) return;
+  const next = { ...selectedInboundDocsMap.value };
+  for (const d of list) {
+    if (d && d.id) {
+      next[Number(d.id)] = d;
+    }
+  }
+  selectedInboundDocsMap.value = next;
+};
+
+const selectedInboundDocs = computed(() => {
+  const ids = Array.isArray(form.inbound_document_ids) ? form.inbound_document_ids : [];
+  return ids
+    .map((id) => {
+      const numId = Number(id);
+      return selectedInboundDocsMap.value[numId]
+        || (options.inbound_documents || []).find((d) => Number(d.id) === numId)
+        || { id: numId, general_inbound_number: `#${numId}`, title: `ឯកសារចូល #${numId}` };
+    })
+    .filter(Boolean);
 });
+
+const selectedInboundDoc = computed(() => {
+  return selectedInboundDocs.value[0] || null;
+});
+
+const filteredInboundOptions = computed(() => {
+  const list = options.inbound_documents || [];
+  const q = (inboundSearchQuery.value || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((d) => {
+    const num = String(d.general_inbound_number || '').toLowerCase();
+    const dgNum = String(d.dg_inbound_number || '').toLowerCase();
+    const title = String(d.title || '').toLowerCase();
+    const sender = String(d.sender_organization || '').toLowerCase();
+    return num.includes(q) || dgNum.includes(q) || title.includes(q) || sender.includes(q);
+  });
+});
+
+const isInboundDocSelected = (id) => {
+  return (form.inbound_document_ids || []).some((x) => Number(x) === Number(id));
+};
+
+const syncFormInboundAutoFields = () => {
+  const docs = selectedInboundDocs.value;
+  form.inbound_document_id = docs.length > 0 ? Number(docs[0].id) : null;
+
+  if (!isEditing.value && docs.length > 0 && !form.title) {
+    form.title = `របាយការណ៍ឆ្លើយតបលើ៖ ${docs[0].title}`;
+  }
+
+  const currentRef = (form.reference_note || '').trim();
+  const canAutoUpdateRef = !currentRef || currentRef === lastAutoReferenceNote.value;
+  if (canAutoUpdateRef) {
+    if (docs.length === 0) {
+      form.reference_note = '';
+      lastAutoReferenceNote.value = '';
+    } else {
+      const parts = docs.map((doc) => {
+        const formattedDate = doc.received_date ? formatDateShort(doc.received_date) : '';
+        return `លេខ ${doc.general_inbound_number || ('#' + doc.id)}${formattedDate ? ' ចុះថ្ងៃទី ' + formattedDate : ''}`;
+      });
+      const built = `យោង៖ ឯកសារចូល ${parts.join(', ')}`;
+      form.reference_note = built;
+      lastAutoReferenceNote.value = built;
+    }
+  }
+};
+
+const toggleInboundDocSelection = (inDoc) => {
+  if (!inDoc || !inDoc.id) return;
+  const numId = Number(inDoc.id);
+  cacheInboundDocs([inDoc]);
+  const ids = Array.isArray(form.inbound_document_ids) ? [...form.inbound_document_ids] : [];
+  const idx = ids.findIndex((x) => Number(x) === numId);
+  if (idx >= 0) {
+    ids.splice(idx, 1);
+  } else {
+    ids.push(numId);
+  }
+  form.inbound_document_ids = ids;
+  syncFormInboundAutoFields();
+};
+
+const removeInboundDocSelection = (id) => {
+  const numId = Number(id);
+  form.inbound_document_ids = (form.inbound_document_ids || []).filter((x) => Number(x) !== numId);
+  syncFormInboundAutoFields();
+};
+
+const clearSelectedInboundDocs = () => {
+  form.inbound_document_ids = [];
+  syncFormInboundAutoFields();
+};
+
+const searchInboundOptionsFromServer = async (query = '') => {
+  inboundSearchLoading.value = true;
+  try {
+    const res = await apiSearchOutboundInboundOptions({ search: query, limit: 40 });
+    const docs = res.data?.inbound_documents || [];
+    options.inbound_documents = docs;
+    cacheInboundDocs(docs);
+  } catch (err) {
+    console.error('Failed to search inbound options:', err);
+  } finally {
+    inboundSearchLoading.value = false;
+  }
+};
+
+const toggleInboundPicker = () => {
+  inboundPickerOpen.value = !inboundPickerOpen.value;
+  if (inboundPickerOpen.value && (!options.inbound_documents || options.inbound_documents.length === 0)) {
+    searchInboundOptionsFromServer(inboundSearchQuery.value);
+  }
+};
+
+const onInboundSearchInput = () => {
+  inboundPickerOpen.value = true;
+  if (inboundSearchTimer) clearTimeout(inboundSearchTimer);
+  inboundSearchTimer = setTimeout(() => {
+    searchInboundOptionsFromServer((inboundSearchQuery.value || '').trim());
+  }, 300);
+};
+
+const clearInboundSearch = () => {
+  inboundSearchQuery.value = '';
+  searchInboundOptionsFromServer('');
+};
 
 // Exclude current user from recipient candidates (ដកឈ្មោះខ្លួនឯងចេញ)
 const availableRecipients = computed(() => {
@@ -2587,14 +2874,7 @@ const selectRevisionForCompare = (rev) => {
 };
 
 const onInboundDocSelected = () => {
-  if (selectedInboundDoc.value) {
-    const doc = selectedInboundDoc.value;
-    if (!form.title) {
-      form.title = `របាយការណ៍ឆ្លើយតបលើ៖ ${doc.title}`;
-    }
-    const formattedDate = doc.received_date ? formatDateShort(doc.received_date) : '';
-    form.reference_note = `យោង៖ ឯកសារចូលលេខ ${doc.general_inbound_number}${formattedDate ? ' ចុះថ្ងៃទី ' + formattedDate : ''}`;
-  }
+  syncFormInboundAutoFields();
 };
 
 const switchTab = (tab) => {
@@ -2650,6 +2930,7 @@ const loadOptions = async () => {
   try {
     const res = await apiGetOutboundOptions();
     options.inbound_documents = res.data.inbound_documents || [];
+    cacheInboundDocs(options.inbound_documents);
     options.recipients = res.data.recipients || [];
     options.departments = res.data.departments || [];
     options.next_numbers = res.data.next_numbers || {};
@@ -2683,7 +2964,12 @@ const openCreateModal = async () => {
   currentEditingDoc.value = null;
   currentEditingApprovals.value = [];
   isApproverEditing.value = false;
-  form.inbound_document_id = route.query.link_inbound_id ? Number(route.query.link_inbound_id) : null;
+  const initialLinkedId = route.query.link_inbound_id ? Number(route.query.link_inbound_id) : null;
+  form.inbound_document_id = initialLinkedId;
+  form.inbound_document_ids = initialLinkedId ? [initialLinkedId] : [];
+  inboundSearchQuery.value = '';
+  inboundPickerOpen.value = false;
+  lastAutoReferenceNote.value = '';
   form.department_id = userStore.department_id || 1;
   form.response_type = 'REPORT';
   await loadOptions();
@@ -2705,8 +2991,8 @@ const openCreateModal = async () => {
   selectedFileName.value = '';
   clearSelectedFilePreviewUrl();
 
-  if (form.inbound_document_id) {
-    onInboundDocSelected();
+  if (form.inbound_document_ids.length > 0) {
+    syncFormInboundAutoFields();
   }
 
   showCreateModal.value = true;
@@ -2731,7 +3017,13 @@ const openEditModal = async (doc) => {
   currentEditingApprovals.value = doc.approvals || [];
   isApproverEditing.value = (doc.status === 'UNDER_REVIEW' && Number(doc.current_approver_id) === Number(userStore.id));
 
-  form.inbound_document_id = doc.inbound_document_id;
+  const existingLinked = getLinkedInboundDocs(doc);
+  cacheInboundDocs(existingLinked);
+  form.inbound_document_ids = existingLinked.map((d) => Number(d.id));
+  form.inbound_document_id = form.inbound_document_ids[0] || null;
+  inboundSearchQuery.value = '';
+  inboundPickerOpen.value = false;
+  lastAutoReferenceNote.value = '';
   form.department_id = doc.department_id || doc.issuing_unit_id || userStore.department_id || 1;
   form.response_type = doc.response_type || 'REPORT';
   form.response_number = doc.response_number || '';
@@ -2767,6 +3059,12 @@ const openEditModal = async (doc) => {
       currentEditingApprovals.value = fullDoc.approvals || [];
       if (fullDoc.response_number) {
         form.response_number = fullDoc.response_number;
+      }
+      const fullLinked = getLinkedInboundDocs(fullDoc);
+      if (fullLinked.length > 0) {
+        cacheInboundDocs(fullLinked);
+        form.inbound_document_ids = fullLinked.map((d) => Number(d.id));
+        form.inbound_document_id = form.inbound_document_ids[0] || null;
       }
     }
   } catch (e) {
@@ -2806,7 +3104,15 @@ const submitForm = async (isDraft, willForward = true) => {
   submitting.value = true;
   try {
     const fd = new FormData();
-    if (form.inbound_document_id) fd.append('inbound_document_id', form.inbound_document_id);
+    const linkedIds = Array.isArray(form.inbound_document_ids)
+      ? form.inbound_document_ids.map((id) => Number(id)).filter((id) => id > 0)
+      : [];
+    fd.append('inbound_document_ids', JSON.stringify(linkedIds));
+    if (linkedIds.length > 0) {
+      fd.append('inbound_document_id', linkedIds[0]);
+    } else {
+      fd.append('inbound_document_id', '');
+    }
     if (form.department_id) fd.append('department_id', form.department_id);
     fd.append('response_type', form.response_type);
     fd.append('response_number', form.response_number ?? '');

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\DocumentWorkflowConfig;
@@ -73,6 +74,19 @@ class InboundDocumentResponse extends Model
     public function inboundDocument(): BelongsTo
     {
         return $this->belongsTo(InboundDocument::class, 'inbound_document_id');
+    }
+
+    public function linkedInboundDocuments(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            InboundDocument::class,
+            'inbound_document_response_links',
+            'response_id',
+            'inbound_document_id'
+        )->withPivot('order_index')
+         ->withTimestamps()
+         ->orderBy('inbound_document_response_links.order_index', 'asc')
+         ->orderBy('inbound_document_response_links.id', 'asc');
     }
 
     public function parentResponse(): BelongsTo
