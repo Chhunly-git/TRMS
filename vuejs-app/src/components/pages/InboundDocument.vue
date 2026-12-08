@@ -17,14 +17,14 @@
               v-if="isAdmin || isDg || canAssist || canRegister"
               class="btn btn-outline-secondary shadow-sm font-khmer mr-2"
               @click="openDeletedHistoryModal"
-              title="មើលប្រវត្តិឯកសារចូលដែលបានលុប (សវនកម្មលេខចូល)"
+              title="មើលប្រវត្តិឯកសារចូលដែលបានលុប"
             >
               <i class="fas fa-history mr-1"></i> ប្រវត្តិលុប
             </button>
             <button
               class="btn btn-outline-info shadow-sm font-khmer mr-2"
               @click="openTelegramModal"
-              title="កំណត់ និងតេស្តការជូនដំណឹងតាម Telegram Bot"
+              title="កំណត់ការជូនដំណឹងតាម Telegram Bot"
             >
               <i class="fab fa-telegram-plane mr-1"></i> ការកំណត់ Telegram
             </button>
@@ -133,7 +133,7 @@
               class="stat-mini-card stat-mini-teal shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': activeTab === 'my_unit' }"
               @click="switchTab('my_unit')"
-              title="ចុចដើម្បីបង្ហាញឯកសារក្នុងអង្គភាពរបស់ខ្ញុំ"
+              title="ចុចដើម្បីបង្ហាញឯកសារចូលក្នុងអង្គភាពរបស់ខ្ញុំ"
             >
               <div class="stat-mini-content">
                 <span class="stat-mini-title">អង្គភាពរបស់ខ្ញុំ</span>
@@ -511,7 +511,7 @@
                           :title="getMultiBranchProgress(doc).tooltip"
                         >
                           <i class="fas fa-code-branch mr-1"></i>
-                          សាខា៖ {{ getMultiBranchProgress(doc).done }}/{{ getMultiBranchProgress(doc).total }} បញ្ចប់
+                          {{ getMultiBranchProgress(doc).done }}/{{ getMultiBranchProgress(doc).total }} បញ្ចប់
                         </span>
                       </div>
 
@@ -2108,7 +2108,7 @@
                         :class="detailFlowTab === 'branches' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
                         @click="detailFlowTab = 'branches'"
                       >
-                        <i class="fas fa-code-branch mr-1"></i> វឌ្ឍនភាពសាខា & PDF
+                        <i class="fas fa-code-branch mr-1"></i> វឌ្ឍនភាព
                         <span class="badge badge-light ml-1">{{ getVisibleBranchTree(selectedDoc).length }}</span>
                       </button>
 
