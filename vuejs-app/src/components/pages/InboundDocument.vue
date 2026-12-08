@@ -26,7 +26,7 @@
               @click="openTelegramModal"
               title="កំណត់ការជូនដំណឹងតាម Telegram Bot"
             >
-              <i class="fab fa-telegram-plane mr-1"></i> ការកំណត់ Telegram
+              <i class="fab fa-telegram-plane mr-1"></i> ភ្ជាប់ Telegram
             </button>
             <button
               v-if="canRegister"

@@ -329,7 +329,7 @@
                         @click="openReviewActionModal(doc)"
                       >
                         <i class="fas mr-1" :class="isDg ? 'fa-pen-nib' : 'fa-directions'"></i>
-                        {{ isDg ? 'ចារឯកភាព' : (isPdfOutboundDoc(doc) ? 'ចារឆ្លង PDF' : 'ចារឆ្លង') }}
+                        {{ isDg ? 'ចំណារ' : (isPdfOutboundDoc(doc) ? 'ចារឆ្លង PDF' : 'ចារឆ្លង') }}
                       </button>
 
                       <div class="btn-group btn-group-sm">
