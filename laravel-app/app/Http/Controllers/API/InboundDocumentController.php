@@ -1379,7 +1379,7 @@ class InboundDocumentController extends Controller
 
         $validator = Validator::make($request->all(), [
             'dg_annotation' => 'required|string',
-            'is_response_required' => 'required|boolean',
+            'is_response_required' => 'nullable|boolean',
             'deadline' => 'nullable|date',
             'department_ids' => 'nullable|array',
             'department_ids.*' => 'exists:departments,id',
@@ -1419,7 +1419,9 @@ class InboundDocumentController extends Controller
                 $annotatedPath = StorageService::store($file, 'inbound_documents/annotated');
             }
 
-            $isResponseRequired = (bool) $request->input('is_response_required');
+            $isResponseRequired = $request->has('is_response_required')
+                ? (bool) $request->input('is_response_required')
+                : (bool) ($doc->is_response_required ?? false);
             $newStatus = $hasTargets
                 ? ($isResponseRequired ? 'IN_RESPONSE_PROGRESS' : 'DISPATCHED')
                 : 'DG_ANNOTATED';
@@ -1567,7 +1569,7 @@ class InboundDocumentController extends Controller
                     'action' => 'DG_ANNOTATED',
                     'from_status' => 'SUBMITTED_TO_DG',
                     'to_status' => 'DG_ANNOTATED',
-                    'comment' => 'ឯកឧត្តមអគ្គនាយកបានធ្វើចំណារលើឯកសារ' . ($doc->is_response_required ? ' (តម្រូវឱ្យឆ្លើយតប)' : ' (សម្រាប់ជ្រាប)'),
+                    'comment' => 'ឯកឧត្តមអគ្គនាយកបានធ្វើចំណារលើឯកសារ',
                     'meta' => [
                         'annotation' => $request->input('dg_annotation'),
                         'is_response_required' => $doc->is_response_required,

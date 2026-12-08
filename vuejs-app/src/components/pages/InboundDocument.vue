@@ -1301,43 +1301,6 @@
                       </div>
                     </div>
 
-                    <!-- កាលបរិច្ឆេទកំណត់ (Deadline) & ប្រភេទចំណារ -->
-                    <div class="row mb-2">
-                      <div class="col-sm-6 mb-2">
-                        <label class="form-label font-weight-bold text-danger font-12 mb-1">
-                          <i class="far fa-calendar-times mr-1"></i>កាលកំណត់ (Deadline)
-                        </label>
-                        <input
-                          type="date"
-                          class="form-control form-control-sm border-danger-subtle font-weight-bold"
-                          v-model="dgAnnotateForm.deadline"
-                        />
-                      </div>
-                      <div class="col-sm-6 mb-2">
-                        <label class="form-label font-weight-bold text-dark font-12 mb-1">
-                          <i class="fas fa-reply mr-1 text-warning"></i>តម្រូវការឆ្លើយតប
-                        </label>
-                        <div class="btn-group btn-group-sm d-flex w-100">
-                          <button
-                            type="button"
-                            class="btn flex-fill"
-                            :class="!dgAnnotateForm.is_response_required ? 'btn-success font-weight-bold' : 'btn-outline-secondary'"
-                            @click="dgAnnotateForm.is_response_required = false"
-                          >
-                            សម្រាប់ជ្រាប
-                          </button>
-                          <button
-                            type="button"
-                            class="btn flex-fill"
-                            :class="dgAnnotateForm.is_response_required ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-secondary'"
-                            @click="dgAnnotateForm.is_response_required = true"
-                          >
-                            ត្រូវឆ្លើយតប
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
                     <!-- Dispatch Notes (Optional) -->
                     <div class="mb-2" v-if="dgAnnotateForm.department_ids.length > 0 || dgAnnotateForm.office_ids.length > 0 || dgAnnotateForm.user_ids.length > 0 || dgAnnotateForm.working_group_ids.length > 0">
                       <label class="form-label font-weight-bold font-12 mb-1">សេចក្តីណែនាំបន្ថែម (បើមាន)</label>
@@ -2036,9 +1999,8 @@
                               <div class="font-weight-bold text-dark font-14">
                                 {{ selectedDoc.dg_annotation }}
                               </div>
-                              <div class="small text-muted mt-2 d-flex justify-content-between">
-                                <span>តម្រូវការឆ្លើយតប៖ <strong>{{ selectedDoc.is_response_required ? 'តម្រូវឱ្យឆ្លើយតប (Path B)' : 'សម្រាប់ជ្រាប (Path A)' }}</strong></span>
-                                <span>{{ selectedDoc.dg_annotated_at ? formatDateTimeKh(selectedDoc.dg_annotated_at) : '' }}</span>
+                              <div class="small text-muted mt-2 text-right" v-if="selectedDoc.dg_annotated_at">
+                                <span><i class="far fa-clock mr-1"></i>{{ formatDateTimeKh(selectedDoc.dg_annotated_at) }}</span>
                               </div>
                             </div>
                           </td>
@@ -3862,8 +3824,6 @@ const filteredDgOfficerOptions = computed(() => {
 
 const dgAnnotateForm = reactive({
   dg_annotation: '',
-  is_response_required: false,
-  deadline: '',
   department_ids: [],
   office_ids: [],
   user_ids: [],
@@ -5722,8 +5682,6 @@ const openDgAnnotateModal = (doc) => {
   selectedDgAnnotatedFileName.value = '';
   dgLastAutoPrefix = '';
   dgAnnotateForm.dg_annotation = doc.dg_annotation || '';
-  dgAnnotateForm.is_response_required = !!doc.is_response_required;
-  dgAnnotateForm.deadline = doc.deadline ? String(doc.deadline).substring(0, 10) : '';
   dgAnnotateForm.department_ids = [];
   dgAnnotateForm.office_ids = [];
   dgAnnotateForm.user_ids = [];
@@ -5742,8 +5700,6 @@ const submitDgAnnotate = async () => {
   try {
     const formData = new FormData();
     formData.append('dg_annotation', dgAnnotateForm.dg_annotation);
-    formData.append('is_response_required', dgAnnotateForm.is_response_required ? '1' : '0');
-    if (dgAnnotateForm.deadline) formData.append('deadline', dgAnnotateForm.deadline);
     if (dgAnnotateForm.dispatch_notes) formData.append('dispatch_notes', dgAnnotateForm.dispatch_notes);
 
     dgAnnotateForm.department_ids.forEach(id => formData.append('department_ids[]', id));
