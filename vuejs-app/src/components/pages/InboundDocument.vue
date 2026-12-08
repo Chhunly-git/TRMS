@@ -909,7 +909,7 @@
                       accept=".pdf,.jpg,.jpeg,.png"
                     />
                     <label class="custom-file-label" for="originalFileInput">
-                      {{ selectedOriginalFileName || 'ជ្រើសរើសឯកសារ Scan...' }}
+                      {{ selectedOriginalFileName || 'ជ្រើសរើសឯកសារ Scan (អតិបរមា 50MB)...' }}
                     </label>
                   </div>
                 </div>

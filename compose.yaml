@@ -9,6 +9,7 @@ services:
             - ./laravel-app:/var/www/html
             - ./docker/laravel/entrypoint.development.sh:/usr/local/bin/entrypoint.development.sh
             - ./docker/laravel/supervisord.development.conf:/etc/supervisor/conf.d/supervisord.development.conf
+            - ./docker/laravel/uploads.ini:/usr/local/etc/php/conf.d/99-uploads.ini
         ports:
             - "8000:8000"
         depends_on:

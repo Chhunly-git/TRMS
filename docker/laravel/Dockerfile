@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 COPY docker/laravel/*.sh /usr/local/bin/
+COPY docker/laravel/uploads.ini /usr/local/etc/php/conf.d/99-uploads.ini
 
 COPY --from=composer:2.9 /usr/bin/composer /usr/bin/composer
 

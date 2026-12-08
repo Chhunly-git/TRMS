@@ -763,7 +763,7 @@
                     accept=".pdf,.jpg,.jpeg,.png"
                   />
                   <label class="custom-file-label font-khmer" for="outboundPdfUploadInput">
-                    {{ selectedFileName || (form.file_name ? `ឯកសារបច្ចុប្បន្ន៖ ${form.file_name} (ចុចដើម្បីបង្ហោះកំណែថ្មីជំនួស)` : 'ជ្រើសរើសឯកសារ PDF (អតិបរមា 25MB)...') }}
+                    {{ selectedFileName || (form.file_name ? `ឯកសារបច្ចុប្បន្ន៖ ${form.file_name} (ចុចដើម្បីបង្ហោះកំណែថ្មីជំនួស)` : 'ជ្រើសរើសឯកសារ PDF (អតិបរមា 50MB)...') }}
                   </label>
                 </div>
                 <small class="text-muted d-block mb-2">

@@ -496,8 +496,8 @@ class OutboundDocumentController extends Controller
             'sign_title' => 'nullable|string|max:255',
             'sign_name' => 'nullable|string|max:255',
             'response_file' => $formatVersionInput === 3
-                ? 'required|file|mimes:pdf,jpg,jpeg,png|max:25600'
-                : 'nullable|file|max:25600',
+                ? 'required|file|mimes:pdf,jpg,jpeg,png|max:51200'
+                : 'nullable|file|max:51200',
             'comment' => 'nullable|string',
         ];
 
@@ -891,7 +891,7 @@ class OutboundDocumentController extends Controller
             'content' => 'nullable|string',
             'sign_title' => 'nullable|string|max:255',
             'sign_name' => 'nullable|string|max:255',
-            'response_file' => 'nullable|file|max:25600',
+            'response_file' => 'nullable|file|max:51200',
             'comment' => 'nullable|string',
             'change_summary' => 'nullable|string|max:500',
         ];
@@ -1440,7 +1440,7 @@ class OutboundDocumentController extends Controller
             'comment' => 'nullable|string',
             'response_number' => 'nullable|string|max:100',
             'content' => 'nullable|string',
-            'annotated_file' => 'nullable|file|max:25600',
+            'annotated_file' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
