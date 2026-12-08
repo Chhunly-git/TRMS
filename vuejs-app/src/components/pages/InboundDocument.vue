@@ -2585,10 +2585,10 @@
                           </div>
                         </div>
 
-                        <!-- Section 3: Officers (shown if allowed officers exist) -->
+                        <!-- Section 3: Officers (strictly lower rank for Inbound downward cascade) -->
                         <div class="bg-white p-2 rounded border mb-2" v-if="availableForwardOfficers.length > 0">
                           <div class="d-flex justify-content-between align-items-center mb-1">
-                            <strong class="font-12 text-success"><i class="fas fa-user-check mr-1"></i> មន្ត្រីទទួលបន្ទុកជាក់លាក់៖</strong>
+                            <strong class="font-12 text-success"><i class="fas fa-user-check mr-1"></i> មន្ត្រីទទួលបន្ទុកជាក់លាក់ (ថ្នាក់ក្រោម)៖</strong>
                             <span class="badge badge-success">{{ forwardForm.user_ids.length }}</span>
                           </div>
                           <div class="input-group input-group-sm mb-1">
@@ -4066,7 +4066,8 @@ const availableForwardOffices = computed(() => {
 const availableForwardOfficers = computed(() => {
   const users = recipientOptions.value.users || [];
   const myId = Number(userStore.id);
-  const userPosLevel = userStore.position ? Number(userStore.position.level) : 999;
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const userPosLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 999;
   const isBypassAll = isAdmin.value || userPosLevel === 1;
   if (isBypassAll) {
     return users.filter(u => Number(u.id) !== myId);
@@ -4074,38 +4075,43 @@ const availableForwardOfficers = computed(() => {
 
   const wgMemberIds = getActiveAssignedWgMemberIds();
   const isWgMember = (u) => wgMemberIds.includes(Number(u.id));
+  // ឯកសារចូល (ចំណារបន្ត ↓)៖ មន្ត្រីទទួលបន្ទុកជាក់លាក់ ត្រូវតែមានឋានានុក្រមថ្នាក់ក្រោមខ្លួន (level > my.level)
+  const isStrictlyLowerRank = (u) => {
+    if (canAssist.value) return true;
+    const uPosLevel = u.position?.level !== undefined && u.position?.level !== null ? Number(u.position.level) : 999;
+    return uPosLevel > userPosLevel;
+  };
 
-  // 1. Explicit Workflow Sending Group configuration
+  // 1. Explicit Workflow Sending Group configuration (still enforces strict downward rank for Inbound!)
   if (myWfConfig.value?.send_type) {
     const st = myWfConfig.value.send_type;
     if (st === 'ALL') {
-      return users.filter(u => Number(u.id) !== myId);
+      return users.filter(u => Number(u.id) !== myId && (isStrictlyLowerRank(u) || isWgMember(u)));
     }
     if (st === 'CUSTOM') {
       const allowed = (myWfConfig.value.send_user_ids || []).map(Number);
-      return users.filter(u => Number(u.id) !== myId && (allowed.includes(Number(u.id)) || isWgMember(u)));
+      return users.filter(u => Number(u.id) !== myId && ((allowed.includes(Number(u.id)) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
     if (st === 'DEPARTMENT') {
-      return users.filter(u => Number(u.id) !== myId && (Number(u.department_id) === Number(userStore.department_id) || isWgMember(u)));
+      return users.filter(u => Number(u.id) !== myId && ((Number(u.department_id) === Number(userStore.department_id) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
     if (st === 'OFFICE') {
-      return users.filter(u => Number(u.id) !== myId && (Number(u.office_id) === Number(userStore.office_id) || isWgMember(u)));
+      return users.filter(u => Number(u.id) !== myId && ((Number(u.office_id) === Number(userStore.office_id) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
     if (st === 'SUBORDINATES') {
       return users.filter(u => {
         if (Number(u.id) === myId) return false;
         if (isWgMember(u)) return true;
-        const uPosLevel = u.position ? Number(u.position.level) : 999;
         const sameOffice = userStore.office_id && Number(u.office_id) === Number(userStore.office_id);
         const sameDept = userStore.department_id && Number(u.department_id) === Number(userStore.department_id);
-        return (sameOffice || sameDept) && uPosLevel > userPosLevel;
+        return (sameOffice || sameDept) && isStrictlyLowerRank(u);
       });
     }
   }
 
-  // 2. Default hierarchy when no explicit WorkflowConfig exists
+  // 2. Default hierarchy when no explicit WorkflowConfig exists (Deputy DG Level 2 sees strictly Level > 2)
   if (userPosLevel <= 2 || canAssist.value) {
-    return users.filter(u => Number(u.id) !== myId);
+    return users.filter(u => Number(u.id) !== myId && (isStrictlyLowerRank(u) || isWgMember(u)));
   }
 
   const isDeptLeader = userPosLevel <= 5;
@@ -4115,8 +4121,7 @@ const availableForwardOfficers = computed(() => {
     return users.filter(u => {
       if (Number(u.id) === myId) return false;
       if (isWgMember(u)) return true;
-      const uPosLevel = u.position ? Number(u.position.level) : 999;
-      return Number(u.office_id) === Number(userStore.office_id) && uPosLevel > userPosLevel;
+      return Number(u.office_id) === Number(userStore.office_id) && isStrictlyLowerRank(u);
     });
   }
 
@@ -4124,18 +4129,16 @@ const availableForwardOfficers = computed(() => {
     return users.filter(u => {
       if (Number(u.id) === myId) return false;
       if (isWgMember(u)) return true;
-      const uPosLevel = u.position ? Number(u.position.level) : 999;
-      return Number(u.department_id) === Number(userStore.department_id) && uPosLevel > userPosLevel;
+      return Number(u.department_id) === Number(userStore.department_id) && isStrictlyLowerRank(u);
     });
   }
 
   return users.filter(u => {
     if (Number(u.id) === myId) return false;
     if (isWgMember(u)) return true;
-    const uPosLevel = u.position ? Number(u.position.level) : 999;
     const sameOffice = userStore.office_id && Number(u.office_id) === Number(userStore.office_id);
     const sameDept = userStore.department_id && Number(u.department_id) === Number(userStore.department_id);
-    return (sameOffice || sameDept) && uPosLevel > userPosLevel;
+    return (sameOffice || sameDept) && isStrictlyLowerRank(u);
   });
 });
 

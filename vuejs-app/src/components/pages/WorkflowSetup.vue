@@ -665,6 +665,12 @@
                   </div>
                 </div>
 
+                <div class="alert alert-success py-2 text-xs mb-3">
+                  <i class="fas fa-exchange-alt mr-1"></i>
+                  <strong>ការច្រោះទិសដៅស្វ័យប្រវត្តិ (ចូល vs ចេញ)៖</strong>
+                  សិទ្ធិបញ្ជូននេះអនុវត្ត ២ ទិសដៅដោយស្វ័យប្រវត្តិ — ក្នុង <strong>ឯកសារចូល (ចំណារបន្ត ↓)</strong> បង្ហាញតែ <strong>មន្ត្រីថ្នាក់ក្រោមខ្លួន</strong> និងក្នុង <strong>ឯកសារចេញ (ឆ្លងឯកភាព ↑)</strong> បង្ហាញតែ <strong>ថ្នាក់ដឹកនាំថ្នាក់លើខ្លួន</strong>។
+                </div>
+
                 <!-- Send Type Radio Options -->
                 <div class="send-type-options mb-3">
                   <div

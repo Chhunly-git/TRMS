@@ -2766,9 +2766,17 @@ const clearInboundSearch = () => {
   searchInboundOptionsFromServer('');
 };
 
-// Exclude current user from recipient candidates (ដកឈ្មោះខ្លួនឯងចេញ)
+// Exclude current user and enforce strict upward rank (តែថ្នាក់ដឹកនាំថ្នាក់លើខ្លួនប៉ុណ្ណោះ)
 const availableRecipients = computed(() => {
-  return (options.recipients || []).filter(r => Number(r.id) !== Number(userStore.id));
+  const myId = Number(userStore.id);
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const myLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 99;
+  return (options.recipients || []).filter((r) => {
+    if (Number(r.id) === myId) return false;
+    if (myLevel <= 1) return true;
+    const rLevel = r.position?.level !== undefined && r.position?.level !== null ? Number(r.position.level) : 99;
+    return rLevel < myLevel;
+  });
 });
 
 // Single avatar of the person currently holding the document (អ្នកដែលកំពុងកាន់ឯកសារក្នុងដៃ)

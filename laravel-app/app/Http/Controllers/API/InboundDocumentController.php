@@ -2104,6 +2104,28 @@ class InboundDocumentController extends Controller
             }
         }
 
+        // Universal Inbound Downward Rank Rule:
+        // ចំណារចាត់ចែងបន្តឯកសារចូល (មន្ត្រីទទួលបន្ទុកជាក់លាក់) ត្រូវតែជាមន្ត្រីថ្នាក់ក្រោមខ្លួន (level > viewerPosLevel)
+        $isAssistantRole = $viewer->hasPermission('inbound-documents-assistant');
+        if (!$isBypassAll && !$isAssistantRole && !empty($userIds)) {
+            $rankTargetUsers = User::with('position')->whereIn('id', $userIds)->get();
+            foreach ($rankTargetUsers as $tu) {
+                if ((int) $tu->id === (int) $viewer->id) {
+                    return response()->json(['message' => 'មិនអាចចាត់បន្តមកខ្លួនឯងបានឡើយ!'], 422);
+                }
+                if (in_array((int) $tu->id, $activeWgMemberUserIds, true)) {
+                    continue;
+                }
+                $tuLevel = $tu->position ? (int) $tu->position->level : 999;
+                if ($tuLevel <= $viewerPosLevel) {
+                    $tuName = $tu->name_kh ?: $tu->name;
+                    return response()->json([
+                        'message' => "សម្រាប់ចំណារបន្តឯកសារចូល លោកអ្នកអាចជ្រើសរើសបានតែមន្ត្រីថ្នាក់ក្រោមខ្លួនប៉ុណ្ណោះ ({$tuName})!",
+                    ], 422);
+                }
+            }
+        }
+
         $result = DB::transaction(function () use ($request, $viewer, $doc, $deptIds, $officeIds, $userIds, $wgIds, $targetType, $isWgLeader, $assignedWgIds) {
             $forwardingNotes = $request->input('forwarding_notes');
 

@@ -30,6 +30,11 @@ class WorkflowRecipientService
             return $query;
         }
 
+        // Universal Outbound Upward Rank Rule:
+        // ឯកសារចេញ (ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត) ត្រូវបង្ហាញ និងអនុញ្ញាតផ្ញើតែថ្នាក់លើខ្លួនប៉ុណ្ណោះ (level < viewerPosLevel)
+        $query->whereNotNull('positions.level')
+            ->where('positions.level', '<', $viewerPosLevel);
+
         $config = DocumentWorkflowConfig::where('user_id', $user->id)->first();
 
         if ($config) {
@@ -41,48 +46,65 @@ class WorkflowRecipientService
 
             if ($sendType === 'CUSTOM') {
                 $query->where(function ($q) use ($config) {
+                    $hasCondition = false;
                     if (!empty($config->send_dept_ids)) {
+                        $hasCondition = true;
                         $q->orWhereIn('users.department_id', $config->send_dept_ids);
                     }
                     if (!empty($config->send_office_ids)) {
+                        $hasCondition = true;
                         $q->orWhereIn('users.office_id', $config->send_office_ids);
                     }
                     if (!empty($config->send_user_ids)) {
+                        $hasCondition = true;
                         $q->orWhereIn('users.id', $config->send_user_ids);
                     }
                     if (!empty($config->send_working_group_ids)) {
+                        $hasCondition = true;
                         $q->orWhereHas('workingGroups', function ($wgQ) use ($config) {
                             $wgQ->whereIn('working_groups.id', $config->send_working_group_ids);
                         });
+                    }
+                    if (!$hasCondition) {
+                        $q->whereRaw('1 = 0');
                     }
                 });
                 return $query;
             }
 
             if ($sendType === 'OFFICE' && $user->office_id) {
-                $query->where('users.office_id', $user->office_id);
+                $query->where(function ($q) use ($user, $viewerPosLevel) {
+                    $q->where('users.office_id', $user->office_id);
+                    // ប្រធាន/ស្តីទីការិយាល័យ (Level <= 7) គ្មានថ្នាក់លើក្នុងការិយាល័យ → អនុញ្ញាតឆ្លងឡើងថ្នាក់ដឹកនាំនាយកដ្ឋាន
+                    if ($viewerPosLevel <= 7 && $user->department_id) {
+                        $q->orWhere('users.department_id', $user->department_id);
+                    }
+                });
                 return $query;
             }
 
             if ($sendType === 'DEPARTMENT' && $user->department_id) {
-                $query->where('users.department_id', $user->department_id);
+                $query->where(function ($q) use ($user, $viewerPosLevel) {
+                    $q->where('users.department_id', $user->department_id);
+                    // ថ្នាក់ដឹកនាំនាយកដ្ឋាន (Level <= 5) ត្រូវឆ្លងឡើងអគ្គនាយករង/អគ្គនាយក (Level <= 2)
+                    if ($viewerPosLevel <= 5) {
+                        $q->orWhere('positions.level', '<=', 2);
+                    }
+                });
                 return $query;
             }
         }
 
         // Default hierarchy when send_type = SUBORDINATES or no config:
-        // Superiors in hierarchy within same dept/office OR DG/Leadership (level <= 2)
-        $query->where(function ($q) use ($user, $viewerPosLevel) {
-            $q->where(function ($sub) use ($user, $viewerPosLevel) {
-                $sub->where('positions.level', '<', $viewerPosLevel)
-                    ->where(function ($deptOrOff) use ($user) {
-                        if ($user->department_id) {
-                            $deptOrOff->where('users.department_id', $user->department_id);
-                        }
-                        if ($user->office_id) {
-                            $deptOrOff->orWhere('users.office_id', $user->office_id);
-                        }
-                    });
+        // Superiors in hierarchy within same dept/office OR top leadership (level <= 2, still strictly < viewerPosLevel)
+        $query->where(function ($q) use ($user) {
+            $q->where(function ($deptOrOff) use ($user) {
+                if ($user->department_id) {
+                    $deptOrOff->where('users.department_id', $user->department_id);
+                }
+                if ($user->office_id) {
+                    $deptOrOff->orWhere('users.office_id', $user->office_id);
+                }
             })->orWhere('positions.level', '<=', 2);
         });
 
