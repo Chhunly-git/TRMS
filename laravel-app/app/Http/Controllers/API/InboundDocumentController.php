@@ -957,7 +957,7 @@ class InboundDocumentController extends Controller
             'external_document_date' => 'nullable|date',
             'deadline' => 'nullable|date',
             'receptionist_notes' => 'nullable|string',
-            'original_file' => 'nullable|file|max:25600', // 25MB max
+            'original_file' => 'nullable|file|max:51200', // 50MB max
         ]);
 
         if ($validator->fails()) {
@@ -1390,7 +1390,7 @@ class InboundDocumentController extends Controller
             'working_group_ids' => 'nullable|array',
             'working_group_ids.*' => 'exists:working_groups,id',
             'dispatch_notes' => 'nullable|string',
-            'annotated_file' => 'nullable|file|max:25600',
+            'annotated_file' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
@@ -1628,7 +1628,7 @@ class InboundDocumentController extends Controller
             'working_group_ids' => 'nullable|array',
             'working_group_ids.*' => 'exists:working_groups,id',
             'dispatch_notes' => 'nullable|string',
-            'annotated_file' => 'nullable|file|max:25600',
+            'annotated_file' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
@@ -1885,7 +1885,7 @@ class InboundDocumentController extends Controller
             'target_working_group_id' => 'nullable|exists:working_groups,id',
             'working_group_id' => 'nullable|exists:working_groups,id',
             'forwarding_notes' => 'nullable|string',
-            'annotated_file' => 'nullable|file|max:25600',
+            'annotated_file' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
@@ -2646,7 +2646,7 @@ class InboundDocumentController extends Controller
             'content' => 'nullable|string',
             'sign_title' => 'nullable|string',
             'sign_name' => 'nullable|string',
-            'response_file' => 'nullable|file|max:25600',
+            'response_file' => 'nullable|file|max:51200',
             'comment' => 'nullable|string',
         ];
 
@@ -2818,7 +2818,7 @@ class InboundDocumentController extends Controller
             'content' => 'nullable|string',
             'sign_title' => 'nullable|string',
             'sign_name' => 'nullable|string',
-            'response_file' => 'nullable|file|max:25600',
+            'response_file' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
@@ -3033,7 +3033,7 @@ class InboundDocumentController extends Controller
             'comment' => 'nullable|string',
             'forwarded_to_id' => 'required_if:action,FORWARD|nullable|exists:users,id',
             'response_number' => 'nullable|string|max:50',
-            'attachment' => 'nullable|file|max:25600',
+            'attachment' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
@@ -3294,7 +3294,7 @@ class InboundDocumentController extends Controller
             'external_document_date' => 'nullable|date',
             'deadline' => 'nullable|date',
             'receptionist_notes' => 'nullable|string',
-            'original_file' => 'nullable|file|max:25600',
+            'original_file' => 'nullable|file|max:51200',
         ]);
 
         if ($validator->fails()) {
