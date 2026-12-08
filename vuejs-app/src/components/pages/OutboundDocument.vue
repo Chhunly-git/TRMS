@@ -7,7 +7,7 @@
           <div class="col-sm-6">
             <h1 class="m-0 font-weight-bold text-dark font-20 d-flex align-items-center">
               <i class="fas fa-file-export text-primary mr-2"></i>
-              ឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ
+              ឯកសារចេញ
             </h1>
             <small class="text-muted">ការរៀបចំ និងឆ្លងលិខិតឆ្លើយតប របាយការណ៍ និងកំណត់បង្ហាញតាមឋានានុក្រម</small>
           </div>
@@ -17,7 +17,7 @@
               class="btn btn-primary shadow-sm font-weight-bold"
               @click="openCreateModal"
             >
-              <i class="fas fa-plus-circle mr-1"></i> បង្កើតរបាយការណ៍/កំណត់បង្ហាញថ្មី
+              <i class="fas fa-plus-circle mr-1"></i> បង្កើត
             </button>
           </div>
         </div>
@@ -40,7 +40,7 @@
                 <div>
                   <div class="text-uppercase small font-weight-bold text-muted">ឯកសារទាំងអស់ (All)</div>
                   <div class="h3 font-weight-bold m-0 text-primary">{{ stats.all || 0 }}</div>
-                  <small class="text-muted">ឯកសារទាំងអស់ដែលខ្លួនមានសិទ្ធិ</small>
+                  <small class="text-muted">ឯកសារទាំងអស់</small>
                 </div>
                 <div class="stat-icon bg-primary-subtle text-primary rounded-circle p-3">
                   <i class="fas fa-layer-group fa-2x"></i>
@@ -60,7 +60,7 @@
                 <div>
                   <div class="text-uppercase small font-weight-bold text-muted">១. ត្រូវរៀបចំ (Pending)</div>
                   <div class="h3 font-weight-bold m-0 text-warning">{{ stats.doing || 0 }}</div>
-                  <small class="text-muted">លិខិតរង់ចាំលោកអ្នកពិនិត្យ ឬកំពុងព្រាង</small>
+                  <small class="text-muted">ឯកសាររង់ចាំលោកអ្នកពិនិត្យ ឬកំពុងព្រាង</small>
                 </div>
                 <div class="stat-icon bg-warning-subtle text-warning rounded-circle p-3">
                   <i class="fas fa-edit fa-2x"></i>
@@ -80,7 +80,7 @@
                 <div>
                   <div class="text-uppercase small font-weight-bold text-muted">២. កំពុងដំណើរការ (In Progress)</div>
                   <div class="h3 font-weight-bold m-0 text-info">{{ stats.in_progress || 0 }}</div>
-                  <small class="text-muted">បានដាក់ឆ្លង និងកំពុងរង់ចាំថ្នាក់ដឹកនាំពិនិត្យ</small>
+                  <small class="text-muted">ឯកសារកំពុងរង់ចាំថ្នាក់ដឹកនាំពិនិត្យ</small>
                 </div>
                 <div class="stat-icon bg-info-subtle text-info rounded-circle p-3">
                   <i class="fas fa-tasks fa-2x"></i>
@@ -115,14 +115,14 @@
           <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
             <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
               <span class="font-weight-bold text-dark font-13">
-                <i class="fas fa-hashtag text-primary mr-1"></i>លេខឯកសារធំចុងក្រោយគេ៖
+                <i class="fas fa-hashtag text-primary mr-1"></i>លេខឯកសារចុងក្រោយ៖
               </span>
               <span class="badge badge-light border px-2 py-1 font-12">
-                <span class="text-primary font-weight-bold">របាយការណ៍ & កំណត់បង្ហាញ (តាមនាយកដ្ឋាន)៖</span>
+                <span class="text-primary font-weight-bold">របាយការណ៍ & កំណត់បង្ហាញ (នាយកដ្ឋាន)៖</span>
                 <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.REPORT?.latest_number || 'មិនទាន់មាន' }}</span>
               </span>
               <span class="badge badge-light border px-2 py-1 font-12">
-                <span class="text-secondary font-weight-bold">លិខិតផ្លូវការ (រួមទាំងអង្គភាព)៖</span>
+                <span class="text-secondary font-weight-bold">លិខិតចេញ (ន.ប.ធ.)៖</span>
                 <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.LETTER?.latest_number || 'មិនទាន់មាន' }}</span>
               </span>
             </div>
@@ -416,11 +416,11 @@
                 <i class="fas fa-file-signature text-warning mr-2 fa-lg"></i>
                 <div>
                   <h5 class="modal-title font-weight-bold mb-0">
-                    <span v-if="isApproverEditing">កែសម្រួលរបាយការណ៍ (ថ្នាក់ដឹកនាំពិនិត្យ)</span>
-                    <span v-else-if="isEditing">កែសម្រួលលិខិតឆ្លើយតប / របាយការណ៍</span>
-                    <span v-else>រៀបចំលិខិតចេញ / របាយការណ៍ / កំណត់បង្ហាញ</span>
+                    <span v-if="isApproverEditing">កែសម្រួល</span>
+                    <span v-else-if="isEditing">កែសម្រួល</span>
+                    <span v-else>រៀបចំឯកសារ</span>
                   </h5>
-                  <small class="text-white-50">សរសេរលើប្រព័ន្ធដូច File Word និងឆ្លងតាមឋានានុក្រមរហូតដល់ឯកឧត្តមអគ្គនាយក</small>
+                  <small class="text-white-50">សរសេរផ្ទាល់លើប្រព័ន្ធ</small>
                 </div>
               </div>
               <button type="button" class="close text-white" @click="showCreateModal = false">
@@ -440,7 +440,7 @@
                       :disabled="isEditing && createMode !== 'PDF_UPLOAD'"
                       @click="createMode = 'PDF_UPLOAD'"
                     >
-                      <i class="fas fa-file-pdf mr-1"></i> បង្ហោះឯកសារ PDF (រៀបចំពី Word)
+                      <i class="fas fa-file-pdf mr-1"></i> ឯកសារជា PDF
                     </button>
                     <button
                       type="button"
