@@ -11,7 +11,7 @@
             </h1>
             <small class="text-muted">ការរៀបចំ និងឆ្លងលិខិតឆ្លើយតប របាយការណ៍ និងកំណត់បង្ហាញតាមឋានានុក្រម</small>
           </div>
-          <div class="col-sm-6 text-right mt-2 mt-sm-0">
+          <div class="col-sm-6 text-right mt-2 mt-sm-0" v-if="!isDg">
             <button
               type="button"
               class="btn btn-primary shadow-sm font-weight-bold"
@@ -58,9 +58,9 @@
             >
               <div class="card-body p-3 d-flex align-items-center justify-content-between">
                 <div>
-                  <div class="text-uppercase small font-weight-bold text-muted">១. ត្រូវរៀបចំ (Pending)</div>
+                  <div class="text-uppercase small font-weight-bold text-muted">{{ isDg ? '១. រង់ចាំការពិនិត្យ (Pending)' : '១. ត្រូវរៀបចំ (Pending)' }}</div>
                   <div class="h3 font-weight-bold m-0 text-warning">{{ stats.doing || 0 }}</div>
-                  <small class="text-muted">ឯកសាររង់ចាំលោកអ្នកពិនិត្យ ឬកំពុងព្រាង</small>
+                  <small class="text-muted">{{ isDg ? 'ឯកសាររង់ចាំឯកឧត្តមអគ្គនាយកពិនិត្យ និងសម្រេច' : 'ឯកសាររង់ចាំលោកអ្នកពិនិត្យ ឬកំពុងព្រាង' }}</small>
                 </div>
                 <div class="stat-icon bg-warning-subtle text-warning rounded-circle p-3">
                   <i class="fas fa-edit fa-2x"></i>
@@ -2613,8 +2613,8 @@ const selectedFromRevId = ref(null);
 const selectedToRevId = ref(null);
 
 const isDg = computed(() => {
-  const level = userStore.position ? Number(userStore.position.level) : 99;
-  return level <= 1;
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  return rawLevel !== undefined && rawLevel !== null && Number(rawLevel) === 1;
 });
 
 // Searchable Multi-Select Inbound Document Picker state & helpers
@@ -2959,6 +2959,7 @@ const updateDefaultDocNumber = (newType, oldType) => {
 };
 
 const openCreateModal = async () => {
+  if (isDg.value) return;
   isEditing.value = false;
   editingDocId.value = null;
   currentEditingDoc.value = null;

@@ -471,6 +471,13 @@ class OutboundDocumentController extends Controller
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
+        $viewer->loadMissing('position');
+        if ($viewer->position && (int) $viewer->position->level === 1) {
+            return response()->json([
+                'message' => 'គណនីឯកឧត្តមអគ្គនាយកមិនមានតម្រូវការបង្កើតឯកសារចេញទេ!',
+            ], 403);
+        }
+
         $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
 
         $formatVersionInput = (int) $request->input('format_version', 1);
