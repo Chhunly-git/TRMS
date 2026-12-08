@@ -5646,6 +5646,11 @@ const syncDgTargetsToAnnotation = () => {
   const merged = mergeTargetsIntoAnnotation(dgAnnotateForm.dg_annotation, names, dgLastAutoPrefix, 'ពិនិត្យ និងចាត់ចែង');
   dgAnnotateForm.dg_annotation = merged.text;
   dgLastAutoPrefix = merged.prefix;
+
+  // ឱ្យប្រអប់ចំណារលោតចេញលើ PDF ភ្លាមៗពេលជ្រើសគោលដៅ ចៀសវាងភ្លេចដាក់
+  if (names.length > 0) {
+    dgPdfAnnotatorRef.value?.ensureStampBoxPlaced?.();
+  }
 };
 
 const applyDgQuickPhrase = (phrase) => {
@@ -5684,6 +5689,11 @@ const syncForwardTargetsToNotes = () => {
   const merged = mergeTargetsIntoAnnotation(forwardForm.forwarding_notes, names, forwardLastAutoPrefix, 'ពិនិត្យ និងចាត់ចែង');
   forwardForm.forwarding_notes = merged.text;
   forwardLastAutoPrefix = merged.prefix;
+
+  // ឱ្យប្រអប់ចំណារលោតចេញលើ PDF ភ្លាមៗពេលជ្រើសគោលដៅ ចៀសវាងភ្លេចដាក់
+  if (names.length > 0) {
+    forwardPdfAnnotatorRef.value?.ensureStampBoxPlaced?.();
+  }
 };
 
 const applyForwardQuickPhrase = (phrase) => {
