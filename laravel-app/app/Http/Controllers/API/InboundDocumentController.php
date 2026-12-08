@@ -1878,14 +1878,20 @@ class InboundDocumentController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'target_type' => 'nullable|in:DEPARTMENT,OFFICE,OFFICER,WORKING_GROUP,WG_MEMBER',
+            'target_type' => 'nullable|in:MULTIPLE,DEPARTMENT,OFFICE,OFFICER,WORKING_GROUP,WG_MEMBER',
             'target_department_id' => 'nullable|exists:departments,id',
+            'department_ids' => 'nullable|array',
+            'department_ids.*' => 'exists:departments,id',
             'target_office_id' => 'nullable|exists:offices,id',
+            'office_ids' => 'nullable|array',
+            'office_ids.*' => 'exists:offices,id',
             'target_user_id' => 'nullable|exists:users,id',
             'user_ids' => 'nullable|array',
             'user_ids.*' => 'exists:users,id',
             'target_working_group_id' => 'nullable|exists:working_groups,id',
             'working_group_id' => 'nullable|exists:working_groups,id',
+            'working_group_ids' => 'nullable|array',
+            'working_group_ids.*' => 'exists:working_groups,id',
             'forwarding_notes' => 'nullable|string',
             'annotated_file' => 'nullable|file|max:51200',
         ]);
@@ -1897,21 +1903,51 @@ class InboundDocumentController extends Controller
             ], 422);
         }
 
-        $userIds = $request->input('user_ids', []);
+        // Normalize multi-select arrays (with full backward compatibility for legacy single-ID fields)
+        $deptIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('department_ids', [])))));
+        if (empty($deptIds) && $request->filled('target_department_id')) {
+            $deptIds[] = (int) $request->input('target_department_id');
+        }
+
+        $officeIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('office_ids', [])))));
+        if (empty($officeIds) && $request->filled('target_office_id')) {
+            $officeIds[] = (int) $request->input('target_office_id');
+        }
+
+        $userIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('user_ids', [])))));
         if (empty($userIds) && $request->filled('target_user_id')) {
             $userIds[] = (int) $request->input('target_user_id');
         }
 
-        $targetType = $request->input('target_type', 'OFFICER');
-        $newOfficeId = $request->input('target_office_id');
-        $newDeptId = $request->input('target_department_id');
-        $newWgId = $request->input('target_working_group_id') ?: $request->input('working_group_id');
+        $wgIds = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('working_group_ids', [])))));
+        $legacyWgId = $request->input('target_working_group_id') ?: $request->input('working_group_id');
+        if (empty($wgIds) && !empty($legacyWgId)) {
+            $wgIds[] = (int) $legacyWgId;
+        }
 
-        // Enforce Workflow Sending Constraints (Sending Type Group) or Default Hierarchy
+        $totalTargetCount = count($deptIds) + count($officeIds) + count($userIds) + count($wgIds);
+        if ($totalTargetCount === 0) {
+            return response()->json(['message' => 'សូមជ្រើសរើសយ៉ាងតិច ១ គោលដៅដើម្បីចាត់ចែងបន្ត!'], 422);
+        }
+
+        $targetType = $request->input('target_type', $totalTargetCount > 1 ? 'MULTIPLE' : 'OFFICER');
+        $isBypassAll = $isAdmin || ($viewerPosLevel === 1);
+
+        // Preload active members of assigned working groups if viewer is WG leader
+        $activeWgMemberUserIds = [];
+        if ($isWgLeader && !empty($assignedWgIds)) {
+            $activeWgMemberUserIds = \App\Models\WorkingGroupMember::whereIn('working_group_id', $assignedWgIds)
+                ->where('status', 'ACTIVE')
+                ->pluck('user_id')
+                ->map(fn($uid) => (int) $uid)
+                ->toArray();
+        }
+
+        // Enforce Workflow Sending Constraints (Sending Type Group) or Default Hierarchy on ALL selected IDs
         $wfConfig = \App\Models\DocumentWorkflowConfig::where('user_id', $viewer->id)->first();
 
-        if ($wfConfig) {
-            if ($wfConfig->send_type === 'ALL' || $isSuper) {
+        if (!$isBypassAll && $wfConfig && !empty($wfConfig->send_type)) {
+            if ($wfConfig->send_type === 'ALL') {
                 // Allowed to forward to all departments, offices, officers, and working groups without restriction
             } elseif ($wfConfig->send_type === 'CUSTOM') {
                 $allowedDeptIds = array_map('intval', $wfConfig->send_dept_ids ?: []);
@@ -1919,145 +1955,148 @@ class InboundDocumentController extends Controller
                 $allowedUserIds = array_map('intval', $wfConfig->send_user_ids ?: []);
                 $allowedWgIds = array_map('intval', $wfConfig->send_working_group_ids ?: []);
 
-                if ($targetType === 'DEPARTMENT' || $newDeptId) {
-                    if (!in_array((int)$newDeptId, $allowedDeptIds)) {
+                foreach ($deptIds as $did) {
+                    if (!in_array($did, $allowedDeptIds, true)) {
                         return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់នាយកដ្ឋាននេះឡើយ (តាមការកំណត់ Sending Group)!'], 403);
                     }
                 }
-                if ($targetType === 'OFFICE' || $newOfficeId) {
-                    if (!in_array((int)$newOfficeId, $allowedOfficeIds)) {
+                foreach ($officeIds as $oid) {
+                    if (!in_array($oid, $allowedOfficeIds, true)) {
                         return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់ការិយាល័យនេះឡើយ (តាមការកំណត់ Sending Group)!'], 403);
                     }
                 }
-                if ($targetType === 'WORKING_GROUP' || $newWgId) {
-                    if (!in_array((int)$newWgId, $allowedWgIds)) {
+                foreach ($wgIds as $wid) {
+                    if (!in_array($wid, $allowedWgIds, true)) {
                         return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់ក្រុមការងារនេះឡើយ (តាមការកំណត់ Sending Group)!'], 403);
                     }
                 }
-                if (!empty($userIds)) {
-                    foreach ($userIds as $uid) {
-                        if (!in_array((int)$uid, $allowedUserIds)) {
-                            $tu = User::find($uid);
-                            $tuName = $tu ? ($tu->name_kh ?: $tu->name) : "ID {$uid}";
-                            return response()->json(['message' => "លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់មន្ត្រី {$tuName} ឡើយ (តាមការកំណត់ Sending Group)!"], 403);
-                        }
+                foreach ($userIds as $uid) {
+                    if (!in_array($uid, $allowedUserIds, true) && !in_array($uid, $activeWgMemberUserIds, true)) {
+                        $tu = User::find($uid);
+                        $tuName = $tu ? ($tu->name_kh ?: $tu->name) : "ID {$uid}";
+                        return response()->json(['message' => "លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់មន្ត្រី {$tuName} ឡើយ (តាមការកំណត់ Sending Group)!"], 403);
                     }
                 }
             } elseif ($wfConfig->send_type === 'DEPARTMENT') {
                 $myDeptId = (int) $viewer->department_id;
-                if ($targetType === 'DEPARTMENT' || ($newDeptId && (int)$newDeptId !== $myDeptId)) {
+                if (!empty($deptIds)) {
                     return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានតែក្នុងនាយកដ្ឋានរបស់លោកអ្នកប៉ុណ្ណោះ!'], 403);
                 }
-                if ($targetType === 'WORKING_GROUP' || $newWgId) {
+                if (!empty($wgIds)) {
                     return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់ក្រុមការងារឡើយ!'], 403);
                 }
-                if ($targetType === 'OFFICE' || $newOfficeId) {
-                    $targetOffice = \App\Models\Office::find($newOfficeId);
-                    if (!$targetOffice || (int)$targetOffice->department_id !== $myDeptId) {
-                        return response()->json(['message' => 'ការិយាល័យនេះមិនស្ថិតនៅក្នុងនាយកដ្ឋានរបស់លោកអ្នកឡើយ!'], 422);
+                if (!empty($officeIds)) {
+                    $targetOffices = \App\Models\Office::whereIn('id', $officeIds)->get();
+                    foreach ($targetOffices as $targetOffice) {
+                        if ((int) $targetOffice->department_id !== $myDeptId) {
+                            return response()->json(['message' => "ការិយាល័យ {$targetOffice->name_kh} មិនស្ថិតនៅក្នុងនាយកដ្ឋានរបស់លោកអ្នកឡើយ!"], 422);
+                        }
                     }
                 }
                 if (!empty($userIds)) {
                     $targetUsers = User::whereIn('id', $userIds)->get();
                     foreach ($targetUsers as $tu) {
-                        if ((int)$tu->department_id !== $myDeptId || $tu->id === $viewer->id) {
+                        $isWgMember = in_array((int) $tu->id, $activeWgMemberUserIds, true);
+                        if (((int) $tu->department_id !== $myDeptId && !$isWgMember) || (int) $tu->id === (int) $viewer->id) {
                             return response()->json(['message' => "មន្ត្រី {$tu->name_kh} មិនស្ថិតក្នុងនាយកដ្ឋានរបស់លោកអ្នកឡើយ!"], 422);
                         }
                     }
                 }
             } elseif ($wfConfig->send_type === 'OFFICE') {
                 $myOfficeId = (int) $viewer->office_id;
-                if ($targetType === 'DEPARTMENT' || $newDeptId || $targetType === 'WORKING_GROUP' || $newWgId) {
+                if (!empty($deptIds) || !empty($wgIds)) {
                     return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានតែក្នុងការិយាល័យរបស់លោកអ្នកប៉ុណ្ណោះ!'], 403);
                 }
-                if ($targetType === 'OFFICE' && (int)$newOfficeId !== $myOfficeId) {
-                    return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានតែក្នុងការិយាល័យរបស់លោកអ្នកប៉ុណ្ណោះ!'], 403);
+                foreach ($officeIds as $oid) {
+                    if ($oid !== $myOfficeId) {
+                        return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានតែក្នុងការិយាល័យរបស់លោកអ្នកប៉ុណ្ណោះ!'], 403);
+                    }
                 }
                 if (!empty($userIds)) {
                     $targetUsers = User::whereIn('id', $userIds)->get();
                     foreach ($targetUsers as $tu) {
-                        if ((int)$tu->office_id !== $myOfficeId || $tu->id === $viewer->id) {
+                        $isWgMember = in_array((int) $tu->id, $activeWgMemberUserIds, true);
+                        if (((int) $tu->office_id !== $myOfficeId && !$isWgMember) || (int) $tu->id === (int) $viewer->id) {
                             return response()->json(['message' => "មន្ត្រី {$tu->name_kh} មិនស្ថិតក្នុងការិយាល័យរបស់លោកអ្នកឡើយ!"], 422);
                         }
                     }
                 }
             } elseif ($wfConfig->send_type === 'SUBORDINATES') {
-                if ($targetType === 'DEPARTMENT' || $newDeptId || $targetType === 'WORKING_GROUP' || $newWgId) {
+                if (!empty($deptIds) || !empty($wgIds)) {
                     return response()->json(['message' => 'លោកអ្នកមានសិទ្ធិចាត់បន្តបានត្រឹមតែមន្ត្រីក្រោមឱវាទប៉ុណ្ណោះ!'], 403);
+                }
+                if (!empty($officeIds)) {
+                    if (!$isDeptLeader) {
+                        return response()->json(['message' => 'មានតែថ្នាក់ដឹកនាំនាយកដ្ឋានទេ ទើបអាចចាត់បន្តទៅកាន់ការិយាល័យបាន!'], 403);
+                    }
+                    $targetOffices = \App\Models\Office::whereIn('id', $officeIds)->get();
+                    foreach ($targetOffices as $targetOffice) {
+                        if ((int) $targetOffice->department_id !== (int) $viewer->department_id) {
+                            return response()->json(['message' => "ការិយាល័យ {$targetOffice->name_kh} មិនស្ថិតនៅក្នុងនាយកដ្ឋានរបស់លោកអ្នកឡើយ!"], 422);
+                        }
+                    }
                 }
                 if (!empty($userIds)) {
                     $targetUsers = User::with('position')->whereIn('id', $userIds)->get();
                     foreach ($targetUsers as $tu) {
+                        $isWgMember = in_array((int) $tu->id, $activeWgMemberUserIds, true);
+                        if ($isWgMember && (int) $tu->id !== (int) $viewer->id) {
+                            continue;
+                        }
                         $tuLevel = $tu->position ? (int) $tu->position->level : 999;
-                        $sameDept = $viewer->department_id && (int)$tu->department_id === (int)$viewer->department_id;
-                        $sameOffice = $viewer->office_id && (int)$tu->office_id === (int)$viewer->office_id;
-                        if ((!$sameDept && !$sameOffice) || $tu->id === $viewer->id || $tuLevel <= $viewerPosLevel) {
+                        $sameDept = $viewer->department_id && (int) $tu->department_id === (int) $viewer->department_id;
+                        $sameOffice = $viewer->office_id && (int) $tu->office_id === (int) $viewer->office_id;
+                        if ((!$sameDept && !$sameOffice) || (int) $tu->id === (int) $viewer->id || $tuLevel <= $viewerPosLevel) {
                             return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានត្រឹមតែមន្ត្រីក្រោមឱវាទប៉ុណ្ណោះ!'], 422);
                         }
                     }
                 }
             }
         } elseif (!$isSuper) {
-            // Non-super cannot forward to other departments
-            if ($targetType === 'DEPARTMENT' || $newDeptId) {
+            // Default hierarchy when no explicit WorkflowConfig exists
+            if (!empty($deptIds)) {
                 return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់នាយកដ្ឋានផ្សេងឡើយ!'], 403);
             }
-
-            // Non-super cannot forward to an entire working group
-            if ($targetType === 'WORKING_GROUP' || $newWgId) {
+            if (!empty($wgIds)) {
                 return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់ក្រុមការងារឡើយ!'], 403);
             }
 
-            // Forwarding to an Office: Department Leadership (level <= 5) can forward to an office in their department
-            if ($targetType === 'OFFICE' || $newOfficeId) {
+            if (!empty($officeIds)) {
                 if (!$isDeptLeader) {
                     return response()->json(['message' => 'មានតែថ្នាក់ដឹកនាំនាយកដ្ឋានទេ ទើបអាចចាត់បន្តទៅកាន់ការិយាល័យបាន!'], 403);
                 }
-                $targetOffice = \App\Models\Office::find($newOfficeId);
-                if (!$targetOffice || (int)$targetOffice->department_id !== (int)$viewer->department_id) {
-                    return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានតែការិយាល័យចំណុះនាយកដ្ឋានរបស់លោកអ្នកប៉ុណ្ណោះ!'], 422);
+                $targetOffices = \App\Models\Office::whereIn('id', $officeIds)->get();
+                foreach ($targetOffices as $targetOffice) {
+                    if ((int) $targetOffice->department_id !== (int) $viewer->department_id) {
+                        return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានតែការិយាល័យចំណុះនាយកដ្ឋានរបស់លោកអ្នកប៉ុណ្ណោះ!'], 422);
+                    }
                 }
             }
 
-            // Forwarding to Officers:
             if (!empty($userIds)) {
                 $targetUsers = User::with('position')->whereIn('id', $userIds)->get();
-
-                if ($targetType === 'WG_MEMBER' || ($isWgLeader && !$isDeptLeader && !$isOfficeLeader)) {
-                    // Must be active members of the assigned working group
-                    $activeMemberUserIds = \App\Models\WorkingGroupMember::whereIn('working_group_id', $assignedWgIds)
-                        ->where('status', 'ACTIVE')
-                        ->pluck('user_id')
-                        ->toArray();
-
-                    foreach ($targetUsers as $tu) {
-                        if (!in_array($tu->id, $activeMemberUserIds) || $tu->id === $viewer->id) {
-                            return response()->json(['message' => "មន្ត្រី {$tu->name_kh} មិនមែនជាសមាជិកក្នុងក្រុមការងារជាមួយគ្នាឡើយ!"], 422);
-                        }
+                foreach ($targetUsers as $tu) {
+                    if ((int) $tu->id === (int) $viewer->id) {
+                        return response()->json(['message' => 'មិនអាចចាត់បន្តមកខ្លួនឯងបានឡើយ!'], 422);
                     }
-                } elseif ($isOfficeLeader && !$isDeptLeader) {
-                    // Must be in the same office and strictly lower position level
-                    foreach ($targetUsers as $tu) {
-                        $tuLevel = $tu->position ? (int) $tu->position->level : 999;
-                        if ((int)$tu->office_id !== (int)$viewer->office_id || $tu->id === $viewer->id || $tuLevel <= $viewerPosLevel) {
+                    $isWgMember = in_array((int) $tu->id, $activeWgMemberUserIds, true);
+                    if ($isWgMember) {
+                        continue;
+                    }
+
+                    $tuLevel = $tu->position ? (int) $tu->position->level : 999;
+                    if ($isOfficeLeader && !$isDeptLeader) {
+                        if ((int) $tu->office_id !== (int) $viewer->office_id || $tuLevel <= $viewerPosLevel) {
                             return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានត្រឹមតែមន្ត្រីក្រោមឱវាទក្នុងការិយាល័យជាមួយគ្នាតែប៉ុណ្ណោះ!'], 422);
                         }
-                    }
-                } elseif ($isDeptLeader) {
-                    // Must be in the same department and strictly lower position level
-                    foreach ($targetUsers as $tu) {
-                        $tuLevel = $tu->position ? (int) $tu->position->level : 999;
-                        if ((int)$tu->department_id !== (int)$viewer->department_id || $tu->id === $viewer->id || $tuLevel <= $viewerPosLevel) {
+                    } elseif ($isDeptLeader) {
+                        if ((int) $tu->department_id !== (int) $viewer->department_id || $tuLevel <= $viewerPosLevel) {
                             return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានត្រឹមតែមន្ត្រីក្រោមឱវាទក្នុងនាយកដ្ឋានជាមួយគ្នាតែប៉ុណ្ណោះ!'], 422);
                         }
-                    }
-                } else {
-                    // Assigned officer forwarding to subordinates with strictly lower position level
-                    foreach ($targetUsers as $tu) {
-                        $tuLevel = $tu->position ? (int) $tu->position->level : 999;
-                        $sameDept = $viewer->department_id && (int)$tu->department_id === (int)$viewer->department_id;
-                        $sameOffice = $viewer->office_id && (int)$tu->office_id === (int)$viewer->office_id;
-                        if ((!$sameDept && !$sameOffice) || $tu->id === $viewer->id || $tuLevel <= $viewerPosLevel) {
+                    } else {
+                        $sameDept = $viewer->department_id && (int) $tu->department_id === (int) $viewer->department_id;
+                        $sameOffice = $viewer->office_id && (int) $tu->office_id === (int) $viewer->office_id;
+                        if ((!$sameDept && !$sameOffice) || $tuLevel <= $viewerPosLevel) {
                             return response()->json(['message' => 'លោកអ្នកអាចចាត់បន្តបានត្រឹមតែមន្ត្រីក្រោមឱវាទជាមួយគ្នាតែប៉ុណ្ណោះ!'], 422);
                         }
                     }
@@ -2065,7 +2104,7 @@ class InboundDocumentController extends Controller
             }
         }
 
-        $result = DB::transaction(function () use ($request, $viewer, $doc, $userIds, $targetType, $newOfficeId, $newDeptId, $newWgId, $isWgLeader, $assignedWgIds) {
+        $result = DB::transaction(function () use ($request, $viewer, $doc, $deptIds, $officeIds, $userIds, $wgIds, $targetType, $isWgLeader, $assignedWgIds) {
             $forwardingNotes = $request->input('forwarding_notes');
 
             // Find the most specific active parent assignment for viewer's own branch (USER -> OFFICE -> DEPARTMENT -> WORKING_GROUP)
@@ -2098,6 +2137,44 @@ class InboundDocumentController extends Controller
             $forwardedLabels = [];
             $createdAssignmentIds = [];
 
+            // 1. Departments (multi-select)
+            foreach ($deptIds as $dId) {
+                $dept = \App\Models\Department::find($dId);
+                $created = InboundDocumentAssignment::create([
+                    'inbound_document_id' => $doc->id,
+                    'assigned_by' => $viewer->id,
+                    'parent_assignment_id' => $parentAssignment?->id,
+                    'target_type' => 'DEPARTMENT',
+                    'department_id' => $dId,
+                    'instruction' => $forwardingNotes,
+                    'annotated_file_path' => $branchAnnotatedPath,
+                    'annotated_file_name' => $branchAnnotatedName,
+                    'status' => 'PENDING',
+                ]);
+                $createdAssignmentIds[] = $created->id;
+                if ($dept) $forwardedLabels[] = "នាយកដ្ឋាន៖ {$dept->name_kh}";
+            }
+
+            // 2. Offices (multi-select)
+            foreach ($officeIds as $oId) {
+                $off = \App\Models\Office::find($oId);
+                $created = InboundDocumentAssignment::create([
+                    'inbound_document_id' => $doc->id,
+                    'assigned_by' => $viewer->id,
+                    'parent_assignment_id' => $parentAssignment?->id,
+                    'target_type' => 'OFFICE',
+                    'department_id' => $off?->department_id ?? $parentAssignment?->department_id,
+                    'office_id' => $oId,
+                    'instruction' => $forwardingNotes,
+                    'annotated_file_path' => $branchAnnotatedPath,
+                    'annotated_file_name' => $branchAnnotatedName,
+                    'status' => 'PENDING',
+                ]);
+                $createdAssignmentIds[] = $created->id;
+                if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
+            }
+
+            // 3. Officers (multi-select)
             if (!empty($userIds)) {
                 $wgIdForAssignment = ($targetType === 'WG_MEMBER' || $isWgLeader)
                     ? ($parentAssignment?->working_group_id ?? (!empty($assignedWgIds) ? $assignedWgIds[0] : null))
@@ -2122,85 +2199,17 @@ class InboundDocumentController extends Controller
                     $createdAssignmentIds[] = $created->id;
                     if ($usr) $forwardedLabels[] = "មន្ត្រី៖ " . ($usr->name_kh ?? $usr->name);
                 }
+            }
 
-                // Update doc primary target ONLY for single-branch documents
-                if (!$isMultiBranch) {
-                    $primaryUsr = User::find($userIds[0]);
-                    if ($primaryUsr) {
-                        $doc->update([
-                            'target_type' => 'OFFICER',
-                            'target_user_id' => $primaryUsr->id,
-                            'target_office_id' => $primaryUsr->office_id ?? $doc->target_office_id,
-                            'target_department_id' => $primaryUsr->department_id ?? $doc->target_department_id,
-                            'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                            'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                            'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
-                        ]);
-                    }
-                }
-            } elseif ($newOfficeId) {
-                $off = \App\Models\Office::find($newOfficeId);
-                $created = InboundDocumentAssignment::create([
-                    'inbound_document_id' => $doc->id,
-                    'assigned_by' => $viewer->id,
-                    'parent_assignment_id' => $parentAssignment?->id,
-                    'target_type' => 'OFFICE',
-                    'department_id' => $off?->department_id ?? $parentAssignment?->department_id,
-                    'office_id' => $newOfficeId,
-                    'instruction' => $forwardingNotes,
-                    'annotated_file_path' => $branchAnnotatedPath,
-                    'annotated_file_name' => $branchAnnotatedName,
-                    'status' => 'PENDING',
-                ]);
-                $createdAssignmentIds[] = $created->id;
-                if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
-
-                if (!$isMultiBranch) {
-                    $doc->update([
-                        'target_type' => 'OFFICE',
-                        'target_office_id' => $newOfficeId,
-                        'target_department_id' => $off?->department_id ?? $doc->target_department_id,
-                        'target_user_id' => null,
-                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
-                    ]);
-                }
-            } elseif ($newDeptId) {
-                $dept = \App\Models\Department::find($newDeptId);
-                $created = InboundDocumentAssignment::create([
-                    'inbound_document_id' => $doc->id,
-                    'assigned_by' => $viewer->id,
-                    'parent_assignment_id' => $parentAssignment?->id,
-                    'target_type' => 'DEPARTMENT',
-                    'department_id' => $newDeptId,
-                    'instruction' => $forwardingNotes,
-                    'annotated_file_path' => $branchAnnotatedPath,
-                    'annotated_file_name' => $branchAnnotatedName,
-                    'status' => 'PENDING',
-                ]);
-                $createdAssignmentIds[] = $created->id;
-                if ($dept) $forwardedLabels[] = "នាយកដ្ឋាន៖ {$dept->name_kh}";
-
-                if (!$isMultiBranch) {
-                    $doc->update([
-                        'target_type' => 'DEPARTMENT',
-                        'target_department_id' => $newDeptId,
-                        'target_office_id' => null,
-                        'target_user_id' => null,
-                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
-                    ]);
-                }
-            } elseif ($newWgId) {
-                $wg = \App\Models\WorkingGroup::find($newWgId);
+            // 4. Working Groups (multi-select)
+            foreach ($wgIds as $wId) {
+                $wg = \App\Models\WorkingGroup::find($wId);
                 $created = InboundDocumentAssignment::create([
                     'inbound_document_id' => $doc->id,
                     'assigned_by' => $viewer->id,
                     'parent_assignment_id' => $parentAssignment?->id,
                     'target_type' => 'WORKING_GROUP',
-                    'working_group_id' => $newWgId,
+                    'working_group_id' => $wId,
                     'instruction' => $forwardingNotes,
                     'annotated_file_path' => $branchAnnotatedPath,
                     'annotated_file_name' => $branchAnnotatedName,
@@ -2208,11 +2217,60 @@ class InboundDocumentController extends Controller
                 ]);
                 $createdAssignmentIds[] = $created->id;
                 if ($wg) $forwardedLabels[] = "ក្រុមការងារ៖ {$wg->name_kh}";
+            }
 
-                if (!$isMultiBranch) {
+            // Update document primary target metadata when NOT already a multi-branch dispatch
+            $totalCreated = count($createdAssignmentIds);
+            $nextDocStatus = in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED'])
+                ? 'DISPATCHED'
+                : $doc->status;
+
+            if (!$isMultiBranch) {
+                if ($totalCreated > 1) {
+                    $doc->update([
+                        'target_type' => 'MULTIPLE',
+                        'status' => $nextDocStatus,
+                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                    ]);
+                } elseif (count($userIds) === 1) {
+                    $primaryUsr = User::find($userIds[0]);
+                    if ($primaryUsr) {
+                        $doc->update([
+                            'target_type' => 'OFFICER',
+                            'target_user_id' => $primaryUsr->id,
+                            'target_office_id' => $primaryUsr->office_id ?? $doc->target_office_id,
+                            'target_department_id' => $primaryUsr->department_id ?? $doc->target_department_id,
+                            'status' => $nextDocStatus,
+                            'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                            'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                        ]);
+                    }
+                } elseif (count($officeIds) === 1) {
+                    $off = \App\Models\Office::find($officeIds[0]);
+                    $doc->update([
+                        'target_type' => 'OFFICE',
+                        'target_office_id' => $officeIds[0],
+                        'target_department_id' => $off?->department_id ?? $doc->target_department_id,
+                        'target_user_id' => null,
+                        'status' => $nextDocStatus,
+                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                    ]);
+                } elseif (count($deptIds) === 1) {
+                    $doc->update([
+                        'target_type' => 'DEPARTMENT',
+                        'target_department_id' => $deptIds[0],
+                        'target_office_id' => null,
+                        'target_user_id' => null,
+                        'status' => $nextDocStatus,
+                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                    ]);
+                } elseif (count($wgIds) === 1) {
                     $doc->update([
                         'target_type' => 'WORKING_GROUP',
-                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
+                        'status' => $nextDocStatus,
                         'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
                         'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
                     ]);
