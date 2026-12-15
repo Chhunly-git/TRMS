@@ -460,8 +460,10 @@ class DocumentNumberingTest extends TestCase
         // Drafter tries to recall back to DRAFT
         Sanctum::actingAs($this->officer1);
         $resRecall = $this->postJson("/api/outbound-documents/{$doc->id}/recall");
-        $resRecall->assertStatus(409);
-        $this->assertStringContainsString('មិនអាចទាញយកឯកសារដែលបានចុះលេខផ្លូវការរួចហើយ', $resRecall->json('message'));
+        // Once the document has gone up to a leader, the drafter can no longer recall it (403),
+        // which is checked before the numbering guard.
+        $resRecall->assertStatus(403);
+        $this->assertStringContainsString('មិនអាចទាញយកមកវិញបានទេ', $resRecall->json('message'));
 
         // Admin tries to delete numbered document
         Sanctum::actingAs($this->admin);
@@ -535,6 +537,7 @@ class DocumentNumberingTest extends TestCase
         $this->assertEquals('ន.ក.ទ.', $showRes->json('data.department.abbreviation_kh'));
 
         $updateRes = $this->putJson("/api/outbound-documents/{$docId}", [
+            'is_draft' => true, // still a draft (without it, update means submit and needs forwarded_to_id)
             'response_type' => 'REPORT',
             'title' => 'របាយការណ៍មានលេខឯកសារកែបាន',
             'response_number' => '០៩៩/២៦ ន.ប.ធ./ន.ក.ទ.',
@@ -544,6 +547,7 @@ class DocumentNumberingTest extends TestCase
         $this->assertEquals('០៩៩/២៦ ន.ប.ធ./ន.ក.ទ.', $updateRes->json('data.response_number'));
 
         $clearRes = $this->putJson("/api/outbound-documents/{$docId}", [
+            'is_draft' => true,
             'response_type' => 'REPORT',
             'title' => 'របាយការណ៍មានលេខឯកសារកែបាន',
             'response_number' => '',

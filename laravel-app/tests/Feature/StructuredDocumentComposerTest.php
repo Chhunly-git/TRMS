@@ -198,6 +198,8 @@ class StructuredDocumentComposerTest extends TestCase
         $otherMoveRes->assertStatus(403);
 
         // Rule 4: Leader 2 moves own box to already occupied slot OPINION_LEFT_1 -> 409 Conflict
+        // (only the leader the document is currently with may move boxes)
+        $doc->update(['current_approver_id' => $leader2->id]);
         Sanctum::actingAs($leader2);
         $conflictRes = $this->patchJson("/api/outbound-documents/{$doc->id}/opinion-placement", [
             'approval_id' => $appr2->id,
