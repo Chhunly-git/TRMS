@@ -7,17 +7,17 @@
           <div class="col-sm-6">
             <h1 class="m-0 font-weight-bold text-dark font-20 d-flex align-items-center">
               <i class="fas fa-file-export text-primary mr-2"></i>
-              ឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ
+              ឯកសារចេញ
             </h1>
             <small class="text-muted">ការរៀបចំ និងឆ្លងលិខិតឆ្លើយតប របាយការណ៍ និងកំណត់បង្ហាញតាមឋានានុក្រម</small>
           </div>
-          <div class="col-sm-6 text-right mt-2 mt-sm-0">
+          <div class="col-sm-6 text-right mt-2 mt-sm-0" v-if="!isDg">
             <button
               type="button"
               class="btn btn-primary shadow-sm font-weight-bold"
               @click="openCreateModal"
             >
-              <i class="fas fa-plus-circle mr-1"></i> បង្កើតរបាយការណ៍/កំណត់បង្ហាញថ្មី
+              <i class="fas fa-plus-circle mr-1"></i> បង្កើត
             </button>
           </div>
         </div>
@@ -40,7 +40,7 @@
                 <div>
                   <div class="text-uppercase small font-weight-bold text-muted">ឯកសារទាំងអស់ (All)</div>
                   <div class="h3 font-weight-bold m-0 text-primary">{{ stats.all || 0 }}</div>
-                  <small class="text-muted">ឯកសារទាំងអស់ដែលខ្លួនមានសិទ្ធិ</small>
+                  <small class="text-muted">ឯកសារទាំងអស់</small>
                 </div>
                 <div class="stat-icon bg-primary-subtle text-primary rounded-circle p-3">
                   <i class="fas fa-layer-group fa-2x"></i>
@@ -58,9 +58,9 @@
             >
               <div class="card-body p-3 d-flex align-items-center justify-content-between">
                 <div>
-                  <div class="text-uppercase small font-weight-bold text-muted">១. ត្រូវរៀបចំ (Pending)</div>
+                  <div class="text-uppercase small font-weight-bold text-muted">{{ isDg ? '១. រង់ចាំការពិនិត្យ (Pending)' : '១. ត្រូវរៀបចំ (Pending)' }}</div>
                   <div class="h3 font-weight-bold m-0 text-warning">{{ stats.doing || 0 }}</div>
-                  <small class="text-muted">លិខិតរង់ចាំលោកអ្នកពិនិត្យ ឬកំពុងព្រាង</small>
+                  <small class="text-muted">{{ isDg ? 'ឯកសាររង់ចាំឯកឧត្តមអគ្គនាយកពិនិត្យ និងសម្រេច' : 'ឯកសាររង់ចាំលោកអ្នកពិនិត្យ ឬកំពុងព្រាង' }}</small>
                 </div>
                 <div class="stat-icon bg-warning-subtle text-warning rounded-circle p-3">
                   <i class="fas fa-edit fa-2x"></i>
@@ -80,7 +80,7 @@
                 <div>
                   <div class="text-uppercase small font-weight-bold text-muted">២. កំពុងដំណើរការ (In Progress)</div>
                   <div class="h3 font-weight-bold m-0 text-info">{{ stats.in_progress || 0 }}</div>
-                  <small class="text-muted">បានដាក់ឆ្លង និងកំពុងរង់ចាំថ្នាក់ដឹកនាំពិនិត្យ</small>
+                  <small class="text-muted">ឯកសារកំពុងរង់ចាំថ្នាក់ដឹកនាំពិនិត្យ</small>
                 </div>
                 <div class="stat-icon bg-info-subtle text-info rounded-circle p-3">
                   <i class="fas fa-tasks fa-2x"></i>
@@ -106,6 +106,25 @@
                   <i class="fas fa-check-double fa-2x"></i>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Latest Highest Document Numbers Overview Strip -->
+        <div class="card border-0 shadow-xs mb-3 bg-white" v-if="myDeptLatestNumbers && Object.keys(myDeptLatestNumbers).length > 0">
+          <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
+            <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+              <span class="font-weight-bold text-dark font-13">
+                <i class="fas fa-hashtag text-primary mr-1"></i>លេខឯកសារចុងក្រោយ៖
+              </span>
+              <span class="badge badge-light border px-2 py-1 font-12">
+                <span class="text-primary font-weight-bold">របាយការណ៍ & កំណត់បង្ហាញ (នាយកដ្ឋាន)៖</span>
+                <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.REPORT?.latest_number || 'មិនទាន់មាន' }}</span>
+              </span>
+              <span class="badge badge-light border px-2 py-1 font-12">
+                <span class="text-secondary font-weight-bold">លិខិតចេញ (ន.ប.ធ.)៖</span>
+                <span class="ml-1 text-dark font-weight-bold">{{ myDeptLatestNumbers.LETTER?.latest_number || 'មិនទាន់មាន' }}</span>
+              </span>
             </div>
           </div>
         </div>
@@ -229,14 +248,23 @@
                     <div v-if="doc.reference_note" class="text-muted small">
                       <i class="fas fa-quote-left mr-1 text-black-50"></i>{{ formatReferenceText(doc.reference_note) }}
                     </div>
-                    <!-- Linked Inbound Document -->
-                    <div v-if="doc.inbound_document" class="mt-1 d-flex flex-wrap align-items-center gap-1">
-                      <span class="badge badge-light border text-primary small">
-                        <i class="fas fa-link mr-1"></i>ឯកសារចូលលេខ៖
-                        {{ doc.inbound_document.general_inbound_number }}
+                    <!-- Linked Inbound Documents (1 or multiple) -->
+                    <div v-if="getLinkedInboundDocs(doc).length > 0" class="mt-1 d-flex flex-wrap align-items-center" style="gap: 4px;">
+                      <span
+                        v-for="inDoc in getLinkedInboundDocs(doc).slice(0, 2)"
+                        :key="'tbl-in-' + doc.id + '-' + inDoc.id"
+                        class="badge badge-light border text-primary small"
+                        :title="inDoc.title"
+                      >
+                        <i class="fas fa-link mr-1"></i>ឯកសារចូល៖ {{ inDoc.general_inbound_number || ('#' + inDoc.id) }}
+                        <span v-if="inDoc.received_date" class="text-muted ml-1">({{ formatDateShort(inDoc.received_date) }})</span>
                       </span>
-                      <span v-if="doc.inbound_document.received_date" class="small text-muted ml-1">
-                        ({{ formatDateShort(doc.inbound_document.received_date) }})
+                      <span
+                        v-if="getLinkedInboundDocs(doc).length > 2"
+                        class="badge badge-info small"
+                        :title="getLinkedInboundDocs(doc).map(d => (d.general_inbound_number || ('#' + d.id)) + ' - ' + (d.title || '')).join('\n')"
+                      >
+                        +{{ getLinkedInboundDocs(doc).length - 2 }} ឯកសារទៀត
                       </span>
                     </div>
                   </td>
@@ -296,12 +324,23 @@
                         v-if="canReview(doc)"
                         type="button"
                         class="btn btn-xs font-weight-bold text-nowrap shadow-xs px-2 py-1"
-                        :class="isDg ? 'btn-danger' : 'btn-primary'"
-                        :title="isDg ? 'ពិនិត្យ និងចារឯកភាពលើឯកសារ' : 'ពិនិត្យ និងចារឆ្លងបន្ត'"
+                        :class="isDg ? 'btn-danger' : (doc.status === 'RETURNED' ? 'btn-warning text-dark' : 'btn-primary')"
+                        :title="isDg ? 'ពិនិត្យ និងចារឯកភាពលើឯកសារ' : (doc.status === 'RETURNED' ? 'ពិនិត្យការបញ្ជូនត្រឡប់ / បញ្ជូនបន្ត' : 'ពិនិត្យ និងចារឆ្លងបន្ត')"
                         @click="openReviewActionModal(doc)"
                       >
-                        <i class="fas mr-1" :class="isDg ? 'fa-pen-nib' : 'fa-directions'"></i>
-                        {{ isDg ? 'ចារឯកភាព' : (isPdfOutboundDoc(doc) ? 'ចារឆ្លង PDF' : 'ចារឆ្លង') }}
+                        <i class="fas mr-1" :class="isDg ? 'fa-pen-nib' : (doc.status === 'RETURNED' ? 'fa-undo' : 'fa-directions')"></i>
+                        {{ isDg ? 'ចំណារ' : (doc.status === 'RETURNED' ? 'ចាត់ចែងត្រឡប់' : (isPdfOutboundDoc(doc) ? 'ចារឆ្លង PDF' : 'ចារឆ្លង')) }}
+                      </button>
+
+                      <!-- 1-Click Primary Edit & Resubmit Button for Returned Document held by Drafter -->
+                      <button
+                        v-else-if="doc.status === 'RETURNED' && canEdit(doc)"
+                        type="button"
+                        class="btn btn-xs btn-danger font-weight-bold text-nowrap shadow-xs px-2 py-1"
+                        title="កែសម្រួលតាមមតិថ្នាក់ដឹកនាំ និងដាក់ស្នើឆ្លងឡើងវិញ"
+                        @click="openEditModal(doc)"
+                      >
+                        <i class="fas fa-edit mr-1"></i> កែ &amp; ដាក់ស្នើវិញ
                       </button>
 
                       <div class="btn-group btn-group-sm">
@@ -388,11 +427,11 @@
                 <i class="fas fa-file-signature text-warning mr-2 fa-lg"></i>
                 <div>
                   <h5 class="modal-title font-weight-bold mb-0">
-                    <span v-if="isApproverEditing">កែសម្រួលរបាយការណ៍ (ថ្នាក់ដឹកនាំពិនិត្យ)</span>
-                    <span v-else-if="isEditing">កែសម្រួលលិខិតឆ្លើយតប / របាយការណ៍</span>
-                    <span v-else>រៀបចំលិខិតចេញ / របាយការណ៍ / កំណត់បង្ហាញ</span>
+                    <span v-if="isApproverEditing">កែសម្រួល</span>
+                    <span v-else-if="isEditing">កែសម្រួល</span>
+                    <span v-else>រៀបចំឯកសារ</span>
                   </h5>
-                  <small class="text-white-50">សរសេរលើប្រព័ន្ធដូច File Word និងឆ្លងតាមឋានានុក្រមរហូតដល់ឯកឧត្តមអគ្គនាយក</small>
+                  <small class="text-white-50">សរសេរផ្ទាល់លើប្រព័ន្ធ</small>
                 </div>
               </div>
               <button type="button" class="close text-white" @click="showCreateModal = false">
@@ -412,7 +451,7 @@
                       :disabled="isEditing && createMode !== 'PDF_UPLOAD'"
                       @click="createMode = 'PDF_UPLOAD'"
                     >
-                      <i class="fas fa-file-pdf mr-1"></i> បង្ហោះឯកសារ PDF (រៀបចំពី Word)
+                      <i class="fas fa-file-pdf mr-1"></i> ឯកសារជា PDF
                     </button>
                     <button
                       type="button"
@@ -443,20 +482,188 @@
                 </div>
               </div>
 
-              <!-- 1. Optional Link to Inbound Document -->
+              <!-- Return Feedback Banner (when editing a RETURNED document) -->
+              <div
+                v-if="isEditing && currentEditingDoc?.status === 'RETURNED'"
+                class="alert alert-danger border border-danger rounded-lg p-3 mb-3 shadow-xs"
+              >
+                <div class="d-flex align-items-start justify-content-between flex-wrap" style="gap: 6px;">
+                  <div class="font-weight-bold text-danger">
+                    <i class="fas fa-undo mr-1"></i>
+                    ឯកសារនេះត្រូវបានបញ្ជូនត្រឡប់ដើម្បីកែសម្រួលឡើងវិញ
+                  </div>
+                  <small class="text-muted" v-if="getLatestReturnApproval(currentEditingDoc)?.created_at">
+                    <i class="far fa-clock mr-1"></i>{{ formatDate(getLatestReturnApproval(currentEditingDoc).created_at) }}
+                  </small>
+                </div>
+                <div class="mt-2 small text-dark" v-if="getLatestReturnApproval(currentEditingDoc)">
+                  <div>
+                    <strong>បញ្ជូនត្រឡប់ដោយ៖</strong>
+                    {{ getLatestReturnApproval(currentEditingDoc).user?.name_kh || getLatestReturnApproval(currentEditingDoc).user?.name || 'ថ្នាក់ដឹកនាំ' }}
+                    <span v-if="getLatestReturnApproval(currentEditingDoc).user?.position?.title_kh" class="text-muted">
+                      ({{ getLatestReturnApproval(currentEditingDoc).user.position.title_kh }})
+                    </span>
+                  </div>
+                  <div class="mt-1 p-2 bg-white rounded border border-danger-subtle font-weight-bold text-danger">
+                    <i class="fas fa-comment-dots mr-1"></i>
+                    មូលហេតុ / ចំណុចត្រូវកែសម្រួល៖ {{ getLatestReturnApproval(currentEditingDoc).comment }}
+                  </div>
+                </div>
+                <div v-if="createMode === 'PDF_UPLOAD'" class="mt-2 d-flex align-items-center justify-content-between flex-wrap" style="gap: 8px;">
+                  <div class="small text-dark">
+                    <i class="fas fa-info-circle text-danger mr-1"></i>
+                    សូមពិនិត្យគំនូស/មតិណែនាំលើ PDF រួច <strong>បង្ហោះឯកសារ PDF កំណែថ្មីស្អាតជំនួស</strong> — ក្រោយដាក់ស្នើ ឯកសារត្រូវ <strong>ឆ្លងសារដើមឡើងវិញ</strong> ហើយ PDF ដែលថ្នាក់ដឹកនាំបានគូសកែនឹងត្រូវរក្សាទុកក្នុងប្រវត្តិសម្រាប់ផ្ទៀងផ្ទាត់។
+                  </div>
+                  <button
+                    v-if="currentEditingDoc?.file_path || getPdfRevisions(currentEditingDoc).length > 0"
+                    type="button"
+                    class="btn btn-xs btn-danger font-khmer font-weight-bold shadow-xs flex-shrink-0"
+                    @click="openRefPdfPreview(currentEditingDoc, getLatestReturnPdfRevision(currentEditingDoc)?.id || null)"
+                  >
+                    <i class="fas fa-file-pdf mr-1"></i> មើល PDF ដែលថ្នាក់ដឹកនាំបានគូសកែ
+                  </button>
+                </div>
+              </div>
+
+              <!-- 1. Optional Multi-Link to Accessible Inbound Documents (Searchable Multi-Select) -->
               <div class="card border rounded-lg p-3 bg-white mb-3 shadow-xs">
-                <label class="form-label font-weight-bold text-dark d-flex align-items-center">
-                  <i class="fas fa-link text-primary mr-2"></i>
-                  ភ្ជាប់ជាមួយឯកសារចូលឧបសម្ព័ន្ធ (បើមាន)
-                </label>
-                <select class="form-control" v-model="form.inbound_document_id" @change="onInboundDocSelected">
-                  <option :value="null">-- ពុំមានឯកសារចូលភ្ជាប់ --</option>
-                  <option v-for="inDoc in options.inbound_documents" :key="inDoc.id" :value="inDoc.id">
-                    [លេខ៖ {{ inDoc.general_inbound_number }}] {{ inDoc.title }} (ពី៖ {{ inDoc.sender_organization || 'ទូទៅ' }})
-                  </option>
-                </select>
-                <small class="text-muted mt-1" v-if="selectedInboundDoc">
-                  ចំណារឯកឧត្តមអគ្គនាយក៖ <span class="text-danger font-weight-bold">{{ selectedInboundDoc.dg_annotation || 'ពុំមាន' }}</span>
+                <div class="d-flex align-items-center justify-content-between flex-wrap mb-2" style="gap: 6px;">
+                  <label class="form-label font-weight-bold text-dark d-flex align-items-center mb-0">
+                    <i class="fas fa-link text-primary mr-2"></i>
+                    ភ្ជាប់ជាមួយឯកសារចូលឧបសម្ព័ន្ធ (បើមាន)
+                    <span v-if="selectedInboundDocs.length > 0" class="badge badge-primary ml-2">
+                      បានជ្រើសរើស {{ selectedInboundDocs.length }} ឯកសារ
+                    </span>
+                  </label>
+                  <div class="d-flex align-items-center" style="gap: 6px;">
+                    <button
+                      v-if="selectedInboundDocs.length > 0"
+                      type="button"
+                      class="btn btn-xs btn-outline-danger font-khmer py-0 px-2"
+                      @click="clearSelectedInboundDocs"
+                    >
+                      <i class="fas fa-times mr-1"></i>លុបការជ្រើសរើសទាំងអស់
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-outline-primary font-khmer py-0 px-2"
+                      @click="toggleInboundPicker"
+                    >
+                      <i class="fas mr-1" :class="inboundPickerOpen ? 'fa-chevron-up' : 'fa-search'"></i>
+                      {{ inboundPickerOpen ? 'បង្រួមបញ្ជី' : 'ស្វែងរក / ជ្រើសរើសឯកសារចូល' }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Selected Inbound Document Chips / Summary Cards -->
+                <div v-if="selectedInboundDocs.length > 0" class="mb-2 d-flex flex-column" style="gap: 6px;">
+                  <div
+                    v-for="(selDoc, idx) in selectedInboundDocs"
+                    :key="'sel-in-' + selDoc.id"
+                    class="p-2 rounded border bg-light d-flex align-items-start justify-content-between"
+                    style="gap: 8px;"
+                  >
+                    <div class="small" style="min-width: 0;">
+                      <div class="font-weight-bold text-dark">
+                        <span class="badge badge-primary mr-1">{{ idx + 1 }}</span>
+                        <span class="text-primary">[លេខ៖ {{ selDoc.general_inbound_number || ('#' + selDoc.id) }}]</span>
+                        <span v-if="selDoc.dg_inbound_number" class="badge badge-danger ml-1">{{ selDoc.dg_inbound_number }}</span>
+                        <span class="ml-1">{{ selDoc.title }}</span>
+                      </div>
+                      <div class="text-muted mt-1" style="font-size: 11.5px;">
+                        <span v-if="selDoc.sender_organization"><i class="fas fa-building mr-1"></i>{{ selDoc.sender_organization }}</span>
+                        <span v-if="selDoc.received_date" class="ml-2"><i class="far fa-calendar-alt mr-1"></i>{{ formatDateShort(selDoc.received_date) }}</span>
+                        <span v-if="selDoc.dg_annotation" class="d-block text-danger mt-1">
+                          <i class="fas fa-pen-nib mr-1"></i>ចំណារ ឯ.ឧ អគ្គនាយក៖ <strong>{{ selDoc.dg_annotation }}</strong>
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-outline-danger flex-shrink-0"
+                      title="ដកឯកសារចូលនេះចេញ"
+                      @click="removeInboundDocSelection(selDoc.id)"
+                    >
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Search Input (always visible for quick discovery) -->
+                <div class="input-group input-group-sm">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text bg-white border-right-0">
+                      <i class="fas" :class="inboundSearchLoading ? 'fa-spinner fa-spin text-primary' : 'fa-search text-muted'"></i>
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    class="form-control border-left-0 font-khmer"
+                    v-model="inboundSearchQuery"
+                    placeholder="ស្វែងរកតាមលេខចូល, លេខ អគ្គនាយក, កម្មវត្ថុ ឬស្ថាប័នផ្ញើ (អាចជ្រើសរើសលើសពី ១)..."
+                    @focus="inboundPickerOpen = true"
+                    @input="onInboundSearchInput"
+                  />
+                  <div v-if="inboundSearchQuery" class="input-group-append">
+                    <button type="button" class="btn btn-outline-secondary" @click="clearInboundSearch" title="សម្អាតពាក្យស្វែងរក">
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Scrollable Multi-Select List of Accessible Inbound Documents -->
+                <div
+                  v-if="inboundPickerOpen"
+                  class="mt-2 border rounded bg-white"
+                  style="max-height: 220px; overflow-y: auto;"
+                >
+                  <div v-if="inboundSearchLoading" class="text-center text-muted small py-3">
+                    <i class="fas fa-spinner fa-spin mr-1 text-primary"></i>កំពុងស្វែងរកឯកសារចូល...
+                  </div>
+                  <div v-else-if="filteredInboundOptions.length === 0" class="text-center text-muted small py-3 px-2">
+                    <i class="fas fa-inbox mr-1"></i>
+                    ពុំមានឯកសារចូលដែលលោកអ្នកមានសិទ្ធិមើល ឬត្រូវនឹងពាក្យស្វែងរកឡើយ
+                  </div>
+                  <div
+                    v-else
+                    v-for="inDoc in filteredInboundOptions"
+                    :key="'opt-in-' + inDoc.id"
+                    class="px-2 py-2 border-bottom d-flex align-items-start cursor-pointer"
+                    :class="isInboundDocSelected(inDoc.id) ? 'bg-light' : ''"
+                    style="gap: 8px; transition: background 0.15s;"
+                    @click="toggleInboundDocSelection(inDoc)"
+                  >
+                    <input
+                      type="checkbox"
+                      class="mt-1 flex-shrink-0 cursor-pointer"
+                      :checked="isInboundDocSelected(inDoc.id)"
+                      @click.stop="toggleInboundDocSelection(inDoc)"
+                    />
+                    <div class="small flex-grow-1" style="min-width: 0;">
+                      <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px;">
+                        <span class="font-weight-bold text-dark">
+                          <span class="text-primary">[{{ inDoc.general_inbound_number || ('#' + inDoc.id) }}]</span>
+                          <span v-if="inDoc.dg_inbound_number" class="badge badge-danger ml-1">{{ inDoc.dg_inbound_number }}</span>
+                          <span class="ml-1">{{ inDoc.title }}</span>
+                        </span>
+                        <span
+                          class="badge flex-shrink-0"
+                          :class="inDoc.status === 'COMPLETED' ? 'badge-success' : 'badge-info'"
+                          style="font-size: 10px;"
+                        >
+                          {{ inDoc.status === 'COMPLETED' ? 'បានបញ្ចប់' : 'កំពុងអនុវត្ត' }}
+                        </span>
+                      </div>
+                      <div class="text-muted" style="font-size: 11px;">
+                        <span>ពី៖ {{ inDoc.sender_organization || 'ទូទៅ' }}</span>
+                        <span v-if="inDoc.received_date" class="ml-2">• ថ្ងៃទី {{ formatDateShort(inDoc.received_date) }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <small class="text-muted mt-1 d-block" style="font-size: 11px;">
+                  <i class="fas fa-shield-alt text-success mr-1"></i>
+                  បង្ហាញតែឯកសារចូលដែលថ្នាក់ដឹកនាំចាត់មកលោកអ្នក ឬឯកសារដែលលោកអ្នកមានសិទ្ធិមើលប៉ុណ្ណោះ (អាចជ្រើសរើសលើសពី ១ ឯកសារ)
                 </small>
               </div>
 
@@ -495,7 +702,7 @@
                   </div>
 
                   <div class="col-md-4 mb-2">
-                    <label class="form-label font-weight-bold">
+                    <label class="form-label font-weight-bold mb-1">
                       លេខឯកសារ (Document No.)
                       <span v-if="!canEditDocumentNumber" class="text-danger font-weight-normal ml-1" title="បានចាក់សោ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួច">
                         <i class="fas fa-lock"></i> (ចាក់សោ)
@@ -507,8 +714,39 @@
                       placeholder="ឧ. ០០១ ឬ ០០១ ន.ប.ធ."
                       v-model="form.response_number"
                       :disabled="!canEditDocumentNumber"
-                      :title="!canEditDocumentNumber ? 'មិនអាចកែបានទេ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ' : 'លេខឯកសារផ្លូវការ'"
+                      :title="!canEditDocumentNumber ? 'មិនអាចកែបានទេ ព្រោះប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ' : 'លេខឯកសារផ្លូវការ (អាចស្ទួនគ្នាបាន)'"
                     />
+                    <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 11px;">
+                      <span class="text-muted">
+                        <i class="fas fa-history text-info mr-1"></i>លេខធំចុងក្រោយគេ ({{ form.response_type === 'LETTER' ? 'លិខិតផ្លូវការរួមទាំងអង្គភាព' : 'របាយការណ៍ & កំណត់បង្ហាញ' }})៖
+                        <strong class="text-dark">{{ currentLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
+                      </span>
+                      <span v-if="canEditDocumentNumber" class="d-inline-flex align-items-center" style="gap: 4px;">
+                        <button
+                          v-if="currentLatestDocNumberInfo?.latest_number"
+                          type="button"
+                          class="btn btn-xs btn-outline-secondary py-0 px-1"
+                          style="font-size: 10px;"
+                          @click="form.response_number = currentLatestDocNumberInfo.latest_number"
+                          title="ប្រើលេខធំចុងក្រោយគេ (អាចស្ទួនគ្នាបាន)"
+                        >
+                          ប្រើលេខចុងក្រោយ
+                        </button>
+                        <button
+                          v-if="currentLatestDocNumberInfo?.next_number"
+                          type="button"
+                          class="btn btn-xs btn-outline-primary py-0 px-1"
+                          style="font-size: 10px;"
+                          @click="form.response_number = currentLatestDocNumberInfo.next_number"
+                          title="ប្រើលេខបន្ទាប់ (+១)"
+                        >
+                          +១
+                        </button>
+                      </span>
+                    </div>
+                    <div v-if="isFormDocNumberDuplicateOfLatest" class="text-info mt-1" style="font-size: 11px;">
+                      <i class="fas fa-info-circle mr-1"></i>លេខស្ទួនជាមួយលេខចុងក្រោយ (ប្រព័ន្ធអនុញ្ញាតឱ្យរក្សាទុកបាន)
+                    </div>
                   </div>
 
                   <div class="col-md-8 mt-2">
@@ -579,7 +817,7 @@
                     accept=".pdf,.jpg,.jpeg,.png"
                   />
                   <label class="custom-file-label font-khmer" for="outboundPdfUploadInput">
-                    {{ selectedFileName || (form.file_name ? `ឯកសារបច្ចុប្បន្ន៖ ${form.file_name} (ចុចដើម្បីបង្ហោះកំណែថ្មីជំនួស)` : 'ជ្រើសរើសឯកសារ PDF (អតិបរមា 25MB)...') }}
+                    {{ selectedFileName || (form.file_name ? `ឯកសារបច្ចុប្បន្ន៖ ${form.file_name} (ចុចដើម្បីបង្ហោះកំណែថ្មីជំនួស)` : 'ជ្រើសរើសឯកសារ PDF (អតិបរមា 50MB)...') }}
                   </label>
                 </div>
                 <small class="text-muted d-block mb-2">
@@ -708,14 +946,20 @@
                   <div :class="createMode === 'PDF_UPLOAD' ? 'col-12' : 'col-md-6 mb-3 mb-md-0'">
                     <label class="form-label font-weight-bold">
                       <i class="fas fa-user-check text-success mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត
+                      <span v-if="isReturnedDrafterResubmit" class="badge badge-warning text-dark ml-1 font-11">
+                        <i class="fas fa-redo-alt mr-1"></i>ឆ្លងសារដើមឡើងវិញ
+                      </span>
                     </label>
                     <select class="form-control font-weight-bold text-dark" v-model="form.forwarded_to_id">
                       <option value="">-- ជ្រើសរើសថ្នាក់ដឹកនាំបន្ទាប់ (ឬទុកទទេបើគ្រាន់តែរក្សាទុកកែប្រែ) --</option>
-                      <option v-for="r in availableRecipients" :key="r.id" :value="r.id">
+                      <option v-for="r in editFormRecipients" :key="r.id" :value="r.id">
                         {{ r.name_kh || r.name }} - {{ r.position?.title_kh || '' }} ({{ r.office?.name_kh || r.department?.name_kh || '' }})
                       </option>
                     </select>
-                    <small class="text-muted">ជ្រើសរើសដើម្បីចារឆ្លងឡើងលើបន្ត ឬទុកទទេបើចង់រក្សាទុកក្នុងដៃសិន</small>
+                    <small v-if="isReturnedDrafterResubmit" class="text-primary font-weight-bold d-block mt-1">
+                      <i class="fas fa-info-circle mr-1"></i> ឯកសារកែសម្រួលថ្មីត្រូវឆ្លងសារដើមឡើងវិញតាមលំដាប់ថ្នាក់ (ចាប់ផ្ដើមពីថ្នាក់លើដំបូងដូចជុំទី ១)។
+                    </small>
+                    <small v-else class="text-muted">ជ្រើសរើសដើម្បីចារឆ្លងឡើងលើបន្ត ឬទុកទទេបើចង់រក្សាទុកក្នុងដៃសិន</small>
                   </div>
 
                   <div class="col-md-6" v-if="createMode !== 'PDF_UPLOAD'">
@@ -803,7 +1047,8 @@
                   @click="submitForm(false, true)"
                   :disabled="submitting || !form.forwarded_to_id"
                 >
-                  <i class="fas fa-paper-plane mr-1"></i> ដាក់ស្នើឆ្លង
+                  <i class="fas fa-paper-plane mr-1"></i>
+                  {{ isReturnedDrafterResubmit ? 'ដាក់ស្នើឆ្លងសារដើមឡើងវិញ' : 'ដាក់ស្នើឆ្លង' }}
                 </button>
               </div>
             </div>
@@ -884,24 +1129,58 @@
                         <span class="mx-2">•</span>
                         អ្នករៀបចំ៖ <strong>{{ currentReviewDoc.drafted_by_user?.name_kh || currentReviewDoc.drafted_by_user?.name }}</strong>
                       </div>
+
+                      <!-- Quick Button to View Previous Leader-Marked-Up PDF Revision (without disturbing active PdfAnnotator) -->
+                      <div
+                        v-if="currentReviewPreviousPdfRev"
+                        class="mt-2 p-2 rounded border d-flex align-items-center justify-content-between flex-wrap"
+                        :class="currentReviewPreviousPdfRev.revision_type === 'RETURN_MARKUP' ? 'bg-danger-subtle border-danger' : 'bg-warning-subtle border-warning'"
+                        style="gap: 6px; background-color: #fff5f5;"
+                      >
+                        <div style="font-size: 11px; line-height: 1.35;">
+                          <div class="font-weight-bold text-danger">
+                            <i class="fas fa-undo mr-1"></i>
+                            មានឯកសារ PDF ដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់
+                            <span class="badge badge-danger ml-1">{{ currentReviewPdfRevisions.length }} លើក</span>
+                          </div>
+                          <div class="text-muted">
+                            ជុំទី {{ toKhmerNum(currentReviewPreviousPdfRev.round_number || 1) }}
+                            <span v-if="currentReviewPreviousPdfRev.user">
+                              • ដោយ {{ currentReviewPreviousPdfRev.user.name_kh || currentReviewPreviousPdfRev.user.name }}
+                            </span>
+                            <span v-if="currentReviewPreviousPdfRev.created_at">
+                              • {{ formatDateShort(currentReviewPreviousPdfRev.created_at) }}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-danger font-khmer font-weight-bold shadow-xs flex-shrink-0"
+                          @click="openRefPdfPreview(currentReviewDoc, currentReviewPreviousPdfRev.id)"
+                        >
+                          <i class="fas fa-eye mr-1"></i> មើល PDF បញ្ជូនត្រឡប់
+                        </button>
+                      </div>
+
                       <div v-if="reviewPriorRemarks.length > 0" class="mt-2 pt-2 border-top">
-                        <span class="text-primary small font-weight-bold d-block mb-1">
+                        <span class="text-primary font-weight-bold d-block mb-1" style="font-size: 11px;">
                           <i class="fas fa-history mr-1"></i>ប្រវត្តិមតិយោបល់មុនៗ ({{ reviewPriorRemarks.length }})៖
                         </span>
-                        <div style="max-height: 105px; overflow-y: auto;">
+                        <div style="max-height: 92px; overflow-y: auto;">
                           <div
                             v-for="app in reviewPriorRemarks"
                             :key="'prior_' + app.id"
-                            class="p-1 px-2 mb-1 rounded bg-light border font-11"
+                            class="py-1 px-2 mb-1 rounded bg-light border"
+                            style="font-size: 11px; line-height: 1.4;"
                           >
-                            <div class="d-flex justify-content-between align-items-center">
+                            <div class="d-flex justify-content-between align-items-center" style="font-size: 10.5px; line-height: 1.35;">
                               <strong class="text-dark">
                                 {{ app.user?.name_kh || app.user?.name }}
                                 <span v-if="app.user?.position?.title_kh" class="text-muted font-weight-normal">({{ app.user.position.title_kh }})</span>
                               </strong>
-                              <span class="text-muted font-10">{{ formatDateShort(app.created_at) }}</span>
+                              <span class="text-muted" style="font-size: 10px;">{{ formatDateShort(app.created_at) }}</span>
                             </div>
-                            <div class="text-dark mt-0" style="white-space: pre-line;">{{ app.comment }}</div>
+                            <div class="text-dark mt-0" style="font-size: 11px; line-height: 1.45; white-space: pre-line;">{{ app.comment }}</div>
                           </div>
                         </div>
                       </div>
@@ -940,7 +1219,7 @@
                       </div>
                     </div>
 
-                    <!-- 3. 1-Click Searchable Leader Pill Selector (modeled after Inbound target cards!) -->
+                    <!-- 3. Strictly Single-Select Leader Radio Pills (ជ្រើសបានតែ ១ រូបប៉ុណ្ណោះ — មិនចាប់ចូលប្រអប់ចំណារទេ) -->
                     <div class="mb-3" v-if="reviewForm.action === 'FORWARD'">
                       <div class="card border rounded-lg p-2 bg-white mb-0 shadow-xs">
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -951,7 +1230,7 @@
                             class="badge"
                             :class="reviewForm.forwarded_to_id ? 'badge-primary' : 'badge-secondary'"
                           >
-                            {{ reviewForm.forwarded_to_id ? 'បានជ្រើស ១' : 'មិនទាន់ជ្រើស' }}
+                            {{ reviewForm.forwarded_to_id ? '✓ បានជ្រើស ១ រូប' : 'ជ្រើសបានតែ ១ រូប' }}
                           </span>
                         </div>
                         <div v-if="availableRecipients.length > 5" class="input-group input-group-sm mb-2">
@@ -962,7 +1241,7 @@
                             v-model="reviewRecipientSearch"
                           />
                         </div>
-                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 145px; overflow-y: auto;">
+                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 140px; overflow-y: auto;">
                           <button
                             v-for="r in filteredReviewRecipients"
                             :key="'pdf_rev_pill_' + r.id"
@@ -972,8 +1251,8 @@
                             @click="selectReviewRecipient(r)"
                           >
                             <i
-                              class="fas mr-1"
-                              :class="Number(reviewForm.forwarded_to_id) === Number(r.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"
+                              class="mr-1"
+                              :class="Number(reviewForm.forwarded_to_id) === Number(r.id) ? 'fas fa-dot-circle' : 'far fa-circle text-muted'"
                             ></i>
                             <span>{{ r.name_kh || r.name }}</span>
                             <small
@@ -991,30 +1270,143 @@
                       </div>
                     </div>
 
+                    <!-- 3B. Return Target Selector (1A: Default Drafter or previous lower-ranked leader in chain) -->
+                    <div class="mb-3" v-if="reviewForm.action === 'RETURN'">
+                      <div class="card border border-danger rounded-lg p-2 bg-white mb-0 shadow-xs">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                          <label class="font-weight-bold text-danger m-0 font-13">
+                            <i class="fas fa-undo mr-1"></i> បញ្ជូនត្រឡប់ទៅកាន់ <span class="text-danger">*</span>
+                          </label>
+                          <span class="badge badge-danger">បញ្ជូនត្រឡប់កែសម្រួល</span>
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 6px;">
+                          <button
+                            v-for="cand in returnTargetCandidates"
+                            :key="'ret_cand_' + cand.id"
+                            type="button"
+                            class="btn btn-xs text-left font-khmer border px-2 py-1"
+                            :class="Number(reviewForm.return_to_user_id) === Number(cand.id) ? 'btn-danger text-white font-weight-bold shadow-xs' : 'btn-light text-dark'"
+                            @click="reviewForm.return_to_user_id = cand.id"
+                          >
+                            <i
+                              class="mr-1"
+                              :class="Number(reviewForm.return_to_user_id) === Number(cand.id) ? 'fas fa-dot-circle' : 'far fa-circle text-muted'"
+                            ></i>
+                            <span>{{ cand.name }}</span>
+                            <small
+                              class="ml-1"
+                              :class="Number(reviewForm.return_to_user_id) === Number(cand.id) ? 'text-white-50' : 'text-muted'"
+                            >
+                              ({{ cand.roleLabel }})
+                            </small>
+                          </button>
+                        </div>
+                        <div class="small text-muted mt-2" style="font-size: 11.5px;">
+                          <i class="fas fa-pen-fancy text-danger mr-1"></i>
+                          លោកអ្នកអាចគូសប៊ិក ឬដាក់មតិណែនាំលើ PDF ខាងឆ្វេង ដើម្បីឱ្យអ្នកទទួលមើលឃើញចំណុចត្រូវកែសម្រួលបានច្បាស់។
+                        </div>
+                      </div>
+                    </div>
+
                     <!-- Response Number (DG Approve) -->
                     <div class="form-group mb-3" v-if="reviewForm.action === 'DG_APPROVE'">
                       <label class="font-weight-bold text-dark font-13">លេខលិខិតចេញផ្លូវការ (Response Number)</label>
                       <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewForm.response_number" />
+                      <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 11px;">
+                        <span class="text-muted">
+                          លេខធំចុងក្រោយគេ ({{ currentReviewDoc?.response_type === 'LETTER' ? 'លិខិតផ្លូវការរួមទាំងអង្គភាព' : 'របាយការណ៍ & កំណត់បង្ហាញ' }})៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong>
+                        </span>
+                        <span class="d-inline-flex align-items-center" style="gap: 4px;">
+                          <button
+                            v-if="reviewLatestDocNumberInfo?.latest_number"
+                            type="button"
+                            class="btn btn-xs btn-outline-secondary py-0 px-1"
+                            style="font-size: 10px;"
+                            @click="reviewForm.response_number = reviewLatestDocNumberInfo.latest_number"
+                          >
+                            ប្រើលេខចុងក្រោយ
+                          </button>
+                          <button
+                            v-if="reviewLatestDocNumberInfo?.next_number"
+                            type="button"
+                            class="btn btn-xs btn-outline-primary py-0 px-1"
+                            style="font-size: 10px;"
+                            @click="reviewForm.response_number = reviewLatestDocNumberInfo.next_number"
+                          >
+                            +១
+                          </button>
+                        </span>
+                      </div>
                     </div>
 
-                    <!-- 4. Smart Auto-Fill Comment Box + Prefix-Preserving Quick Phrases -->
+                    <!-- 4. Comment Box + Personal Saved Quick Phrases + Default Quick Phrases -->
                     <div class="form-group mb-2">
-                      <label class="font-weight-bold text-dark font-13 mb-1">
-                        {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
-                      </label>
+                      <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap" style="gap: 4px;">
+                        <label class="font-weight-bold font-13 mb-0" :class="reviewForm.action === 'RETURN' ? 'text-danger' : 'text-dark'">
+                          {{ reviewForm.action === 'RETURN' ? 'មូលហេតុ / ចំណុចត្រូវកែសម្រួល' : (isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់') }}
+                          <span v-if="reviewForm.action === 'RETURN'" class="text-danger">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-outline-primary font-khmer py-0 px-2"
+                          style="font-size: 11px;"
+                          :disabled="savingQuickPhrase"
+                          @click="saveCurrentQuickPhrase"
+                          title="រក្សាទុកខ្លឹមសារមតិយោបល់នេះទុកប្រើជាឃ្លាគំរូរហ័សផ្ទាល់ខ្លួននៅលើកក្រោយ"
+                        >
+                          <i class="fas fa-bookmark mr-1"></i>
+                          {{ savingQuickPhrase ? 'កំពុងរក្សាទុក...' : '+ រក្សាទុកជាឃ្លាគំរូ' }}
+                        </button>
+                      </div>
                       <textarea
                         class="form-control font-13"
                         rows="3"
-                        placeholder="ជ្រើសថ្នាក់ដឹកនាំខាងលើ ដើម្បីបំពេញឈ្មោះគោរពជូនស្វ័យប្រវត្តិ ឬវាយមតិយោបល់ (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
+                        placeholder="វាយមតិយោបល់ ឬជ្រើសឃ្លាគំរូរហ័សខាងក្រោម (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
                         v-model="reviewForm.comment"
                       ></textarea>
+
+                      <!-- Personal Saved Quick Phrases (ឃ្លាគំរូផ្ទាល់ខ្លួនរបស់ថ្នាក់ដឹកនាំ) -->
+                      <div v-if="myQuickPhrases.length > 0" class="mt-2 p-2 rounded bg-white border">
+                        <div class="text-primary font-weight-bold mb-1" style="font-size: 11px;">
+                          <i class="fas fa-star text-warning mr-1"></i>ឃ្លាគំរូផ្ទាល់ខ្លួនរបស់ខ្ញុំ ({{ myQuickPhrases.length }})៖
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 4px;">
+                          <span
+                            v-for="(phrase, pIdx) in myQuickPhrases"
+                            :key="'my_qp_' + pIdx"
+                            class="btn-group btn-group-xs"
+                          >
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-dark bg-light py-0 px-2 font-khmer text-left"
+                              style="font-size: 11px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                              :title="phrase"
+                              @click="applyOutboundQuickPhrase(phrase)"
+                            >
+                              {{ phrase }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-danger py-0 px-1"
+                              style="font-size: 10px;"
+                              title="លុបឃ្លាគំរូនេះ"
+                              @click="deleteSavedQuickPhrase(pIdx)"
+                            >
+                              &times;
+                            </button>
+                          </span>
+                        </div>
+                      </div>
+
+                      <!-- Built-in Default Quick Phrases -->
                       <div class="d-flex flex-wrap align-items-center mt-1">
-                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <small class="text-muted mr-1" style="font-size: 11px;">ឃ្លាគំរូទូទៅ៖</small>
                         <button
                           v-for="phrase in currentReviewQuickPhrases"
                           :key="'ob_q_' + phrase"
                           type="button"
-                          class="btn btn-xs mr-1 mb-1 font-11 py-0 px-2"
+                          class="btn btn-xs mr-1 mb-1 py-0 px-2"
+                          style="font-size: 11px;"
                           :class="reviewForm.action === 'RETURN' ? 'btn-outline-danger' : (reviewForm.action === 'DG_APPROVE' ? 'btn-outline-success font-weight-bold' : 'btn-outline-primary')"
                           @click="applyOutboundQuickPhrase(phrase)"
                         >
@@ -1145,6 +1537,16 @@
                 </select>
               </div>
 
+              <!-- Return Target Selector in Editor Mode (if RETURN) -->
+              <div class="form-group mb-3" v-if="reviewForm.action === 'RETURN' && returnTargetCandidates.length > 0">
+                <label class="font-weight-bold text-danger">បញ្ជូនត្រឡប់ទៅកាន់ <span class="text-danger">*</span></label>
+                <select class="form-control border-danger" v-model="reviewForm.return_to_user_id">
+                  <option v-for="cand in returnTargetCandidates" :key="'ed_ret_' + cand.id" :value="cand.id">
+                    {{ cand.name }} ({{ cand.roleLabel }})
+                  </option>
+                </select>
+              </div>
+
               <!-- Response Number (if DG_APPROVE) -->
               <div class="form-group mb-3" v-if="reviewForm.action === 'DG_APPROVE'">
                 <label class="font-weight-bold text-dark">លេខលិខិតចេញផ្លូវការ (Response Number)</label>
@@ -1154,7 +1556,29 @@
                   placeholder="ឧ. ១២៣ ន.ប.ធ./..."
                   v-model="reviewForm.response_number"
                 />
-                <small class="text-muted">អាចកត់ត្រាលេខចេញផ្លូវការដែលបានចុះបញ្ជី ឬទុកឱ្យប្រព័ន្ធបង្កើត</small>
+                <div class="mt-1 d-flex align-items-center justify-content-between flex-wrap" style="gap: 4px; font-size: 12px;">
+                  <small class="text-muted">
+                    លេខធំចុងក្រោយគេ ({{ currentReviewDoc?.response_type === 'LETTER' ? 'លិខិតផ្លូវការរួមទាំងអង្គភាព' : 'របាយការណ៍ & កំណត់បង្ហាញ' }})៖ <strong class="text-dark">{{ reviewLatestDocNumberInfo?.latest_number || 'មិនទាន់មាន' }}</strong> (អាចស្ទួនគ្នាបាន)
+                  </small>
+                  <span class="d-inline-flex align-items-center" style="gap: 4px;">
+                    <button
+                      v-if="reviewLatestDocNumberInfo?.latest_number"
+                      type="button"
+                      class="btn btn-xs btn-outline-secondary py-0 px-2"
+                      @click="reviewForm.response_number = reviewLatestDocNumberInfo.latest_number"
+                    >
+                      ប្រើលេខចុងក្រោយ
+                    </button>
+                    <button
+                      v-if="reviewLatestDocNumberInfo?.next_number"
+                      type="button"
+                      class="btn btn-xs btn-outline-primary py-0 px-2"
+                      @click="reviewForm.response_number = reviewLatestDocNumberInfo.next_number"
+                    >
+                      លេខបន្ទាប់ (+១)
+                    </button>
+                  </span>
+                </div>
               </div>
 
               <!-- Comment -->
@@ -1415,8 +1839,17 @@
                       @click="viewTab = 'revisions'"
                     >
                       <i class="fas fa-code-branch mr-1 text-warning"></i>
-                      ប្រវត្តិកែប្រែ & ផ្ទៀងផ្ទាត់ (Revisions & Diff)
-                      <span class="badge badge-warning ml-1" v-if="docRevisions.length > 1">
+                      {{ isPdfOutboundDoc(currentViewDoc) ? 'ឯកសារ PDF បញ្ជូនត្រឡប់' : 'ប្រវត្តិកែប្រែ & ផ្ទៀងផ្ទាត់ (Revisions & Diff)' }}
+                      <span
+                        class="badge badge-danger ml-1"
+                        v-if="isPdfOutboundDoc(currentViewDoc) && viewPdfRevisions.length > 0"
+                      >
+                        {{ viewPdfRevisions.length }} លើក
+                      </span>
+                      <span
+                        class="badge badge-warning ml-1"
+                        v-else-if="!isPdfOutboundDoc(currentViewDoc) && docRevisions.length > 1"
+                      >
                         {{ docRevisions.length }} កំណែ
                       </span>
                     </a>
@@ -1478,8 +1911,70 @@
 
               <!-- TAB 1: PDF DOCUMENT VIEWER OR FORMATTED WORD DOCUMENT PREVIEW -->
               <div v-show="viewTab === 'doc'">
+                <!-- Return Feedback Banner in Detail Modal -->
+                <div
+                  v-if="currentViewDoc?.status === 'RETURNED' && getLatestReturnApproval(currentViewDoc)"
+                  class="alert alert-danger border border-danger rounded-lg p-3 mb-3 mx-auto shadow-sm"
+                  style="max-width: 980px;"
+                >
+                  <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 6px;">
+                    <strong class="text-danger">
+                      <i class="fas fa-undo mr-1"></i>
+                      បញ្ជូនត្រឡប់ដោយ៖ {{ getLatestReturnApproval(currentViewDoc).user?.name_kh || getLatestReturnApproval(currentViewDoc).user?.name || 'ថ្នាក់ដឹកនាំ' }}
+                      <span v-if="getLatestReturnApproval(currentViewDoc).user?.position?.title_kh" class="font-weight-normal text-muted">
+                        ({{ getLatestReturnApproval(currentViewDoc).user.position.title_kh }})
+                      </span>
+                    </strong>
+                    <small class="text-muted">{{ formatDate(getLatestReturnApproval(currentViewDoc).created_at) }}</small>
+                  </div>
+                  <div class="mt-2 p-2 bg-white rounded border border-danger-subtle text-danger font-weight-bold small">
+                    <i class="fas fa-comment-dots mr-1"></i>
+                    មូលហេតុត្រូវកែសម្រួល៖ {{ getLatestReturnApproval(currentViewDoc).comment }}
+                  </div>
+                </div>
+
                 <!-- PDF Mode Inline Viewer -->
                 <div v-if="isPdfOutboundDoc(currentViewDoc)" class="mx-auto" style="max-width: 980px;">
+                  <!-- PDF Version Switcher Bar (shown ONLY when returned PDF snapshot(s) exist) -->
+                  <div
+                    v-if="showViewPdfSwitcher"
+                    class="bg-white border rounded-lg px-3 py-2 mb-2 shadow-sm d-flex align-items-center justify-content-between flex-wrap"
+                    style="gap: 8px;"
+                  >
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                      <span class="small font-weight-bold text-dark">
+                        <i class="fas fa-layer-group text-primary mr-1"></i> មើលកំណែ PDF៖
+                      </span>
+                      <button
+                        type="button"
+                        class="btn btn-xs font-khmer font-weight-bold"
+                        :class="activeViewPdfRevId === null ? 'btn-primary' : 'btn-outline-primary'"
+                        @click="loadViewPdfBlob(currentViewDoc.id, 'view', null)"
+                      >
+                        <i class="fas fa-file-pdf mr-1"></i> PDF បច្ចុប្បន្ន
+                      </button>
+                      <button
+                        v-for="(rev, idx) in viewPdfRevisions"
+                        :key="'view_btn_ret_' + rev.id"
+                        type="button"
+                        class="btn btn-xs font-khmer font-weight-bold"
+                        :class="Number(activeViewPdfRevId) === Number(rev.id) ? 'btn-danger' : 'btn-outline-danger'"
+                        @click="loadViewPdfBlob(currentViewDoc.id, 'view', rev.id)"
+                      >
+                        <i class="fas fa-undo mr-1"></i> PDF បញ្ជូនត្រឡប់លើកទី {{ toKhmerNum(idx + 1) }}
+                        <span class="font-weight-normal ml-1">({{ rev.user?.name_kh || rev.user?.name }})</span>
+                      </button>
+                    </div>
+                    <a
+                      :href="activeViewPdfRevId ? getOutboundRevisionDownloadUrl(currentViewDoc.id, activeViewPdfRevId) : getOutboundFileDownloadUrl(currentViewDoc.id)"
+                      download
+                      class="btn btn-xs btn-outline-secondary font-khmer"
+                      title="ទាញយក PDF កំណែនេះ"
+                    >
+                      <i class="fas fa-download mr-1"></i>ទាញយក
+                    </a>
+                  </div>
+
                   <div v-if="loadingViewPdf" class="text-center text-white py-5">
                     <div class="spinner-border text-light mb-2" role="status"></div>
                     <div class="font-13">កំពុងផ្ទុកឯកសារ PDF...</div>
@@ -1493,7 +1988,7 @@
                   </div>
                   <div v-else class="alert alert-warning text-center">
                     <i class="fas fa-exclamation-triangle mr-1"></i> មិនអាចបង្ហាញឯកសារ PDF ផ្ទាល់បានឡើយ —
-                    <a :href="getOutboundFileDownloadUrl(currentViewDoc.id)" download class="font-weight-bold text-primary">ចុចទីនេះដើម្បីទាញយក PDF</a>
+                    <a :href="activeViewPdfRevId ? getOutboundRevisionDownloadUrl(currentViewDoc.id, activeViewPdfRevId) : getOutboundFileDownloadUrl(currentViewDoc.id)" download class="font-weight-bold text-primary">ចុចទីនេះដើម្បីទាញយក PDF</a>
                   </div>
                 </div>
 
@@ -1580,78 +2075,85 @@
                     </div>
                     <span
                       class="badge px-2 py-1"
-                      :class="(currentViewDoc.inbound_document || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'badge-primary' : 'badge-light text-muted'"
+                      :class="(getLinkedInboundDocs(currentViewDoc).length > 0 || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'badge-primary' : 'badge-light text-muted'"
                     >
                       <i class="fas fa-folder-open mr-1"></i>
-                      {{ (currentViewDoc.inbound_document || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'មានឯកសារយោង/ឧបសម្ព័ន្ធ' : 'គ្មានឯកសារយោង' }}
+                      {{ (getLinkedInboundDocs(currentViewDoc).length > 0 || currentViewDoc.reference_note || currentViewDoc.file_path) ? 'មានឯកសារយោង/ឧបសម្ព័ន្ធ' : 'គ្មានឯកសារយោង' }}
                     </span>
                   </div>
 
-                  <!-- 1. Linked Inbound Document (ឯកសារចូលយោង) -->
-                  <div v-if="currentViewDoc.inbound_document" class="mb-3 p-3 rounded border bg-light">
+                  <!-- 1. Linked Inbound Documents (ឯកសារចូលយោង - ១ ឬច្រើន) -->
+                  <div
+                    v-for="(inDoc, inIdx) in getLinkedInboundDocs(currentViewDoc)"
+                    :key="'view-in-' + inDoc.id"
+                    class="mb-3 p-3 rounded border bg-light"
+                  >
                     <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                       <div class="font-weight-bold text-primary font-14">
-                        <i class="fas fa-link mr-1"></i> ឯកសារចូលយោង (Linked Inbound Document)
+                        <i class="fas fa-link mr-1"></i>
+                        ឯកសារចូលយោង
+                        <span v-if="getLinkedInboundDocs(currentViewDoc).length > 1">ទី {{ toKhmerNum(inIdx + 1) }}</span>
+                        (Linked Inbound Document)
                       </div>
-                      <span v-if="currentViewDoc.inbound_document.received_date" class="small text-muted">
-                        <i class="far fa-calendar-alt mr-1"></i> កាលបរិច្ឆេទទទួល៖ {{ formatDateShort(currentViewDoc.inbound_document.received_date) }}
+                      <span v-if="inDoc.received_date" class="small text-muted">
+                        <i class="far fa-calendar-alt mr-1"></i> កាលបរិច្ឆេទទទួល៖ {{ formatDateShort(inDoc.received_date) }}
                       </span>
                     </div>
 
                     <div class="row small mb-2">
                       <div class="col-md-6 mb-1">
                         <span class="text-muted">លេខចូលទូទៅ៖</span>
-                        <strong class="text-dark ml-1">{{ currentViewDoc.inbound_document.general_inbound_number || '-' }}</strong>
+                        <strong class="text-dark ml-1">{{ inDoc.general_inbound_number || '-' }}</strong>
                       </div>
-                      <div class="col-md-6 mb-1" v-if="currentViewDoc.inbound_document.dg_inbound_number">
+                      <div class="col-md-6 mb-1" v-if="inDoc.dg_inbound_number">
                         <span class="text-muted">លេខចូល ឯ.ឧ អគ្គនាយក៖</span>
-                        <strong class="text-danger ml-1">{{ currentViewDoc.inbound_document.dg_inbound_number }}</strong>
+                        <strong class="text-danger ml-1">{{ inDoc.dg_inbound_number }}</strong>
                       </div>
-                      <div class="col-12 mb-1" v-if="currentViewDoc.inbound_document.sender_organization">
+                      <div class="col-12 mb-1" v-if="inDoc.sender_organization">
                         <span class="text-muted">មកពីស្ថាប័ន/អង្គភាព៖</span>
-                        <strong class="text-dark ml-1">{{ currentViewDoc.inbound_document.sender_organization }}</strong>
+                        <strong class="text-dark ml-1">{{ inDoc.sender_organization }}</strong>
                       </div>
                       <div class="col-12 mb-1">
                         <span class="text-muted">កម្មវត្ថុ៖</span>
-                        <strong class="text-dark ml-1">{{ currentViewDoc.inbound_document.title }}</strong>
+                        <strong class="text-dark ml-1">{{ inDoc.title }}</strong>
                       </div>
                     </div>
 
                     <!-- DG Annotation if any -->
-                    <div v-if="currentViewDoc.inbound_document.dg_annotation" class="p-2 mb-2 rounded bg-white border border-danger-subtle small">
+                    <div v-if="inDoc.dg_annotation" class="p-2 mb-2 rounded bg-white border border-danger-subtle small">
                       <span class="font-weight-bold text-danger"><i class="fas fa-pen-nib mr-1"></i> ចំណារ ឯ.ឧ អគ្គនាយក៖</span>
-                      <span class="text-dark ml-1">{{ currentViewDoc.inbound_document.dg_annotation }}</span>
+                      <span class="text-dark ml-1">{{ inDoc.dg_annotation }}</span>
                     </div>
 
                     <!-- Inbound File View/Download Buttons -->
                     <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
                       <a
-                        v-if="currentViewDoc.inbound_document.original_file_path"
-                        :href="getViewOriginalUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.original_file_path"
+                        :href="getViewOriginalUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-primary"
                       >
                         <i class="fas fa-eye mr-1"></i> មើលឯកសារចូលដើម
                       </a>
                       <a
-                        v-if="currentViewDoc.inbound_document.original_file_path"
-                        :href="getOriginalDownloadUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.original_file_path"
+                        :href="getOriginalDownloadUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-secondary"
                       >
                         <i class="fas fa-download mr-1"></i> ទាញយកច្បាប់ដើម
                       </a>
                       <a
-                        v-if="currentViewDoc.inbound_document.annotated_file_path"
-                        :href="getViewAnnotatedUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.annotated_file_path"
+                        :href="getViewAnnotatedUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-danger"
                       >
                         <i class="fas fa-file-signature mr-1"></i> មើលឯកសារមានចំណារ
                       </a>
                       <a
-                        v-if="currentViewDoc.inbound_document.annotated_file_path"
-                        :href="getAnnotatedDownloadUrl(currentViewDoc.inbound_document.id)"
+                        v-if="inDoc.annotated_file_path"
+                        :href="getAnnotatedDownloadUrl(inDoc.id)"
                         target="_blank"
                         class="btn btn-sm btn-outline-secondary"
                       >
@@ -1701,7 +2203,7 @@
 
                   <!-- 4. Empty State Fallback -->
                   <div
-                    v-if="!currentViewDoc.inbound_document && !currentViewDoc.reference_note && !currentViewDoc.file_path"
+                    v-if="getLinkedInboundDocs(currentViewDoc).length === 0 && !currentViewDoc.reference_note && !currentViewDoc.file_path"
                     class="text-center py-4 text-muted small"
                   >
                     <i class="fas fa-folder-open fa-2x mb-2 text-black-50 d-block"></i>
@@ -1764,7 +2266,167 @@
 
               <!-- TAB 3: REVISIONS & DIFF VIEWER (ផ្ទៀងផ្ទាត់ចំណុចកែប្រែ) -->
               <div v-show="viewTab === 'revisions'">
-                <div class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3" style="max-width: 1050px;">
+                <!-- PDF MODE: Returned PDF Snapshots & Side-by-Side Compare with Current PDF -->
+                <div
+                  v-if="isPdfOutboundDoc(currentViewDoc)"
+                  class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3"
+                  style="max-width: 1200px;"
+                >
+                  <div v-if="viewPdfRevisions.length === 0" class="text-center py-4">
+                    <i class="fas fa-check-circle fa-3x text-success mb-2 d-block"></i>
+                    <h5 class="font-weight-bold text-dark">ឯកសារនេះមិនទាន់ធ្លាប់មានការបញ្ជូនត្រឡប់ដើម្បីកែសម្រួលឡើយ</h5>
+                    <p class="text-muted small m-0">ប្រព័ន្ធរក្សាទុក PDF កំណែមុនតែនៅពេលថ្នាក់ដឹកនាំចុច «បញ្ជូនត្រឡប់» ឱ្យកែសម្រួលប៉ុណ្ណោះ ដើម្បីកុំឱ្យមានឯកសារស្ទួនច្រើន។</p>
+                  </div>
+                  <div v-else>
+                    <!-- Returned PDF Selector Bar -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-end border-bottom pb-3 mb-3" style="gap: 10px;">
+                      <div class="d-flex flex-wrap align-items-end" style="gap: 10px;">
+                        <div>
+                          <label class="small font-weight-bold text-danger d-block mb-1">
+                            <i class="fas fa-undo mr-1"></i>ជ្រើសឯកសារ PDF បញ្ជូនត្រឡប់ (ខាងឆ្វេង)៖
+                          </label>
+                          <select class="form-control form-control-sm font-weight-bold" v-model="selectedFromRevId" style="min-width: 300px;">
+                            <option v-for="(rev, idx) in viewPdfRevisions" :key="'pdf_from_' + rev.id" :value="rev.id">
+                              បញ្ជូនត្រឡប់លើកទី {{ toKhmerNum(idx + 1) }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) — {{ rev.user?.name_kh || rev.user?.name }} ({{ formatDateShort(rev.created_at) }})
+                            </option>
+                          </select>
+                        </div>
+                        <div v-if="pdfCompareRightBlobUrl" class="pb-1 text-muted small font-weight-bold">
+                          <i class="fas fa-exchange-alt mr-1"></i> ធៀបជាមួយ PDF បច្ចុប្បន្ន (ខាងស្តាំ)
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary font-weight-bold"
+                        @click="loadPdfCompareBlobs"
+                        :disabled="loadingPdfCompare"
+                      >
+                        <i class="fas fa-sync-alt mr-1" :class="{ 'fa-spin': loadingPdfCompare }"></i> ផ្ទុក PDF ឡើងវិញ
+                      </button>
+                    </div>
+
+                    <!-- Side-by-Side PDF Preview Frames (Returned PDF vs Current Active PDF) -->
+                    <div v-if="loadingPdfCompare" class="text-center py-5 text-muted">
+                      <div class="spinner-border text-primary mb-2" role="status"></div>
+                      <div class="small">កំពុងផ្ទុកឯកសារ PDF សម្រាប់ផ្ទៀងផ្ទាត់...</div>
+                    </div>
+                    <div v-else class="row">
+                      <div :class="pdfCompareRightBlobUrl ? 'col-lg-6 mb-3' : 'col-12 mb-3'">
+                        <div class="card border border-danger h-100 mb-0">
+                          <div class="card-header py-2 px-3 bg-danger text-white d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                            <div class="small">
+                              <span class="badge badge-light text-danger mr-1">បញ្ជូនត្រឡប់</span>
+                              <strong>ជុំទី {{ toKhmerNum(fromRevision?.round_number || 1) }}</strong>
+                              <div style="font-size: 11px; opacity: 0.92;">
+                                ដោយ {{ fromRevision?.user?.name_kh || fromRevision?.user?.name }} • {{ formatDate(fromRevision?.created_at) }}
+                              </div>
+                            </div>
+                            <a
+                              v-if="fromRevision?.file_path"
+                              :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, fromRevision.id)"
+                              download
+                              class="btn btn-xs btn-light text-danger"
+                              title="ទាញយក PDF បញ្ជូនត្រឡប់នេះ"
+                            >
+                              <i class="fas fa-download mr-1"></i>ទាញយក
+                            </a>
+                          </div>
+                          <div v-if="fromRevision?.change_summary" class="px-3 py-1 bg-white border-bottom small text-danger font-weight-bold">
+                            <i class="fas fa-comment-dots mr-1"></i>{{ fromRevision.change_summary }}
+                          </div>
+                          <div class="card-body p-0" style="height: 520px;">
+                            <iframe v-if="pdfCompareLeftBlobUrl" :src="pdfCompareLeftBlobUrl" class="w-100 h-100 border-0" title="PDF បញ្ជូនត្រឡប់"></iframe>
+                            <div v-else class="text-center py-5 text-muted small">មិនមានឯកសារ PDF សម្រាប់កំណែនេះ</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div v-if="pdfCompareRightBlobUrl" class="col-lg-6 mb-3">
+                        <div class="card border border-primary h-100 mb-0">
+                          <div class="card-header py-2 px-3 bg-primary text-white d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                            <div class="small">
+                              <span class="badge badge-light text-primary mr-1">PDF បច្ចុប្បន្ន</span>
+                              <strong>ឯកសារកែសម្រួលថ្មី / បច្ចុប្បន្ន</strong>
+                              <div style="font-size: 11px; opacity: 0.92;">
+                                {{ currentViewDoc?.file_name || 'document.pdf' }}
+                              </div>
+                            </div>
+                            <a
+                              :href="getOutboundFileDownloadUrl(currentViewDoc.id)"
+                              download
+                              class="btn btn-xs btn-light text-primary"
+                              title="ទាញយក PDF បច្ចុប្បន្ន"
+                            >
+                              <i class="fas fa-download mr-1"></i>ទាញយក
+                            </a>
+                          </div>
+                          <div class="card-body p-0" style="height: 520px;">
+                            <iframe :src="pdfCompareRightBlobUrl" class="w-100 h-100 border-0" title="PDF បច្ចុប្បន្ន"></iframe>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Returned PDF Snapshots History Table -->
+                    <div class="mt-2 pt-3 border-top">
+                      <div class="font-weight-bold text-dark font-14 mb-2">
+                        <i class="fas fa-undo text-danger mr-1"></i> បញ្ជីឯកសារ PDF ដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់ ({{ viewPdfRevisions.length }} លើក)
+                      </div>
+                      <div class="table-responsive">
+                        <table class="table table-sm table-hover border mb-0">
+                          <thead class="bg-light text-muted small">
+                            <tr>
+                              <th style="width: 110px;" class="text-center">លើកទី / ជុំ</th>
+                              <th style="width: 190px;">បញ្ជូនត្រឡប់ដោយ</th>
+                              <th style="width: 150px;">កាលបរិច្ឆេទ</th>
+                              <th>មូលហេតុ / សង្ខេប</th>
+                              <th style="width: 180px;" class="text-center">សកម្មភាព</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr
+                              v-for="(rev, idx) in viewPdfRevisions"
+                              :key="'pdf_tbl_rev_' + rev.id"
+                              :class="{ 'table-danger': fromRevision && Number(fromRevision.id) === Number(rev.id) }"
+                            >
+                              <td class="text-center font-weight-bold">
+                                <span class="badge badge-danger">លើកទី {{ toKhmerNum(idx + 1) }}</span>
+                                <small class="d-block text-muted">ជុំទី {{ toKhmerNum(rev.round_number || 1) }}</small>
+                              </td>
+                              <td class="font-weight-bold text-dark small">
+                                {{ rev.user?.name_kh || rev.user?.name }}
+                                <small class="d-block text-muted font-weight-normal">{{ rev.user?.position?.title_kh || 'ថ្នាក់ដឹកនាំ' }}</small>
+                              </td>
+                              <td class="small text-muted">{{ formatDate(rev.created_at) }}</td>
+                              <td class="small text-dark">{{ rev.change_summary || rev.file_name || '--' }}</td>
+                              <td class="text-center">
+                                <button
+                                  type="button"
+                                  class="btn btn-xs btn-outline-danger font-weight-bold mr-1"
+                                  @click="openRefPdfPreview(currentViewDoc, rev.id)"
+                                  title="បើកមើលឯកសារ PDF បញ្ជូនត្រឡប់ពេញផ្ទាំង"
+                                >
+                                  <i class="fas fa-eye mr-1"></i>មើល PDF
+                                </button>
+                                <a
+                                  :href="getOutboundRevisionDownloadUrl(currentViewDoc.id, rev.id)"
+                                  download
+                                  class="btn btn-xs btn-outline-secondary"
+                                  title="ទាញយក PDF នេះ"
+                                >
+                                  <i class="fas fa-download"></i>
+                                </a>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- WORD EDITOR MODE: Existing HTML Revisions & Diff Viewer -->
+                <div v-else class="card border rounded-lg p-3 bg-white shadow-xs mx-auto mb-3" style="max-width: 1050px;">
                   <!-- No Revisions Alert -->
                   <div v-if="docRevisions.length <= 1" class="text-center py-4">
                     <i class="fas fa-info-circle fa-3x text-info mb-2 d-block"></i>
@@ -1987,6 +2649,105 @@
       </div>
     </Teleport>
 
+    <!-- Reference PDF Revision Preview Modal (standalone overlay above Review/Edit/Detail modals) -->
+    <Teleport to="body">
+      <div class="custom-modal-backdrop" v-if="showRefPdfModal && refPdfDoc" style="z-index: 1090;">
+        <div class="modal-dialog modal-dialog-centered my-auto" style="width: 94vw; max-width: 1120px;">
+          <div class="modal-content shadow-2xl border-0 rounded-lg overflow-hidden d-flex flex-column font-khmer" style="height: 90vh;">
+            <div class="modal-header bg-danger text-white py-2 px-4 d-flex justify-content-between align-items-center flex-shrink-0">
+              <h5 class="modal-title font-weight-bold mb-0 font-15">
+                <i class="fas fa-file-pdf mr-2"></i>
+                មើលឯកសារ PDF ដែលថ្នាក់ដឹកនាំបានបញ្ជូនត្រឡប់
+                <span v-if="selectedRefPdfRevision" class="badge badge-light text-danger ml-2 font-12">
+                  ជុំទី {{ toKhmerNum(selectedRefPdfRevision.round_number || 1) }}
+                </span>
+              </h5>
+              <button type="button" class="close text-white" @click="closeRefPdfModal">
+                <span>&times;</span>
+              </button>
+            </div>
+
+            <!-- Revision Selector & Summary Bar -->
+            <div class="bg-light border-bottom px-4 py-2 d-flex align-items-center justify-content-between flex-wrap flex-shrink-0" style="gap: 8px;">
+              <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                <label class="small font-weight-bold text-dark mb-0">
+                  <i class="fas fa-undo text-danger mr-1"></i>ឯកសារបញ្ជូនត្រឡប់៖
+                </label>
+                <select
+                  v-if="refPdfRevisions.length > 0"
+                  class="form-control form-control-sm font-weight-bold font-khmer"
+                  style="width: auto; min-width: 300px;"
+                  v-model="selectedRefPdfRevId"
+                  @change="onRefPdfRevChange"
+                >
+                  <option v-for="(rev, idx) in refPdfRevisions" :key="'ref_opt_' + rev.id" :value="rev.id">
+                    បញ្ជូនត្រឡប់លើកទី {{ toKhmerNum(idx + 1) }} (ជុំទី {{ toKhmerNum(rev.round_number || 1) }}) — {{ rev.user?.name_kh || rev.user?.name }} ({{ formatDateShort(rev.created_at) }})
+                  </option>
+                </select>
+                <span v-if="selectedRefPdfRevision" class="badge badge-danger">
+                  គំនូសណែនាំបញ្ជូនត្រឡប់
+                </span>
+              </div>
+              <a
+                :href="selectedRefPdfRevId ? getOutboundRevisionDownloadUrl(refPdfDoc.id, selectedRefPdfRevId) : getOutboundFileDownloadUrl(refPdfDoc.id)"
+                download
+                class="btn btn-xs btn-outline-danger font-weight-bold"
+              >
+                <i class="fas fa-download mr-1"></i> ទាញយក PDF នេះ
+              </a>
+            </div>
+
+            <!-- Revision Note / Leader Feedback -->
+            <div
+              v-if="selectedRefPdfRevision?.change_summary"
+              class="px-4 py-2 bg-white border-bottom small text-dark flex-shrink-0"
+            >
+              <strong class="text-danger">
+                <i class="fas fa-comment-dots mr-1"></i>
+                {{ selectedRefPdfRevision.user?.name_kh || selectedRefPdfRevision.user?.name }}
+                <span v-if="selectedRefPdfRevision.user?.position?.title_kh" class="text-muted font-weight-normal">
+                  ({{ selectedRefPdfRevision.user.position.title_kh }})
+                </span>៖
+              </strong>
+              <span class="ml-1">{{ selectedRefPdfRevision.change_summary }}</span>
+              <span class="text-muted ml-2">({{ formatDate(selectedRefPdfRevision.created_at) }})</span>
+            </div>
+
+            <!-- PDF Viewer Body -->
+            <div class="modal-body p-0 bg-dark flex-grow-1 position-relative">
+              <div v-if="loadingRefPdf" class="d-flex flex-column align-items-center justify-content-center h-100 text-white">
+                <div class="spinner-border text-light mb-2" role="status"></div>
+                <div class="small">កំពុងផ្ទុកឯកសារ PDF កំណែមុន...</div>
+              </div>
+              <iframe
+                v-else-if="refPdfBlobUrl"
+                :src="refPdfBlobUrl"
+                class="w-100 h-100 border-0 bg-white"
+                title="មើលឯកសារ PDF កំណែមុន"
+              ></iframe>
+              <div v-else class="d-flex flex-column align-items-center justify-content-center h-100 text-white p-4 text-center">
+                <i class="fas fa-exclamation-triangle fa-2x text-warning mb-2"></i>
+                <div>មិនអាចបង្ហាញឯកសារ PDF ផ្ទាល់បានឡើយ</div>
+                <a
+                  :href="selectedRefPdfRevId ? getOutboundRevisionDownloadUrl(refPdfDoc.id, selectedRefPdfRevId) : getOutboundFileDownloadUrl(refPdfDoc.id)"
+                  download
+                  class="btn btn-sm btn-light text-danger font-weight-bold mt-2"
+                >
+                  <i class="fas fa-download mr-1"></i> ចុចទីនេះដើម្បីទាញយក PDF
+                </a>
+              </div>
+            </div>
+
+            <div class="modal-footer bg-light py-2 px-4 justify-content-end flex-shrink-0">
+              <button type="button" class="btn btn-secondary px-4" @click="closeRefPdfModal">
+                បិទផ្ទាំង
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- Reviewer / Drafter Signature Modal -->
     <Teleport to="body">
       <SignatureModal v-model:show="showReviewSignatureModal" @saved="onSignatureSaved" />
@@ -2010,6 +2771,7 @@ import { DOC_CSS, extractDocNumberPrefix, renderPagesHtml, openPrintPagesWindow,
 const defaultFooterHtml = ref(DEFAULT_PAGE1_FOOTER_HTML);
 import {
   apiGetOutboundOptions,
+  apiSearchOutboundInboundOptions,
   apiGetOutboundDocuments,
   apiGetOutboundDocument,
   apiCreateOutboundDocument,
@@ -2018,8 +2780,12 @@ import {
   apiReviewOutboundAction,
   apiRecallOutboundDocument,
   apiDeleteOutboundDocument,
+  apiSaveMyQuickPhrase,
+  apiDeleteMyQuickPhrase,
   getOutboundFileDownloadUrl,
   getOutboundFileViewUrl,
+  getOutboundRevisionViewFileUrl,
+  getOutboundRevisionDownloadUrl,
 } from '@/functions/api/outboundDocument';
 import {
   getViewOriginalUrl,
@@ -2066,6 +2832,36 @@ const options = reactive({
   departments: [],
   next_numbers: {},
   next_numbers_by_dept: {},
+  latest_numbers: {},
+  latest_numbers_by_dept: {},
+});
+
+const myDeptLatestNumbers = computed(() => {
+  const deptId = userStore.department_id || 1;
+  return options.latest_numbers_by_dept?.[deptId] || options.latest_numbers || {};
+});
+
+const currentLatestDocNumberInfo = computed(() => {
+  const deptId = form.department_id || userStore.department_id || 1;
+  const type = form.response_type || 'REPORT';
+  return options.latest_numbers_by_dept?.[deptId]?.[type] || options.latest_numbers?.[type] || null;
+});
+
+const isFormDocNumberDuplicateOfLatest = computed(() => {
+  const current = (form.response_number || '').trim();
+  const latest = (currentLatestDocNumberInfo.value?.latest_number || '').trim();
+  if (!current || !latest) return false;
+  if (isEditing.value && (currentEditingDoc.value?.response_number || '').trim() === current) {
+    return false;
+  }
+  return current === latest;
+});
+
+const reviewLatestDocNumberInfo = computed(() => {
+  const doc = currentReviewDoc.value;
+  const deptId = doc?.department_id || doc?.issuing_unit_id || userStore.department_id || 1;
+  const type = doc?.response_type || 'REPORT';
+  return options.latest_numbers_by_dept?.[deptId]?.[type] || options.latest_numbers?.[type] || null;
 });
 
 // Modals
@@ -2084,6 +2880,19 @@ const createPdfAnnotatorRef = ref(null);
 const reviewPdfAnnotatorRef = ref(null);
 const viewPdfBlobUrl = ref('');
 const loadingViewPdf = ref(false);
+const activeViewPdfRevId = ref(null); // null = latest active PDF; number = specific archived revision ID
+
+// Reference PDF Preview Modal (for viewing previous leader-marked-up PDF without disturbing active PdfAnnotator)
+const showRefPdfModal = ref(false);
+const refPdfDoc = ref(null);
+const selectedRefPdfRevId = ref(null);
+const refPdfBlobUrl = ref('');
+const loadingRefPdf = ref(false);
+
+// Side-by-Side PDF Compare in Detail Modal -> Revisions Tab
+const pdfCompareLeftBlobUrl = ref('');
+const pdfCompareRightBlobUrl = ref('');
+const loadingPdfCompare = ref(false);
 
 const onSignatureSaved = () => {
   createPdfAnnotatorRef.value?.reloadSignature?.();
@@ -2093,6 +2902,47 @@ const onSignatureSaved = () => {
 const isPdfOutboundDoc = (doc) => {
   if (!doc) return false;
   return Number(doc.format_version) === 3 || (!doc.content && Boolean(doc.file_path));
+};
+
+const getPdfRevisions = (doc) => {
+  if (!doc || !Array.isArray(doc.revisions)) return [];
+  // បង្ហាញតែឯកសារ PDF កំណែមុនដែលត្រូវបានរក្សាទុកពេលថ្នាក់ដឹកនាំ «បញ្ជូនត្រឡប់ (RETURN)» ប៉ុណ្ណោះ
+  return [...doc.revisions]
+    .filter((r) => r.revision_type === 'RETURN_MARKUP' && Boolean(r.file_path))
+    .sort((a, b) => Number(a.revision_number) - Number(b.revision_number));
+};
+
+const getLatestReturnPdfRevision = (doc) => {
+  const returnRevs = getPdfRevisions(doc);
+  if (!returnRevs.length) return null;
+  return returnRevs[returnRevs.length - 1];
+};
+
+const getRevisionTypeBadge = (rev) => {
+  switch (rev?.revision_type) {
+    case 'RETURN_MARKUP':
+      return { label: 'គំនូសណែនាំបញ្ជូនត្រឡប់', cls: 'badge-danger' };
+    case 'REVISED_UPLOAD':
+      return { label: 'កំណែកែសម្រួលថ្មី', cls: 'badge-success' };
+    case 'LEADER_ANNOTATION':
+      return { label: 'ចំណារថ្នាក់ដឹកនាំ', cls: 'badge-primary' };
+    case 'INITIAL':
+      return { label: 'កំណែដើម', cls: 'badge-secondary' };
+    default:
+      return { label: 'កែសម្រួលខ្លឹមសារ', cls: 'badge-info' };
+  }
+};
+
+const getInitialSubmitApproval = (doc) => {
+  if (!doc || !Array.isArray(doc.approvals)) return null;
+  const drafterId = Number(doc.drafted_by || 0);
+  const submits = doc.approvals.filter(
+    (a) => a.action === 'SUBMIT' && a.forwarded_to_id && (!drafterId || Number(a.user_id) === drafterId)
+  );
+  if (submits.length > 0) {
+    return submits[0];
+  }
+  return doc.approvals.find((a) => a.forwarded_to_id) || null;
 };
 
 const clearSelectedFilePreviewUrl = () => {
@@ -2109,16 +2959,38 @@ const clearViewPdfBlobUrl = () => {
   viewPdfBlobUrl.value = '';
 };
 
-const loadViewPdfBlob = async (docId, target = 'view') => {
+const clearRefPdfBlobUrl = () => {
+  if (refPdfBlobUrl.value && refPdfBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(refPdfBlobUrl.value);
+  }
+  refPdfBlobUrl.value = '';
+};
+
+const clearPdfCompareBlobUrls = () => {
+  if (pdfCompareLeftBlobUrl.value && pdfCompareLeftBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(pdfCompareLeftBlobUrl.value);
+  }
+  if (pdfCompareRightBlobUrl.value && pdfCompareRightBlobUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(pdfCompareRightBlobUrl.value);
+  }
+  pdfCompareLeftBlobUrl.value = '';
+  pdfCompareRightBlobUrl.value = '';
+};
+
+const loadViewPdfBlob = async (docId, target = 'view', revisionId = null) => {
   if (!docId) return;
   if (target === 'view') {
     clearViewPdfBlobUrl();
     loadingViewPdf.value = true;
+    activeViewPdfRevId.value = revisionId ? Number(revisionId) : null;
   } else {
     clearSelectedFilePreviewUrl();
   }
   try {
-    const res = await axios.get(getOutboundFileViewUrl(docId), { responseType: 'blob' });
+    const url = revisionId
+      ? getOutboundRevisionViewFileUrl(docId, revisionId)
+      : getOutboundFileViewUrl(docId);
+    const res = await axios.get(url, { responseType: 'blob' });
     const mime = res.headers?.['content-type'] || 'application/pdf';
     const blobUrl = URL.createObjectURL(new Blob([res.data], { type: mime }));
     if (target === 'view') {
@@ -2135,8 +3007,88 @@ const loadViewPdfBlob = async (docId, target = 'view') => {
   }
 };
 
+const refPdfRevisions = computed(() => getPdfRevisions(refPdfDoc.value));
+const selectedRefPdfRevision = computed(() => {
+  if (!refPdfRevisions.value.length) return null;
+  return refPdfRevisions.value.find((r) => Number(r.id) === Number(selectedRefPdfRevId.value))
+    || refPdfRevisions.value[refPdfRevisions.value.length - 1];
+});
+
+const loadRefPdfBlob = async (docId, revId = null) => {
+  if (!docId) return;
+  clearRefPdfBlobUrl();
+  loadingRefPdf.value = true;
+  try {
+    const url = revId
+      ? getOutboundRevisionViewFileUrl(docId, revId)
+      : getOutboundFileViewUrl(docId);
+    const res = await axios.get(url, { responseType: 'blob' });
+    const mime = res.headers?.['content-type'] || 'application/pdf';
+    refPdfBlobUrl.value = URL.createObjectURL(new Blob([res.data], { type: mime }));
+  } catch (e) {
+    console.error('Failed to load reference PDF revision blob:', e);
+  } finally {
+    loadingRefPdf.value = false;
+  }
+};
+
+const openRefPdfPreview = async (doc, preferredRevId = null) => {
+  if (!doc) return;
+  refPdfDoc.value = doc;
+  const pdfRevs = getPdfRevisions(doc);
+  let targetRevId = preferredRevId ? Number(preferredRevId) : null;
+  if (!targetRevId && pdfRevs.length > 0) {
+    const retRev = getLatestReturnPdfRevision(doc);
+    targetRevId = retRev ? Number(retRev.id) : Number(pdfRevs[pdfRevs.length - 1].id);
+  }
+  selectedRefPdfRevId.value = targetRevId;
+  showRefPdfModal.value = true;
+  await loadRefPdfBlob(doc.id, targetRevId);
+};
+
+const closeRefPdfModal = () => {
+  showRefPdfModal.value = false;
+  clearRefPdfBlobUrl();
+};
+
+const onRefPdfRevChange = () => {
+  if (refPdfDoc.value && selectedRefPdfRevId.value) {
+    loadRefPdfBlob(refPdfDoc.value.id, selectedRefPdfRevId.value);
+  }
+};
+
+const loadPdfCompareBlobs = async () => {
+  if (!currentViewDoc.value || !isPdfOutboundDoc(currentViewDoc.value)) return;
+  const returnedRev = fromRevision.value;
+  clearPdfCompareBlobUrls();
+  if (!returnedRev?.file_path) return;
+  loadingPdfCompare.value = true;
+  try {
+    const fetchUrlBlob = async (url) => {
+      if (!url) return '';
+      const res = await axios.get(url, { responseType: 'blob' });
+      const mime = res.headers?.['content-type'] || 'application/pdf';
+      return URL.createObjectURL(new Blob([res.data], { type: mime }));
+    };
+    const leftUrlPromise = fetchUrlBlob(getOutboundRevisionViewFileUrl(currentViewDoc.value.id, returnedRev.id));
+    const hasDifferentActivePdf = Boolean(currentViewDoc.value.file_path)
+      && currentViewDoc.value.file_path !== returnedRev.file_path;
+    const rightUrlPromise = hasDifferentActivePdf
+      ? fetchUrlBlob(getOutboundFileViewUrl(currentViewDoc.value.id))
+      : Promise.resolve('');
+    const [leftUrl, rightUrl] = await Promise.all([leftUrlPromise, rightUrlPromise]);
+    pdfCompareLeftBlobUrl.value = leftUrl;
+    pdfCompareRightBlobUrl.value = rightUrl;
+  } catch (e) {
+    console.error('Failed to load PDF compare blobs:', e);
+  } finally {
+    loadingPdfCompare.value = false;
+  }
+};
+
 const form = reactive({
   inbound_document_id: null,
+  inbound_document_ids: [],
   department_id: null,
   response_type: 'REPORT',
   response_number: '',
@@ -2275,11 +3227,58 @@ let cleanupReviewDraggable = null;
 const reviewForm = reactive({
   action: 'FORWARD', // FORWARD, RETURN, DG_APPROVE
   forwarded_to_id: '',
+  return_to_user_id: '',
   response_number: '',
   comment: '',
   embed_into_document: true,
   placement: 'AUTO',
   sign_date: '',
+});
+
+const getLatestReturnApproval = (doc) => {
+  const list = doc?.approvals || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.action === 'RETURN') return list[i];
+  }
+  return null;
+};
+
+const returnTargetCandidates = computed(() => {
+  const doc = currentReviewDoc.value;
+  if (!doc) return [];
+  const myId = Number(userStore.id);
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const myLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 99;
+  const map = new Map();
+
+  // 1. Original drafter is always the primary default candidate
+  if (doc.drafted_by && Number(doc.drafted_by) !== myId) {
+    const dUser = doc.drafted_by_user;
+    map.set(Number(doc.drafted_by), {
+      id: Number(doc.drafted_by),
+      name: dUser?.name_kh || dUser?.name || 'អ្នករៀបចំដើម',
+      roleLabel: `អ្នករៀបចំដើម${dUser?.position?.title_kh ? ' · ' + dUser.position.title_kh : ''}`,
+    });
+  }
+
+  // 2. Prior lower-ranked leaders who participated in forwarding this document
+  (doc.approvals || []).forEach((app) => {
+    const candidates = [app.user, app.forwarded_to].filter(Boolean);
+    candidates.forEach((u) => {
+      const uid = Number(u.id);
+      if (!uid || uid === myId || map.has(uid)) return;
+      const uLevel = u.position?.level !== undefined && u.position?.level !== null ? Number(u.position.level) : 99;
+      if (uLevel > myLevel) {
+        map.set(uid, {
+          id: uid,
+          name: u.name_kh || u.name || `User #${uid}`,
+          roleLabel: u.position?.title_kh || 'ថ្នាក់ដឹកនាំធ្លាប់ឆ្លង',
+        });
+      }
+    });
+  });
+
+  return Array.from(map.values());
 });
 
 // View Modal
@@ -2291,18 +3290,170 @@ const selectedFromRevId = ref(null);
 const selectedToRevId = ref(null);
 
 const isDg = computed(() => {
-  const level = userStore.position ? Number(userStore.position.level) : 99;
-  return level <= 1;
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  return rawLevel !== undefined && rawLevel !== null && Number(rawLevel) === 1;
+});
+
+// Searchable Multi-Select Inbound Document Picker state & helpers
+const inboundSearchQuery = ref('');
+const inboundSearchLoading = ref(false);
+const inboundPickerOpen = ref(false);
+const selectedInboundDocsMap = ref({});
+const lastAutoReferenceNote = ref('');
+let inboundSearchTimer = null;
+
+const getLinkedInboundDocs = (doc) => {
+  if (!doc) return [];
+  if (Array.isArray(doc.linked_inbound_documents) && doc.linked_inbound_documents.length > 0) {
+    return doc.linked_inbound_documents;
+  }
+  if (doc.inbound_document) {
+    return [doc.inbound_document];
+  }
+  return [];
+};
+
+const cacheInboundDocs = (list = []) => {
+  if (!Array.isArray(list)) return;
+  const next = { ...selectedInboundDocsMap.value };
+  for (const d of list) {
+    if (d && d.id) {
+      next[Number(d.id)] = d;
+    }
+  }
+  selectedInboundDocsMap.value = next;
+};
+
+const selectedInboundDocs = computed(() => {
+  const ids = Array.isArray(form.inbound_document_ids) ? form.inbound_document_ids : [];
+  return ids
+    .map((id) => {
+      const numId = Number(id);
+      return selectedInboundDocsMap.value[numId]
+        || (options.inbound_documents || []).find((d) => Number(d.id) === numId)
+        || { id: numId, general_inbound_number: `#${numId}`, title: `ឯកសារចូល #${numId}` };
+    })
+    .filter(Boolean);
 });
 
 const selectedInboundDoc = computed(() => {
-  if (!form.inbound_document_id) return null;
-  return options.inbound_documents.find(d => d.id === form.inbound_document_id) || null;
+  return selectedInboundDocs.value[0] || null;
 });
 
-// Exclude current user from recipient candidates (ដកឈ្មោះខ្លួនឯងចេញ)
+const filteredInboundOptions = computed(() => {
+  const list = options.inbound_documents || [];
+  const q = (inboundSearchQuery.value || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter((d) => {
+    const num = String(d.general_inbound_number || '').toLowerCase();
+    const dgNum = String(d.dg_inbound_number || '').toLowerCase();
+    const title = String(d.title || '').toLowerCase();
+    const sender = String(d.sender_organization || '').toLowerCase();
+    return num.includes(q) || dgNum.includes(q) || title.includes(q) || sender.includes(q);
+  });
+});
+
+const isInboundDocSelected = (id) => {
+  return (form.inbound_document_ids || []).some((x) => Number(x) === Number(id));
+};
+
+const syncFormInboundAutoFields = () => {
+  const docs = selectedInboundDocs.value;
+  form.inbound_document_id = docs.length > 0 ? Number(docs[0].id) : null;
+
+  if (!isEditing.value && docs.length > 0 && !form.title) {
+    form.title = `របាយការណ៍ឆ្លើយតបលើ៖ ${docs[0].title}`;
+  }
+
+  const currentRef = (form.reference_note || '').trim();
+  const canAutoUpdateRef = !currentRef || currentRef === lastAutoReferenceNote.value;
+  if (canAutoUpdateRef) {
+    if (docs.length === 0) {
+      form.reference_note = '';
+      lastAutoReferenceNote.value = '';
+    } else {
+      const parts = docs.map((doc) => {
+        const formattedDate = doc.received_date ? formatDateShort(doc.received_date) : '';
+        return `លេខ ${doc.general_inbound_number || ('#' + doc.id)}${formattedDate ? ' ចុះថ្ងៃទី ' + formattedDate : ''}`;
+      });
+      const built = `យោង៖ ឯកសារចូល ${parts.join(', ')}`;
+      form.reference_note = built;
+      lastAutoReferenceNote.value = built;
+    }
+  }
+};
+
+const toggleInboundDocSelection = (inDoc) => {
+  if (!inDoc || !inDoc.id) return;
+  const numId = Number(inDoc.id);
+  cacheInboundDocs([inDoc]);
+  const ids = Array.isArray(form.inbound_document_ids) ? [...form.inbound_document_ids] : [];
+  const idx = ids.findIndex((x) => Number(x) === numId);
+  if (idx >= 0) {
+    ids.splice(idx, 1);
+  } else {
+    ids.push(numId);
+  }
+  form.inbound_document_ids = ids;
+  syncFormInboundAutoFields();
+};
+
+const removeInboundDocSelection = (id) => {
+  const numId = Number(id);
+  form.inbound_document_ids = (form.inbound_document_ids || []).filter((x) => Number(x) !== numId);
+  syncFormInboundAutoFields();
+};
+
+const clearSelectedInboundDocs = () => {
+  form.inbound_document_ids = [];
+  syncFormInboundAutoFields();
+};
+
+const searchInboundOptionsFromServer = async (query = '') => {
+  inboundSearchLoading.value = true;
+  try {
+    const res = await apiSearchOutboundInboundOptions({ search: query, limit: 40 });
+    const docs = res.data?.inbound_documents || [];
+    options.inbound_documents = docs;
+    cacheInboundDocs(docs);
+  } catch (err) {
+    console.error('Failed to search inbound options:', err);
+  } finally {
+    inboundSearchLoading.value = false;
+  }
+};
+
+const toggleInboundPicker = () => {
+  inboundPickerOpen.value = !inboundPickerOpen.value;
+  if (inboundPickerOpen.value && (!options.inbound_documents || options.inbound_documents.length === 0)) {
+    searchInboundOptionsFromServer(inboundSearchQuery.value);
+  }
+};
+
+const onInboundSearchInput = () => {
+  inboundPickerOpen.value = true;
+  if (inboundSearchTimer) clearTimeout(inboundSearchTimer);
+  inboundSearchTimer = setTimeout(() => {
+    searchInboundOptionsFromServer((inboundSearchQuery.value || '').trim());
+  }, 300);
+};
+
+const clearInboundSearch = () => {
+  inboundSearchQuery.value = '';
+  searchInboundOptionsFromServer('');
+};
+
+// Exclude current user and enforce strict upward rank (តែថ្នាក់ដឹកនាំថ្នាក់លើខ្លួនប៉ុណ្ណោះ)
 const availableRecipients = computed(() => {
-  return (options.recipients || []).filter(r => Number(r.id) !== Number(userStore.id));
+  const myId = Number(userStore.id);
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const myLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 99;
+  return (options.recipients || []).filter((r) => {
+    if (Number(r.id) === myId) return false;
+    if (myLevel <= 1) return true;
+    const rLevel = r.position?.level !== undefined && r.position?.level !== null ? Number(r.position.level) : 99;
+    return rLevel < myLevel;
+  });
 });
 
 // Single avatar of the person currently holding the document (អ្នកដែលកំពុងកាន់ឯកសារក្នុងដៃ)
@@ -2336,10 +3487,10 @@ const getOutboundCurrentHolder = (doc) => {
   }
 
   // DRAFT or RETURNED
-  const u = doc.drafted_by_user;
+  const isReturned = doc.status === 'RETURNED';
+  const u = isReturned ? (doc.current_approver || doc.drafted_by_user) : doc.drafted_by_user;
   if (u) {
     const name = u.name_kh || u.name || 'មន្ត្រីរៀបចំ';
-    const isReturned = doc.status === 'RETURNED';
     return {
       name,
       title: isReturned
@@ -2361,25 +3512,106 @@ const docRevisions = computed(() => {
   return [...currentViewDoc.value.revisions].sort((a, b) => a.revision_number - b.revision_number);
 });
 
+const viewPdfRevisions = computed(() => getPdfRevisions(currentViewDoc.value));
+const viewLatestReturnPdfRev = computed(() => getLatestReturnPdfRevision(currentViewDoc.value));
+const showViewPdfSwitcher = computed(() => {
+  const doc = currentViewDoc.value;
+  if (!doc || !isPdfOutboundDoc(doc)) return false;
+  const retRevs = viewPdfRevisions.value;
+  if (!retRevs.length) return false;
+  return retRevs.length > 1 || retRevs[0].file_path !== doc.file_path;
+});
+
+const currentReviewPdfRevisions = computed(() => getPdfRevisions(currentReviewDoc.value));
+const currentReviewPreviousPdfRev = computed(() => {
+  const doc = currentReviewDoc.value;
+  if (!doc || !isPdfOutboundDoc(doc)) return null;
+  const retRevs = currentReviewPdfRevisions.value;
+  if (!retRevs.length) return null;
+  // បង្ហាញតែពេលមាន PDF បញ្ជូនត្រឡប់ (RETURN_MARKUP) ដែលខុសពី PDF សកម្មបច្ចុប្បន្ន
+  for (let i = retRevs.length - 1; i >= 0; i--) {
+    if (retRevs[i].file_path && retRevs[i].file_path !== doc.file_path) {
+      return retRevs[i];
+    }
+  }
+  return null;
+});
+
+const isReturnedDrafterResubmit = computed(() => {
+  return Boolean(
+    isEditing.value
+    && currentEditingDoc.value?.status === 'RETURNED'
+    && Number(currentEditingDoc.value?.drafted_by) === Number(userStore.id)
+  );
+});
+
+const editFormRecipients = computed(() => {
+  const all = availableRecipients.value || [];
+  if (!isReturnedDrafterResubmit.value) {
+    return all;
+  }
+  // ឆ្លងសារដើមឡើងវិញ (Option A): បើជុំទី ១ ចាប់ផ្ដើមពីថ្នាក់ OFFICE ឬ DEPARTMENT កម្រិតជ្រើសឱ្យស្របតាមដំណាក់កាលចាប់ផ្ដើមដូចជុំទី ១
+  const firstSubmit = getInitialSubmitApproval(currentEditingDoc.value);
+  const initialLevel = firstSubmit?.forwarded_to?.position?.level != null
+    ? Number(firstSubmit.forwarded_to.position.level)
+    : null;
+
+  if (initialLevel !== null && initialLevel >= 6) {
+    const officeSuperiors = all.filter((r) => r.position?.level != null && Number(r.position.level) >= 6);
+    if (officeSuperiors.length > 0) return officeSuperiors;
+  } else if (initialLevel !== null && initialLevel >= 3 && initialLevel <= 5) {
+    const deptSuperiors = all.filter((r) => r.position?.level != null && Number(r.position.level) >= 3 && Number(r.position.level) <= 5);
+    if (deptSuperiors.length > 0) return deptSuperiors;
+  }
+
+  return all;
+});
+
+const pickRestartInitialRecipientId = (doc) => {
+  const candidates = editFormRecipients.value || [];
+  if (!candidates.length) return '';
+  const firstSubmit = getInitialSubmitApproval(doc);
+  const firstTargetId = firstSubmit?.forwarded_to_id ? Number(firstSubmit.forwarded_to_id) : null;
+  if (firstTargetId && candidates.some((r) => Number(r.id) === firstTargetId)) {
+    return firstTargetId;
+  }
+  // Fallback: pick immediate superior (largest numeric position.level = lowest superior rank closest to drafter)
+  const sortedByClosest = [...candidates].sort(
+    (a, b) => Number(b.position?.level ?? 0) - Number(a.position?.level ?? 0)
+  );
+  return sortedByClosest[0]?.id || '';
+};
+
 const fromRevision = computed(() => {
-  if (!docRevisions.value.length) return null;
+  if (isPdfOutboundDoc(currentViewDoc.value)) {
+    const list = viewPdfRevisions.value;
+    if (!list.length) return null;
+    if (selectedFromRevId.value) {
+      const found = list.find(r => r.id === selectedFromRevId.value);
+      if (found) return found;
+    }
+    return list[list.length - 1];
+  }
+  const list = docRevisions.value;
+  if (!list.length) return null;
   if (selectedFromRevId.value) {
-    const found = docRevisions.value.find(r => r.id === selectedFromRevId.value);
+    const found = list.find(r => r.id === selectedFromRevId.value);
     if (found) return found;
   }
-  if (docRevisions.value.length >= 2) {
-    return docRevisions.value[docRevisions.value.length - 2];
+  if (list.length >= 2) {
+    return list[list.length - 2];
   }
-  return docRevisions.value[0];
+  return list[0];
 });
 
 const toRevision = computed(() => {
-  if (!docRevisions.value.length) return null;
+  const list = isPdfOutboundDoc(currentViewDoc.value) ? viewPdfRevisions.value : docRevisions.value;
+  if (!list.length) return null;
   if (selectedToRevId.value) {
-    const found = docRevisions.value.find(r => r.id === selectedToRevId.value);
+    const found = list.find(r => r.id === selectedToRevId.value);
     if (found) return found;
   }
-  return docRevisions.value[docRevisions.value.length - 1];
+  return list[list.length - 1];
 });
 
 const diffTitle = computed(() => {
@@ -2398,24 +3630,24 @@ const diffContent = computed(() => {
 });
 
 const selectRevisionForCompare = (rev) => {
+  const list = isPdfOutboundDoc(currentViewDoc.value) ? viewPdfRevisions.value : docRevisions.value;
   selectedToRevId.value = rev.id;
-  const idx = docRevisions.value.findIndex(r => r.id === rev.id);
+  const idx = list.findIndex(r => r.id === rev.id);
   if (idx > 0) {
-    selectedFromRevId.value = docRevisions.value[idx - 1].id;
+    selectedFromRevId.value = list[idx - 1].id;
   } else {
     selectedFromRevId.value = rev.id;
   }
 };
 
-const onInboundDocSelected = () => {
-  if (selectedInboundDoc.value) {
-    const doc = selectedInboundDoc.value;
-    if (!form.title) {
-      form.title = `របាយការណ៍ឆ្លើយតបលើ៖ ${doc.title}`;
-    }
-    const formattedDate = doc.received_date ? formatDateShort(doc.received_date) : '';
-    form.reference_note = `យោង៖ ឯកសារចូលលេខ ${doc.general_inbound_number}${formattedDate ? ' ចុះថ្ងៃទី ' + formattedDate : ''}`;
+watch([viewTab, selectedFromRevId, selectedToRevId, () => currentViewDoc.value?.id], () => {
+  if (showViewModal.value && viewTab.value === 'revisions' && isPdfOutboundDoc(currentViewDoc.value)) {
+    loadPdfCompareBlobs();
   }
+});
+
+const onInboundDocSelected = () => {
+  syncFormInboundAutoFields();
 };
 
 const switchTab = (tab) => {
@@ -2471,10 +3703,14 @@ const loadOptions = async () => {
   try {
     const res = await apiGetOutboundOptions();
     options.inbound_documents = res.data.inbound_documents || [];
+    cacheInboundDocs(options.inbound_documents);
     options.recipients = res.data.recipients || [];
     options.departments = res.data.departments || [];
     options.next_numbers = res.data.next_numbers || {};
     options.next_numbers_by_dept = res.data.next_numbers_by_dept || {};
+    options.latest_numbers = res.data.latest_numbers || {};
+    options.latest_numbers_by_dept = res.data.latest_numbers_by_dept || {};
+    myQuickPhrases.value = Array.isArray(res.data.my_quick_phrases) ? res.data.my_quick_phrases : [];
   } catch (err) {
     console.error('Failed to load options:', err);
   }
@@ -2496,12 +3732,18 @@ const updateDefaultDocNumber = (newType, oldType) => {
 };
 
 const openCreateModal = async () => {
+  if (isDg.value) return;
   isEditing.value = false;
   editingDocId.value = null;
   currentEditingDoc.value = null;
   currentEditingApprovals.value = [];
   isApproverEditing.value = false;
-  form.inbound_document_id = route.query.link_inbound_id ? Number(route.query.link_inbound_id) : null;
+  const initialLinkedId = route.query.link_inbound_id ? Number(route.query.link_inbound_id) : null;
+  form.inbound_document_id = initialLinkedId;
+  form.inbound_document_ids = initialLinkedId ? [initialLinkedId] : [];
+  inboundSearchQuery.value = '';
+  inboundPickerOpen.value = false;
+  lastAutoReferenceNote.value = '';
   form.department_id = userStore.department_id || 1;
   form.response_type = 'REPORT';
   await loadOptions();
@@ -2523,8 +3765,8 @@ const openCreateModal = async () => {
   selectedFileName.value = '';
   clearSelectedFilePreviewUrl();
 
-  if (form.inbound_document_id) {
-    onInboundDocSelected();
+  if (form.inbound_document_ids.length > 0) {
+    syncFormInboundAutoFields();
   }
 
   showCreateModal.value = true;
@@ -2549,7 +3791,13 @@ const openEditModal = async (doc) => {
   currentEditingApprovals.value = doc.approvals || [];
   isApproverEditing.value = (doc.status === 'UNDER_REVIEW' && Number(doc.current_approver_id) === Number(userStore.id));
 
-  form.inbound_document_id = doc.inbound_document_id;
+  const existingLinked = getLinkedInboundDocs(doc);
+  cacheInboundDocs(existingLinked);
+  form.inbound_document_ids = existingLinked.map((d) => Number(d.id));
+  form.inbound_document_id = form.inbound_document_ids[0] || null;
+  inboundSearchQuery.value = '';
+  inboundPickerOpen.value = false;
+  lastAutoReferenceNote.value = '';
   form.department_id = doc.department_id || doc.issuing_unit_id || userStore.department_id || 1;
   form.response_type = doc.response_type || 'REPORT';
   form.response_number = doc.response_number || '';
@@ -2559,7 +3807,24 @@ const openEditModal = async (doc) => {
   form.content = doc.content || '';
   form.sign_title = doc.sign_title || userStore.position?.title_kh || '';
   form.sign_name = doc.sign_name || userStore.name_kh || userStore.name || '';
-  form.forwarded_to_id = isApproverEditing.value ? '' : (doc.current_approver_id || '');
+  // Never pre-fill forwarded_to_id with own user ID when editing a RETURNED/DRAFT doc!
+  if (isApproverEditing.value) {
+    form.forwarded_to_id = '';
+  } else if (doc.status === 'RETURNED') {
+    // ឆ្លងសារដើមឡើងវិញ៖ ជ្រើសថ្នាក់ដឹកនាំដំបូងពីជុំទី ១ ជាលំនាំដើម (មិនមែនជ្រើសអ្នកបញ្ជូនត្រឡប់ថ្នាក់ខ្ពស់ទេ!)
+    if (Number(doc.drafted_by) === Number(userStore.id)) {
+      form.forwarded_to_id = pickRestartInitialRecipientId(doc);
+    } else if (availableRecipients.value.length === 1) {
+      form.forwarded_to_id = availableRecipients.value[0].id;
+    } else {
+      form.forwarded_to_id = '';
+    }
+  } else {
+    const candidateId = doc.current_approver_id ? Number(doc.current_approver_id) : null;
+    const isCandidateAllowed = candidateId && candidateId !== Number(userStore.id)
+      && availableRecipients.value.some(r => Number(r.id) === candidateId);
+    form.forwarded_to_id = isCandidateAllowed ? candidateId : '';
+  }
   form.comment = '';
   form.change_summary = '';
   form.file_name = doc.file_name || '';
@@ -2578,13 +3843,25 @@ const openEditModal = async (doc) => {
   showCreateModal.value = true;
 
   try {
-    const detailRes = await apiGetOutboundDetail(doc.id);
+    const detailRes = await apiGetOutboundDocument(doc.id);
     if (detailRes.data?.data) {
       const fullDoc = detailRes.data.data;
       currentEditingDoc.value = fullDoc;
       currentEditingApprovals.value = fullDoc.approvals || [];
       if (fullDoc.response_number) {
         form.response_number = fullDoc.response_number;
+      }
+      if (fullDoc.status === 'RETURNED' && Number(fullDoc.drafted_by) === Number(userStore.id)) {
+        const validIds = editFormRecipients.value.map((r) => Number(r.id));
+        if (!form.forwarded_to_id || !validIds.includes(Number(form.forwarded_to_id))) {
+          form.forwarded_to_id = pickRestartInitialRecipientId(fullDoc);
+        }
+      }
+      const fullLinked = getLinkedInboundDocs(fullDoc);
+      if (fullLinked.length > 0) {
+        cacheInboundDocs(fullLinked);
+        form.inbound_document_ids = fullLinked.map((d) => Number(d.id));
+        form.inbound_document_id = form.inbound_document_ids[0] || null;
       }
     }
   } catch (e) {
@@ -2621,10 +3898,40 @@ const submitForm = async (isDraft, willForward = true) => {
     return;
   }
 
+  // Warn if drafter is resubmitting a RETURNED PDF document without selecting a newly revised PDF file
+  if (
+    isReturnedDrafterResubmit.value
+    && createMode.value === 'PDF_UPLOAD'
+    && !isDraft
+    && willForward
+    && !selectedFile.value
+  ) {
+    const confirmNoNewPdf = await Swal.fire({
+      icon: 'question',
+      title: 'មិនទាន់បានបង្ហោះ PDF កំណែថ្មី',
+      text: 'លោកអ្នកមិនទាន់បានជ្រើសឯកសារ PDF កំណែថ្មីដែលបានកែសម្រួលជំនួសទេ។ តើលោកអ្នកចង់បន្តដាក់ស្នើឆ្លងសារដើមឡើងវិញដោយប្រើឯកសារ PDF បច្ចុប្បន្នមែនឬ?',
+      showCancelButton: true,
+      confirmButtonText: 'បាទ/ចាស បន្តដាក់ស្នើ',
+      cancelButtonText: 'ត្រឡប់ទៅជ្រើស PDF ថ្មី',
+      confirmButtonColor: '#007bff',
+    });
+    if (!confirmNoNewPdf.isConfirmed) {
+      return;
+    }
+  }
+
   submitting.value = true;
   try {
     const fd = new FormData();
-    if (form.inbound_document_id) fd.append('inbound_document_id', form.inbound_document_id);
+    const linkedIds = Array.isArray(form.inbound_document_ids)
+      ? form.inbound_document_ids.map((id) => Number(id)).filter((id) => id > 0)
+      : [];
+    fd.append('inbound_document_ids', JSON.stringify(linkedIds));
+    if (linkedIds.length > 0) {
+      fd.append('inbound_document_id', linkedIds[0]);
+    } else {
+      fd.append('inbound_document_id', '');
+    }
     if (form.department_id) fd.append('department_id', form.department_id);
     fd.append('response_type', form.response_type);
     fd.append('response_number', form.response_number ?? '');
@@ -2677,6 +3984,7 @@ const submitForm = async (isDraft, willForward = true) => {
     });
 
     showCreateModal.value = false;
+    loadOptions();
     loadDocuments();
   } catch (err) {
     const errorMsg = err.response?.data?.message || err.message || 'មិនអាចរក្សាទុកបានឡើយ!';
@@ -2698,7 +4006,8 @@ const getCurrentKhmerDateString = () => {
 };
 
 const reviewRecipientSearch = ref('');
-let reviewLastAutoPrefix = '';
+const myQuickPhrases = ref([]);
+const savingQuickPhrase = ref(false);
 
 const filteredReviewRecipients = computed(() => {
   const list = availableRecipients.value || [];
@@ -2724,74 +4033,76 @@ const currentReviewQuickPhrases = computed(() => {
   if (reviewForm.action === 'RETURN') {
     return ['សូមពិនិត្យកែសម្រួលឡើងវិញ', 'សូមបំពេញព័ត៌មានបន្ថែម', 'សូមកែសម្រួលទម្រង់ និងខ្លឹមសារ'];
   }
-  return ['មេត្តាពិនិត្យ និងសម្រេច', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'បានពិនិត្យ និងឯកភាព', 'សម្រាប់ជ្រាប'];
+  return ['សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច', 'បានពិនិត្យ និងឯកភាព', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'សម្រាប់ជ្រាប'];
 });
 
-const buildOutboundSalutation = (recipient) => {
-  if (!recipient) return '';
-  const lvl = recipient.position?.level != null ? Number(recipient.position.level) : 99;
-  const rawTitle = (recipient.position?.title_kh || '').trim();
-  if (lvl <= 1 || (rawTitle.includes('អគ្គនាយក') && !rawTitle.includes('អគ្គនាយករង'))) {
-    return 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក';
-  }
-  if (rawTitle) {
-    if (/^(ឯកឧត្តម|លោកជំទាវ|លោកស្រី|លោក|អ្នកនាង)/.test(rawTitle)) {
-      return `សូមគោរពជូន ${rawTitle}`;
-    }
-    if (lvl === 2) {
-      return `សូមគោរពជូន ឯកឧត្តម/លោកជំទាវ ${rawTitle}`;
-    }
-    return `សូមគោរពជូន លោក/លោកស្រី ${rawTitle}`;
-  }
-  return `សូមគោរពជូន ${recipient.name_kh || recipient.name || ''}`.trim();
-};
-
+// Strictly select 1 leader — NEVER auto-insert leader name/title into comment box
 const selectReviewRecipient = (recipient) => {
   if (!recipient) return;
   reviewForm.forwarded_to_id = recipient.id;
-  const newPrefix = buildOutboundSalutation(recipient);
-  const cur = (reviewForm.comment || '').trim();
-  let instruction = 'មេត្តាពិនិត្យ និងសម្រេច';
-  if (reviewLastAutoPrefix && cur.startsWith(reviewLastAutoPrefix)) {
-    const rest = cur.slice(reviewLastAutoPrefix.length).trim();
-    if (rest) instruction = rest;
-  } else if (cur && !cur.startsWith('សូមគោរពជូន')) {
-    instruction = cur;
-  }
-  reviewLastAutoPrefix = newPrefix;
-  reviewForm.comment = `${newPrefix}\n${instruction}`;
 };
 
 const applyOutboundQuickPhrase = (phrase) => {
-  if (reviewForm.action === 'FORWARD' && reviewLastAutoPrefix) {
-    reviewForm.comment = `${reviewLastAutoPrefix}\n${phrase}`;
-  } else {
-    reviewForm.comment = phrase;
+  reviewForm.comment = phrase;
+};
+
+const saveCurrentQuickPhrase = async () => {
+  let phrase = (reviewForm.comment || '').trim();
+  if (!phrase) {
+    const result = await Swal.fire({
+      title: 'បង្កើតឃ្លាគំរូរហ័សផ្ទាល់ខ្លួន',
+      input: 'textarea',
+      inputPlaceholder: 'សូមវាយខ្លឹមសារមតិយោបល់ដែលលោកអ្នកចង់រក្សាទុកប្រើនៅលើកក្រោយ...',
+      showCancelButton: true,
+      confirmButtonText: 'រក្សាទុក',
+      cancelButtonText: 'បោះបង់',
+      inputValidator: (val) => (!val || !val.trim()) ? 'សូមបញ្ចូលខ្លឹមសារឃ្លាគំរូ!' : null,
+    });
+    if (!result.isConfirmed) return;
+    phrase = String(result.value || '').trim();
+  }
+  if (!phrase) return;
+
+  savingQuickPhrase.value = true;
+  try {
+    const res = await apiSaveMyQuickPhrase(phrase);
+    myQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : myQuickPhrases.value;
+    Swal.fire({
+      icon: 'success',
+      title: 'បានរក្សាទុកឃ្លាគំរូ!',
+      timer: 1300,
+      showConfirmButton: false,
+      toast: true,
+      position: 'top-end',
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចរក្សាទុកឃ្លាគំរូបានឡើយ!' });
+  } finally {
+    savingQuickPhrase.value = false;
+  }
+};
+
+const deleteSavedQuickPhrase = async (idx) => {
+  try {
+    const res = await apiDeleteMyQuickPhrase(idx);
+    myQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : myQuickPhrases.value.filter((_, i) => i !== idx);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចលុបឃ្លាគំរូបានឡើយ!' });
   }
 };
 
 const onReviewActionChange = (newAction) => {
   reviewForm.action = newAction;
-  if (newAction === 'DG_APPROVE') {
-    reviewLastAutoPrefix = '';
+  if (newAction === 'DG_APPROVE' && !reviewForm.comment) {
     reviewForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
-  } else if (newAction === 'RETURN') {
-    reviewLastAutoPrefix = '';
-    reviewForm.comment = 'សូមពិនិត្យកែសម្រួលឡើងវិញ';
-  } else if (newAction === 'FORWARD') {
-    const selected = availableRecipients.value.find(r => Number(r.id) === Number(reviewForm.forwarded_to_id));
-    if (selected) {
-      selectReviewRecipient(selected);
-    } else if (availableRecipients.value.length === 1) {
-      selectReviewRecipient(availableRecipients.value[0]);
-    } else {
-      reviewLastAutoPrefix = '';
-      reviewForm.comment = '';
-    }
+  } else if (newAction === 'FORWARD' && !reviewForm.forwarded_to_id && availableRecipients.value.length === 1) {
+    selectReviewRecipient(availableRecipients.value[0]);
+  } else if (newAction === 'RETURN' && !reviewForm.return_to_user_id && returnTargetCandidates.value.length > 0) {
+    reviewForm.return_to_user_id = returnTargetCandidates.value[0].id;
   }
 };
 
-const openReviewActionModal = (doc) => {
+const openReviewActionModal = async (doc) => {
   if (!canReview(doc)) {
     Swal.fire({ icon: 'warning', title: 'គ្មានសិទ្ធិ', text: 'លោកអ្នកអាចចុះហត្ថលេខា និងផ្តល់យោបល់បាន លុះត្រាតែឯកសារត្រូវបានបញ្ជូនមកលោកអ្នកប៉ុណ្ណោះ!' });
     return;
@@ -2800,25 +4111,31 @@ const openReviewActionModal = (doc) => {
   reviewStep.value = 'form';
   reviewWorkingHtml.value = '';
   reviewRecipientSearch.value = '';
-  reviewLastAutoPrefix = '';
   if (cleanupReviewDraggable) {
     cleanupReviewDraggable();
     cleanupReviewDraggable = null;
   }
-  reviewForm.action = isDg.value ? 'DG_APPROVE' : 'FORWARD';
-  reviewForm.forwarded_to_id = '';
+  reviewForm.action = isDg.value ? 'DG_APPROVE' : (doc.status === 'RETURNED' ? 'RETURN' : 'FORWARD');
+  reviewForm.forwarded_to_id = (!isDg.value && availableRecipients.value.length === 1)
+    ? availableRecipients.value[0].id
+    : '';
+  reviewForm.return_to_user_id = doc.drafted_by || '';
   reviewForm.response_number = doc.response_number || '';
-  if (isDg.value) {
-    reviewForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
-  } else if (availableRecipients.value.length === 1) {
-    selectReviewRecipient(availableRecipients.value[0]);
-  } else {
-    reviewForm.comment = '';
-  }
+  reviewForm.comment = '';
   reviewForm.embed_into_document = (doc.response_type !== 'LETTER');
   reviewForm.placement = 'AUTO';
   reviewForm.sign_date = getShortKhmerDateString(new Date());
   showReviewModal.value = true;
+
+  // Fetch full detail (including latest revisions & approvals) so leader can view previous marked-up PDF revisions
+  try {
+    const res = await apiGetOutboundDocument(doc.id);
+    if (res.data?.data && currentReviewDoc.value?.id === doc.id) {
+      currentReviewDoc.value = res.data.data;
+    }
+  } catch (e) {
+    console.error('Failed to refresh review doc detail:', e);
+  }
 };
 
 const isReviewWorkingV2 = computed(() => (reviewWorkingHtml.value || '').includes('data-doc-v="2"'));
@@ -3001,6 +4318,10 @@ const submitReviewAction = async () => {
     Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីចារឆ្លងបន្ត!' });
     return;
   }
+  if (reviewForm.action === 'RETURN' && !reviewForm.comment?.trim()) {
+    Swal.fire({ icon: 'warning', title: 'សូមបញ្ចូលមូលហេតុ', text: 'សូមបញ្ចូលមូលហេតុ ឬចំណុចដែលត្រូវកែសម្រួលមុនពេលបញ្ជូនត្រឡប់!' });
+    return;
+  }
 
   const pdfMode = isPdfOutboundDoc(currentReviewDoc.value);
 
@@ -3015,11 +4336,17 @@ const submitReviewAction = async () => {
     if (pdfMode) {
       const fd = new FormData();
       fd.append('action', reviewForm.action);
-      if (reviewForm.forwarded_to_id) fd.append('forwarded_to_id', reviewForm.forwarded_to_id);
+      if (reviewForm.action === 'FORWARD' && reviewForm.forwarded_to_id) {
+        fd.append('forwarded_to_id', reviewForm.forwarded_to_id);
+      }
+      if (reviewForm.action === 'RETURN' && reviewForm.return_to_user_id) {
+        fd.append('return_to_user_id', reviewForm.return_to_user_id);
+      }
       if (reviewForm.response_number) fd.append('response_number', reviewForm.response_number);
       if (reviewForm.comment) fd.append('comment', reviewForm.comment);
 
-      if (reviewForm.action !== 'RETURN' && reviewPdfAnnotatorRef.value?.hasAnnotations?.()) {
+      // 2A: Export & upload annotated PDF on FORWARD, DG_APPROVE, AND RETURN (if leader marked up revision notes!)
+      if (reviewPdfAnnotatorRef.value?.hasAnnotations?.()) {
         const safeNum = String(currentReviewDoc.value?.response_number || currentReviewDoc.value?.id || 'outbound').replace(/[^a-zA-Z0-9_-]/g, '_');
         const annotatedPdf = await reviewPdfAnnotatorRef.value.exportAnnotatedPdfFile(`outbound_${safeNum}.pdf`);
         if (annotatedPdf) {
@@ -3040,7 +4367,8 @@ const submitReviewAction = async () => {
 
       await apiReviewOutboundAction(currentReviewDoc.value.id, {
         action: reviewForm.action,
-        forwarded_to_id: reviewForm.forwarded_to_id || undefined,
+        forwarded_to_id: reviewForm.action === 'FORWARD' ? (reviewForm.forwarded_to_id || undefined) : undefined,
+        return_to_user_id: reviewForm.action === 'RETURN' ? (reviewForm.return_to_user_id || undefined) : undefined,
         response_number: reviewForm.response_number || undefined,
         comment: reviewForm.comment || undefined,
         content: finalContent || undefined,
@@ -3061,6 +4389,7 @@ const submitReviewAction = async () => {
     }
     showReviewModal.value = false;
     reviewStep.value = 'form';
+    loadOptions();
     loadDocuments();
   } catch (err) {
     const errorMsg = err.response?.data?.message || 'មិនអាចអនុវត្តសកម្មភាពបានឡើយ!';
@@ -3179,6 +4508,7 @@ const saveAndHoldReview = async () => {
     }
     showReviewModal.value = false;
     reviewStep.value = 'form';
+    loadOptions();
     loadDocuments();
   } catch (err) {
     const errorMsg = err.response?.data?.message || 'មិនអាចរក្សាទុកក្នុងដៃបានឡើយ!';
@@ -3373,9 +4703,11 @@ const openViewModal = async (doc) => {
   previewAsPages.value = true;
   viewDocGuides.value = [];
   viewTab.value = 'doc';
+  activeViewPdfRevId.value = null;
   clearViewPdfBlobUrl();
+  clearPdfCompareBlobUrls();
   if (isPdfOutboundDoc(doc) && doc.file_path) {
-    loadViewPdfBlob(doc.id, 'view');
+    loadViewPdfBlob(doc.id, 'view', null);
   }
   showViewModal.value = true;
 
@@ -3388,13 +4720,20 @@ const openViewModal = async (doc) => {
       }
       currentViewDoc.value = full;
       originalContentBackup.value = full.content || '';
-      if (res.data.data.revisions?.length >= 2) {
-        const sorted = [...res.data.data.revisions].sort((a, b) => a.revision_number - b.revision_number);
-        selectedFromRevId.value = sorted[sorted.length - 2].id;
-        selectedToRevId.value = sorted[sorted.length - 1].id;
-      } else if (res.data.data.revisions?.length === 1) {
-        selectedFromRevId.value = res.data.data.revisions[0].id;
-        selectedToRevId.value = res.data.data.revisions[0].id;
+      const isPdf = isPdfOutboundDoc(full);
+      const revList = isPdf ? getPdfRevisions(full) : [...(full.revisions || [])].sort((a, b) => a.revision_number - b.revision_number);
+      if (revList.length >= 2) {
+        const latestRev = revList[revList.length - 1];
+        const latestRetRev = isPdf ? getLatestReturnPdfRevision(full) : null;
+        if (latestRetRev && Number(latestRetRev.id) !== Number(latestRev.id)) {
+          selectedFromRevId.value = latestRetRev.id;
+        } else {
+          selectedFromRevId.value = revList[revList.length - 2].id;
+        }
+        selectedToRevId.value = latestRev.id;
+      } else if (revList.length === 1) {
+        selectedFromRevId.value = revList[0].id;
+        selectedToRevId.value = revList[0].id;
       }
     }
   } catch (err) {
@@ -3611,6 +4950,7 @@ const deleteAction = async (doc) => {
     if (showCreateModal.value && editingDocId.value === doc.id) {
       showCreateModal.value = false;
     }
+    loadOptions();
     loadDocuments();
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចលុបបានឡើយ!' });
@@ -3619,18 +4959,30 @@ const deleteAction = async (doc) => {
 
 // Permission Helpers (Strict Current Custodian: only when document is currently with oneself)
 const canReview = (doc) => {
-  if (!doc || doc.status !== 'UNDER_REVIEW') return false;
-  return Number(doc.current_approver_id) === Number(userStore.id);
+  if (!doc) return false;
+  const myId = Number(userStore.id);
+  if (doc.status === 'UNDER_REVIEW') {
+    return Number(doc.current_approver_id) === myId;
+  }
+  // Intermediate leader who received a RETURNED doc can forward back up OR return further down to drafter
+  if (doc.status === 'RETURNED' && Number(doc.current_approver_id) === myId && Number(doc.drafted_by) !== myId) {
+    return true;
+  }
+  return false;
 };
 
 const canEdit = (doc) => {
   if (!doc) return false;
-  if (['DRAFT', 'RETURNED'].includes(doc.status)) {
-    return Number(doc.drafted_by) === Number(userStore.id);
+  const myId = Number(userStore.id);
+  if (doc.status === 'DRAFT') {
+    return Number(doc.drafted_by) === myId;
+  }
+  if (doc.status === 'RETURNED') {
+    return Number(doc.current_approver_id) === myId || (!doc.current_approver_id && Number(doc.drafted_by) === myId);
   }
   // Superior / Approver can edit ONLY when forwarded directly to them while UNDER_REVIEW
   if (doc.status === 'UNDER_REVIEW') {
-    return Number(doc.current_approver_id) === Number(userStore.id);
+    return Number(doc.current_approver_id) === myId;
   }
   return false;
 };
@@ -3797,6 +5149,10 @@ onUnmounted(() => {
     cleanupPreviewDraggable();
     cleanupPreviewDraggable = null;
   }
+  clearSelectedFilePreviewUrl();
+  clearViewPdfBlobUrl();
+  clearRefPdfBlobUrl();
+  clearPdfCompareBlobUrls();
 });
 </script>
 

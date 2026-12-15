@@ -705,12 +705,15 @@ const cancelAllRenderTasks = () => {
   activeRenderTasks.clear();
 };
 
+const pendingAutoPlaceStamp = ref(false);
+
 const loadPdfDocument = async () => {
   renderGeneration++;
   cancelAllRenderTasks();
 
   loadError.value = '';
   pdfLoaded.value = false;
+  pendingAutoPlaceStamp.value = false;
   totalPages.value = 0;
   currentPage.value = 1;
   pageMetas.value = [];
@@ -787,7 +790,12 @@ const loadPdfDocument = async () => {
     await renderAllPages();
 
     if (props.hasSignatureImage) {
-      ensureSignatureLoaded();
+      await ensureSignatureLoaded();
+    }
+
+    if (pendingAutoPlaceStamp.value) {
+      pendingAutoPlaceStamp.value = false;
+      await ensureStampBoxPlaced();
     }
   } catch (err) {
     console.error('PdfAnnotator load error:', err);
@@ -1100,6 +1108,28 @@ const placeOrMoveSingleStampBoxAt = async (xPct, yPct, pageNum = currentPage.val
 // Exposed helper shortcuts (activate tool mode without auto-dropping)
 const placeOrFocusSyncedStamp = () => {
   activateToolMode('stamp_box');
+};
+
+// Auto-place 'ប្រអប់ចំណារ' immediately if not yet on PDF; keeps existing dragged position untouched!
+const ensureStampBoxPlaced = async (options = {}) => {
+  if (!pdfLoaded.value) {
+    pendingAutoPlaceStamp.value = true;
+    return;
+  }
+
+  for (const arr of Object.values(boxesByPage.value)) {
+    const existing = (arr || []).find(b => b.kind === 'stamp_box');
+    if (existing) {
+      selectedBoxId.value = existing.id;
+      toolMode.value = 'select';
+      return;
+    }
+  }
+
+  const pageNum = options.pageNum || currentPage.value || 1;
+  const xPct = options.xPct ?? 0.50;
+  const yPct = options.yPct ?? (props.isAnnotated ? 0.68 : 0.52);
+  await placeOrMoveSingleStampBoxAt(xPct, yPct, pageNum);
 };
 
 const placeSignatureOnlyStamp = () => {
@@ -1543,6 +1573,7 @@ defineExpose({
   exportAnnotatedPdfFile,
   placeStampOnCurrentPage: placeOrFocusSyncedStamp,
   placeSignatureOnCurrentPage: placeSignatureOnlyStamp,
+  ensureStampBoxPlaced,
   reloadSignature,
   reload: loadPdfDocument,
 });

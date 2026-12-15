@@ -157,7 +157,7 @@ class InboundForwardMultiTargetTest extends TestCase
         $this->assertSame(2, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
     }
 
-    public function test_restricted_user_cannot_mix_target_types(): void
+    public function test_department_scoped_user_can_mix_offices_and_officers_inside_own_department(): void
     {
         [$doc, $top] = $this->dispatchedDocTo('DEPARTMENT', ['department_id' => $this->deptA->id]);
         DocumentWorkflowConfig::create(['user_id' => $this->deptAHead->id, 'view_type' => 'DEPARTMENT', 'send_type' => 'DEPARTMENT']);
@@ -168,22 +168,52 @@ class InboundForwardMultiTargetTest extends TestCase
             'user_ids' => [$this->officerA->id],
         ]);
 
-        $res->assertStatus(422);
-        $this->assertSame(0, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
-        $this->assertSame('PENDING', $top->fresh()->status);
+        $res->assertStatus(200);
+        $this->assertSame(2, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
+        $this->assertSame('IN_PROGRESS', $top->fresh()->status);
     }
 
-    public function test_user_without_workflow_config_cannot_send_to_several_offices_at_once(): void
+    public function test_user_without_workflow_config_can_send_to_several_offices_of_own_department(): void
     {
         $officeA2 = Office::create(['code' => 'OA2', 'department_id' => $this->deptA->id, 'name_kh' => 'ការិយាល័យ ក២', 'name_en' => 'Office A2']);
-        [$doc] = $this->dispatchedDocTo('DEPARTMENT', ['department_id' => $this->deptA->id]);
+        [$doc, $top] = $this->dispatchedDocTo('DEPARTMENT', ['department_id' => $this->deptA->id]);
 
         $res = $this->forward($this->deptAHead, $doc, [
             'target_type' => 'OFFICE',
             'office_ids' => [$this->officeA1->id, $officeA2->id],
         ]);
 
+        $res->assertStatus(200);
+        $this->assertSame(2, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
+    }
+
+    public function test_user_without_workflow_config_cannot_send_to_office_of_another_department(): void
+    {
+        $officeB1 = Office::create(['code' => 'OB1', 'department_id' => $this->deptB->id, 'name_kh' => 'ការិយាល័យ ខ១', 'name_en' => 'Office B1']);
+        [$doc, $top] = $this->dispatchedDocTo('DEPARTMENT', ['department_id' => $this->deptA->id]);
+
+        $res = $this->forward($this->deptAHead, $doc, [
+            'target_type' => 'MULTIPLE',
+            'office_ids' => [$this->officeA1->id, $officeB1->id],
+        ]);
+
         $res->assertStatus(422);
+        $this->assertSame(0, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
+    }
+
+    public function test_officer_targets_must_be_lower_rank_even_with_send_type_all(): void
+    {
+        [$doc, $top] = $this->dispatchedDocTo('DEPARTMENT', ['department_id' => $this->deptA->id]);
+        DocumentWorkflowConfig::create(['user_id' => $this->deptAHead->id, 'view_type' => 'ALL', 'send_type' => 'ALL']);
+
+        // Dept B head has the same rank (level 3) -> not allowed for inbound downward forwarding
+        $res = $this->forward($this->deptAHead, $doc, [
+            'target_type' => 'OFFICER',
+            'user_ids' => [$this->deptBHead->id],
+        ]);
+
+        $res->assertStatus(422);
+        $this->assertSame(0, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
     }
 
     public function test_restricted_user_single_type_forward_still_works(): void

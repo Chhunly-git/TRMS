@@ -505,6 +505,12 @@
                   <i class="fas fa-crown text-warning mr-1"></i> <strong>ចំណាំ៖</strong> ឯកឧត្តមអគ្គនាយកមានសិទ្ធិមើលឃើញគ្រប់ឯកសារទាំងអស់ក្នុងប្រព័ន្ធដោយស្វ័យប្រវត្តិតាមលក្ខន្តិកៈច្បាប់។
                 </div>
 
+                <div class="alert alert-info py-2 text-xs mb-3">
+                  <i class="fas fa-info-circle mr-1"></i>
+                  <strong>ការភ្ជាប់ជាមួយ «អង្គភាពរបស់ខ្ញុំ»៖</strong>
+                  ការកំណត់ <strong>ផ្ទាល់ខ្លួន (Self Only)</strong> ឬទុកលំនាំដើមសម្រាប់មន្ត្រីទូទៅ នឹង <strong>លាក់ផ្ទាំង «អង្គភាពរបស់ខ្ញុំ»</strong> ក្នុងឯកសារចូលដោយស្វ័យប្រវត្តិ។ ការផ្តល់សិទ្ធិមើល <strong>ការិយាល័យ / នាយកដ្ឋាន / ក្រោមឱវាទ / Custom / ទាំងអស់</strong> នឹងបង្ហាញផ្ទាំងនេះតាមវិសាលភាពដែលបានកំណត់។
+                </div>
+
                 <!-- View Type Radio Options -->
                 <div class="view-type-options mb-3">
                   <div
@@ -657,6 +663,12 @@
                     <h5 class="font-weight-bold text-success mb-0">២. Sending Type Group (សិទ្ធិផ្ញើ/បញ្ជូន)</h5>
                     <small class="text-muted">កំណត់គោលដៅដែលមន្ត្រីរូបនេះអាចបញ្ជូន/ឆ្លងឯកសារទៅបាន</small>
                   </div>
+                </div>
+
+                <div class="alert alert-success py-2 text-xs mb-3">
+                  <i class="fas fa-exchange-alt mr-1"></i>
+                  <strong>ការច្រោះទិសដៅស្វ័យប្រវត្តិ (ចូល vs ចេញ)៖</strong>
+                  សិទ្ធិបញ្ជូននេះអនុវត្ត ២ ទិសដៅដោយស្វ័យប្រវត្តិ — ក្នុង <strong>ឯកសារចូល (ចំណារបន្ត ↓)</strong> បង្ហាញតែ <strong>មន្ត្រីថ្នាក់ក្រោមខ្លួន</strong> និងក្នុង <strong>ឯកសារចេញ (ឆ្លងឯកភាព ↑)</strong> បង្ហាញតែ <strong>ថ្នាក់ដឹកនាំថ្នាក់លើខ្លួន</strong>។
                 </div>
 
                 <!-- Send Type Radio Options -->

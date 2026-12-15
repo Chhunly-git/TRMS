@@ -102,48 +102,99 @@
 
                   <!-- Quick Action Buttons -->
                   <div class="quick-action-bar d-flex flex-wrap justify-content-lg-end">
-                    <router-link
-                      to="/inbound-documents"
-                      class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
-                      title="គ្រប់គ្រង និងតាមដានឯកសារចូល"
-                    >
-                      <i class="fas fa-file-import text-info mr-1"></i> ឯកសារចូល
-                      <span v-if="inboundStats.my_todo_count > 0" class="badge badge-danger ml-1">
-                        {{ inboundStats.my_todo_count }}
-                      </span>
-                    </router-link>
+                    <!-- System Admin Quick Actions -->
+                    <template v-if="userStore.isAdmin">
+                      <router-link
+                        to="/users"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="គ្រប់គ្រងព័ត៌មានមន្ត្រី និងគណនី"
+                      >
+                        <i class="fas fa-users-cog text-primary mr-1"></i> បញ្ជីមន្ត្រី
+                      </router-link>
 
-                    <router-link
-                      to="/leave-requests"
-                      class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
-                      title="ដាក់ពាក្យស្នើសុំច្បាប់ឈប់សម្រាក"
-                    >
-                      <i class="fas fa-plane-departure text-warning mr-1"></i> ការសុំច្បាប់
-                    </router-link>
+                      <router-link
+                        to="/attendances"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="គ្រប់គ្រងវត្តមាន និងម៉ាស៊ីនស្កេន"
+                      >
+                        <i class="fas fa-user-check text-success mr-1"></i> គ្រប់គ្រងវត្តមាន
+                      </router-link>
 
-                    <router-link
-                      to="/weekly-reports"
-                      class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
-                      title="របាយការណ៍ការងារប្រចាំសប្តាហ៍"
-                    >
-                      <i class="fas fa-clipboard-check text-success mr-1"></i> របាយការណ៍សប្តាហ៍
-                    </router-link>
+                      <router-link
+                        to="/workflow-setup"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="កំណត់ Workflow ឯកសារ"
+                      >
+                        <i class="fas fa-project-diagram text-info mr-1"></i> កំណត់ Workflow
+                      </router-link>
 
-                    <router-link
-                      to="/meeting-rooms"
-                      class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
-                      title="កក់បន្ទប់ប្រជុំ"
-                    >
-                      <i class="fas fa-door-open text-primary mr-1"></i> បន្ទប់ប្រជុំ
-                    </router-link>
+                      <router-link
+                        to="/manage/meeting-rooms"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="គ្រប់គ្រងបន្ទប់ប្រជុំ"
+                      >
+                        <i class="fas fa-door-open text-warning mr-1"></i> គ្រប់គ្រងបន្ទប់ប្រជុំ
+                      </router-link>
 
-                    <router-link
-                      to="/my-profile"
-                      class="btn btn-sm btn-quick-action mb-2 shadow-sm font-khmer"
-                      title="មើលប្រវត្តិរូប និងបោះពុម្ព"
-                    >
-                      <i class="fas fa-id-card text-secondary mr-1"></i> ប្រវត្តិរូប
-                    </router-link>
+                      <router-link
+                        to="/backups"
+                        class="btn btn-sm btn-quick-action mb-2 shadow-sm font-khmer"
+                        title="ការបម្រុងទុកទិន្នន័យ"
+                      >
+                        <i class="fas fa-database text-danger mr-1"></i> ការបម្រុងទុក
+                      </router-link>
+                    </template>
+
+                    <!-- Officer / User Operational Quick Actions -->
+                    <template v-else>
+                      <router-link
+                        v-if="userStore.can('inbound-documents')"
+                        to="/inbound-documents"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="គ្រប់គ្រង និងតាមដានឯកសារចូល"
+                      >
+                        <i class="fas fa-file-import text-info mr-1"></i> ឯកសារចូល
+                        <span v-if="inboundStats.my_todo_count > 0" class="badge badge-danger ml-1">
+                          {{ inboundStats.my_todo_count }}
+                        </span>
+                      </router-link>
+
+                      <router-link
+                        v-if="userStore.can('leave-requests')"
+                        to="/leave-requests"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="ដាក់ពាក្យស្នើសុំច្បាប់ឈប់សម្រាក"
+                      >
+                        <i class="fas fa-plane-departure text-warning mr-1"></i> ការសុំច្បាប់
+                      </router-link>
+
+                      <router-link
+                        v-if="userStore.can('weekly-reports')"
+                        to="/weekly-reports"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="របាយការណ៍ការងារប្រចាំសប្តាហ៍"
+                      >
+                        <i class="fas fa-clipboard-check text-success mr-1"></i> របាយការណ៍សប្តាហ៍
+                      </router-link>
+
+                      <router-link
+                        v-if="userStore.can('meeting-rooms')"
+                        to="/meeting-rooms"
+                        class="btn btn-sm btn-quick-action mr-2 mb-2 shadow-sm font-khmer"
+                        title="កក់បន្ទប់ប្រជុំ"
+                      >
+                        <i class="fas fa-door-open text-primary mr-1"></i> បន្ទប់ប្រជុំ
+                      </router-link>
+
+                      <router-link
+                        v-if="userStore.can('profile')"
+                        to="/my-profile"
+                        class="btn btn-sm btn-quick-action mb-2 shadow-sm font-khmer"
+                        title="មើលប្រវត្តិរូប និងបោះពុម្ព"
+                      >
+                        <i class="fas fa-id-card text-secondary mr-1"></i> ប្រវត្តិរូប
+                      </router-link>
+                    </template>
                   </div>
                 </div>
               </div>
@@ -181,7 +232,7 @@
                     </span>
                   </div>
                 </div>
-                <router-link to="/inbound-documents" class="stat-card-footer px-3 py-1 font-khmer text-xs d-flex justify-content-between align-items-center">
+                <router-link v-if="userStore.can('inbound-documents')" to="/inbound-documents" class="stat-card-footer px-3 py-1 font-khmer text-xs d-flex justify-content-between align-items-center">
                   <span>គ្រប់គ្រងឯកសារចូល</span>
                   <i class="fas fa-arrow-right"></i>
                 </router-link>
@@ -214,7 +265,7 @@
                     </span>
                   </div>
                 </div>
-                <router-link to="/inbound-documents" class="stat-card-footer px-3 py-1 font-khmer text-xs d-flex justify-content-between align-items-center">
+                <router-link v-if="userStore.can('inbound-documents')" to="/inbound-documents" class="stat-card-footer px-3 py-1 font-khmer text-xs d-flex justify-content-between align-items-center">
                   <span>ពិនិត្យឯកសារបន្ទាន់</span>
                   <i class="fas fa-arrow-right"></i>
                 </router-link>
@@ -249,7 +300,7 @@
                     </span>
                   </div>
                 </div>
-                <router-link to="/leave-requests" class="stat-card-footer px-3 py-1 font-khmer text-xs d-flex justify-content-between align-items-center">
+                <router-link v-if="userStore.can('leave-requests')" to="/leave-requests" class="stat-card-footer px-3 py-1 font-khmer text-xs d-flex justify-content-between align-items-center">
                   <span>មើលសំណើទាំងអស់</span>
                   <i class="fas fa-arrow-right"></i>
                 </router-link>
@@ -1086,7 +1137,11 @@ const missionList = ref([]);
 
 // Computed Properties
 const canSwitchView = computed(() => {
-  return userContext.value.is_admin || userContext.value.is_leadership || userStore.isAdmin || userStore.hasAnyAdminPermission;
+  // គណនី ADMIN ជាអ្នកគ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ (មិនមានទិដ្ឋភាព «កិច្ចការផ្ទាល់ខ្លួន» ឡើយ)
+  if (userStore.isAdmin || userContext.value.is_admin) {
+    return false;
+  }
+  return userContext.value.is_leadership || userStore.hasAnyAdminPermission;
 });
 
 const totalAdminPendingApprovals = computed(() => {

@@ -10,6 +10,10 @@ export const apiGetAllWorkingGroups = () => {
   return axios.get(`${BASE_URL}/all`);
 };
 
+export const apiGetWorkingGroupMemberOptions = () => {
+  return axios.get(`${BASE_URL}/member-options`);
+};
+
 export const apiGetWorkingGroup = (id) => {
   return axios.get(`${BASE_URL}/${id}`);
 };

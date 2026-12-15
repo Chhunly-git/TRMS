@@ -44,6 +44,7 @@ class DocumentNumberService
 
     /**
      * ស្រង់យកលេខរៀង (Sequence number) ចេញពីអត្ថបទលេខឯកសារ (ជាលេខខ្មែរ ឬអារ៉ាប់)
+     * គាំទ្រទាំងទម្រង់ ០១៥/២៦ ន.ប.ធ./ន.ក.ទ., 015/26, ឬ លេខ ០១៥/២៦...
      */
     public static function parseSequenceNumber(?string $responseNumber): ?int
     {
@@ -52,10 +53,11 @@ class DocumentNumberService
         }
         $khmerDigits = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
         $arabicDigits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-        $str = str_replace($khmerDigits, $arabicDigits, $responseNumber);
+        $str = str_replace($khmerDigits, $arabicDigits, trim($responseNumber));
 
-        if (preg_match('/^\s*(\d+)/', $str, $matches)) {
-            return (int) $matches[1];
+        if (preg_match('/(?:^|[^\d])(\d+)/', $str, $matches)) {
+            $num = (int) $matches[1];
+            return $num > 0 ? $num : null;
         }
         return null;
     }
@@ -76,63 +78,169 @@ class DocumentNumberService
     }
 
     /**
+     * កំណត់ក្រុមលេខឯកសារ (Numbering Pool):
+     * ១. LETTER (លិខិតផ្លូវការ) => រួមទាំងអង្គភាព (GLOBAL / unit_id = 0) មិនបែងចែកតាមនាយកដ្ឋានឡើយ
+     * ២. REPORT & SUBMISSION_NOTE (របាយការណ៍ & កំណត់បង្ហាញ) => ប្រើលេខរួមគ្នា (REPORT_NOTE) តាមអង្គភាព/នាយកដ្ឋាន
+     */
+    public static function resolveNumberingPool(string $responseType, string $unitType = 'DEPARTMENT', int $unitId = 1): array
+    {
+        $normalizedType = strtoupper(trim($responseType ?: 'REPORT'));
+
+        if ($normalizedType === 'LETTER') {
+            return [
+                'is_global' => true,
+                'counter_unit_type' => 'GLOBAL',
+                'counter_unit_id' => 0,
+                'counter_response_type' => 'LETTER',
+                'query_response_types' => ['LETTER'],
+            ];
+        }
+
+        return [
+            'is_global' => false,
+            'counter_unit_type' => strtoupper(trim($unitType ?: 'DEPARTMENT')),
+            'counter_unit_id' => $unitId,
+            'counter_response_type' => 'REPORT_NOTE',
+            'query_response_types' => ['REPORT', 'SUBMISSION_NOTE'],
+        ];
+    }
+
+    /**
+     * ទាញយកព័ត៌មានលេខឯកសារធំចុងក្រោយគេ (Latest Highest Number) និងលេខបន្ទាប់ (+១)
+     * - REPORT & SUBMISSION_NOTE: លេខរួមគ្នាតាមអង្គភាព + ឆ្នាំ
+     * - LETTER: លេខរួមទូទាំងអង្គភាព (មិនបែងចែកតាមនាយកដ្ឋាន) + ឆ្នាំ
+     * (អនុញ្ញាតឱ្យមានលេខស្ទួនគ្នាបានដដែល)
+     */
+    public static function getLatestNumberInfo(
+        ?User $user = null,
+        string $responseType = 'REPORT',
+        string $unitType = 'DEPARTMENT',
+        ?int $unitId = null,
+        ?int $year = null
+    ): array {
+        $normalizedType = strtoupper(trim($responseType ?: 'REPORT'));
+        $unitType = strtoupper(trim($unitType ?: 'DEPARTMENT'));
+        $unitId = (int) ($unitId ?: ($user?->department_id ?: 1));
+        $pool = self::resolveNumberingPool($normalizedType, $unitType, $unitId);
+        $abbr = $pool['is_global']
+            ? ''
+            : (self::getUnitAbbr($unitType, $unitId) ?? ($user?->department?->abbreviation_kh ?? 'ន.ក.ទ.'));
+        $year = $year ?: Carbon::now('Asia/Phnom_Penh')->year;
+
+        $baseQuery = DB::table('inbound_document_responses')
+            ->whereIn('response_type', $pool['query_response_types'])
+            ->where('number_year', $year)
+            ->whereNotNull('number_seq')
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED');
+            });
+
+        if (!$pool['is_global']) {
+            $baseQuery->where('issuing_unit_type', $unitType)
+                ->where('issuing_unit_id', $unitId);
+        }
+
+        $latestRow = (clone $baseQuery)
+            ->orderByDesc('number_seq')
+            ->orderByDesc('id')
+            ->first(['id', 'response_number', 'number_seq', 'response_type']);
+
+        $latestSeq = (int) ($latestRow->number_seq ?? 0);
+        $latestNumber = null;
+        $latestResponseType = null;
+        $duplicateCount = 0;
+
+        if ($latestSeq > 0) {
+            $latestResponseType = $latestRow->response_type ?? $normalizedType;
+            $latestNumber = !empty($latestRow->response_number)
+                ? trim((string) $latestRow->response_number)
+                : self::formatNumber($latestSeq, $year, $abbr, $normalizedType);
+
+            $duplicateCount = (int) (clone $baseQuery)
+                ->where('number_seq', $latestSeq)
+                ->count();
+        }
+
+        $nextSeq = $latestSeq + 1;
+        $nextNumber = self::formatNumber($nextSeq, $year, $abbr, $normalizedType);
+
+        return [
+            'latest_seq' => $latestSeq,
+            'latest_number' => $latestNumber,
+            'latest_response_type' => $latestResponseType,
+            'next_seq' => $nextSeq,
+            'next_number' => $nextNumber,
+            'duplicate_count' => $duplicateCount,
+            'year' => $year,
+            'response_type' => $normalizedType,
+            'is_global' => $pool['is_global'],
+        ];
+    }
+
+    /**
      * ទាញយកលេខចុងក្រោយបូក ១ (Next default number) តាមប្រភេទឯកសារ ដោយមិនទាន់កាត់ counter ឡើយ
      */
     public static function peekNextNumber(?User $user = null, string $responseType = 'REPORT', string $unitType = 'DEPARTMENT', ?int $unitId = null): string
     {
-        $unitType = strtoupper($unitType);
-        $unitId = (int) ($unitId ?: ($user?->department_id ?: 1));
-        $abbr = self::getUnitAbbr($unitType, $unitId) ?? ($user?->department?->abbreviation_kh ?? 'ន.ក.ទ.');
-        $year = Carbon::now('Asia/Phnom_Penh')->year;
-
-        $counter = DB::table('document_number_counters')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('year', $year)
-            ->where('response_type', $responseType)
-            ->first();
-
-        $lastNum = (int) ($counter->last_number ?? 0);
-
-        $maxInResponses = (int) DB::table('inbound_document_responses')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('response_type', $responseType)
-            ->where('number_year', $year)
-            ->whereNull('deleted_at')
-            ->max('number_seq');
-
-        $nextSeq = max($lastNum, $maxInResponses) + 1;
-
-        return self::formatNumber($nextSeq, $year, $abbr, $responseType);
+        return self::getLatestNumberInfo($user, $responseType, $unitType, $unitId)['next_number'];
     }
 
     /**
-     * ធ្វើសមកាលកម្ម counter ជាមួយលេខដែលបានកែ ឬបញ្ចូលដោយដៃ ដើម្បីកុំឱ្យស្ទួនលេខនៅពេលបង្កើតបន្ទាប់
+     * គណនា និងធ្វើសមកាលកម្ម counter ឡើងវិញតាម MAX(number_seq) ពិតប្រាកដនៃក្រុមលេខសកម្ម
+     * - REPORT & SUBMISSION_NOTE: sync លើ counter (unitType, unitId, year, 'REPORT_NOTE')
+     * - LETTER: sync លើ counter ('GLOBAL', 0, year, 'LETTER')
      */
-    public static function syncCounterWithManualNumber(string $unitType, int $unitId, int $year, string $responseType, int $seq): void
+    public static function resyncCounter(string $unitType, int $unitId, int $year, string $responseType): int
     {
-        if ($seq <= 0) return;
+        $pool = self::resolveNumberingPool($responseType, $unitType, $unitId);
+
+        $query = DB::table('inbound_document_responses')
+            ->whereIn('response_type', $pool['query_response_types'])
+            ->where('number_year', $year)
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED');
+            });
+
+        if (!$pool['is_global']) {
+            $query->where('issuing_unit_type', $pool['counter_unit_type'])
+                ->where('issuing_unit_id', $pool['counter_unit_id']);
+        }
+
+        $maxRemaining = (int) $query->max('number_seq');
 
         DB::table('document_number_counters')->insertOrIgnore([
-            'issuing_unit_type' => $unitType,
-            'issuing_unit_id' => $unitId,
+            'issuing_unit_type' => $pool['counter_unit_type'],
+            'issuing_unit_id' => $pool['counter_unit_id'],
             'year' => $year,
-            'response_type' => $responseType,
-            'last_number' => 0,
+            'response_type' => $pool['counter_response_type'],
+            'last_number' => $maxRemaining,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now(),
         ]);
 
         DB::table('document_number_counters')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
+            ->where('issuing_unit_type', $pool['counter_unit_type'])
+            ->where('issuing_unit_id', $pool['counter_unit_id'])
             ->where('year', $year)
-            ->where('response_type', $responseType)
+            ->where('response_type', $pool['counter_response_type'])
             ->update([
-                'last_number' => DB::raw("GREATEST(last_number, {$seq})"),
+                'last_number' => $maxRemaining,
                 'updated_at' => Carbon::now(),
             ]);
+
+        return $maxRemaining;
+    }
+
+    /**
+     * ធ្វើសមកាលកម្ម counter ជាមួយលេខដែលបានកែ ឬបញ្ចូលដោយដៃ (អនុញ្ញាតឱ្យលេខស្ទួនគ្នាបាន)
+     */
+    public static function syncCounterWithManualNumber(string $unitType, int $unitId, int $year, string $responseType, int $seq): void
+    {
+        if ($seq <= 0) return;
+
+        self::resyncCounter($unitType, $unitId, $year, $responseType);
     }
 
     /**
@@ -160,11 +268,14 @@ class DocumentNumberService
      */
     public static function canUserEditDocumentNumber(User $user, InboundDocumentResponse $response): bool
     {
-        $userLevel = $user->position ? (int) $user->position->level : 99;
-        $isAdmin = (strtoupper($user->level ?? '') === 'ADMIN');
+        if ($user->isAdminAccount()) {
+            return false;
+        }
 
-        // ចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ (level <= 4) ឬ Admin អាចកែបានគ្រប់ពេល
-        if ($isAdmin || $userLevel <= 4) {
+        $userLevel = $user->position ? (int) $user->position->level : 99;
+
+        // ចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ (level <= 4) អាចកែបានគ្រប់ពេល
+        if ($userLevel <= 4) {
             return true;
         }
 
@@ -262,12 +373,13 @@ class DocumentNumberService
 
         $unitType = strtoupper($response->issuing_unit_type ?? 'DEPARTMENT');
         $unitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
-        $responseType = $response->response_type ?? 'REPORT';
+        $responseType = strtoupper($response->response_type ?? 'REPORT');
+        $pool = self::resolveNumberingPool($responseType, $unitType, $unitId);
 
-        // ទាញយកអក្សរកាត់ផ្លូវការ (Abbreviation)
-        $abbr = self::getUnitAbbr($unitType, $unitId);
+        // ទាញយកអក្សរកាត់ផ្លូវការ (Abbreviation) - លិខិតផ្លូវការ (LETTER) ប្រើលេខរួមទាំងអង្គភាព មិនតម្រូវឱ្យមានអក្សរកាត់នាយកដ្ឋានទេ
+        $abbr = $pool['is_global'] ? '' : (self::getUnitAbbr($unitType, $unitId) ?? '');
 
-        if (empty($abbr)) {
+        if (!$pool['is_global'] && empty($abbr)) {
             abort(422, "អង្គភាពចេញលិខិតមិនទាន់មានអក្សរកាត់ផ្លូវការ (Abbreviation) សម្រាប់ចុះលេខនៅឡើយទេ! សូមទាក់ទង Admin។");
         }
 
@@ -276,10 +388,10 @@ class DocumentNumberService
 
         // Lazy create counter row if not exists
         DB::table('document_number_counters')->insertOrIgnore([
-            'issuing_unit_type' => $unitType,
-            'issuing_unit_id' => $unitId,
+            'issuing_unit_type' => $pool['counter_unit_type'],
+            'issuing_unit_id' => $pool['counter_unit_id'],
             'year' => $year,
-            'response_type' => $responseType,
+            'response_type' => $pool['counter_response_type'],
             'last_number' => 0,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now(),
@@ -287,14 +399,28 @@ class DocumentNumberService
 
         // Lock counter row for update (Strict Concurrency Lock)
         $counter = DB::table('document_number_counters')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
+            ->where('issuing_unit_type', $pool['counter_unit_type'])
+            ->where('issuing_unit_id', $pool['counter_unit_id'])
             ->where('year', $year)
-            ->where('response_type', $responseType)
+            ->where('response_type', $pool['counter_response_type'])
             ->lockForUpdate()
             ->first();
 
-        $nextSeq = (int) ($counter->last_number ?? 0) + 1;
+        $maxQuery = DB::table('inbound_document_responses')
+            ->whereIn('response_type', $pool['query_response_types'])
+            ->where('number_year', $year)
+            ->whereNull('deleted_at')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'CANCELLED');
+            });
+
+        if (!$pool['is_global']) {
+            $maxQuery->where('issuing_unit_type', $unitType)
+                ->where('issuing_unit_id', $unitId);
+        }
+
+        $maxExisting = (int) $maxQuery->max('number_seq');
+        $nextSeq = max((int) ($counter->last_number ?? 0), $maxExisting) + 1;
 
         DB::table('document_number_counters')
             ->where('id', $counter->id)
@@ -313,7 +439,7 @@ class DocumentNumberService
         $response->issuing_unit_id = $unitId;
         $response->number_seq = $nextSeq;
         $response->number_year = $year;
-        $response->number_suffix = $abbr;
+        $response->number_suffix = $pool['is_global'] ? null : $abbr;
         $response->response_number = $fullNumber;
         if ($newContent !== $response->content) {
             $response->content = $newContent;

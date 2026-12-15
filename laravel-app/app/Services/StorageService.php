@@ -26,32 +26,67 @@ class StorageService
     }
 
     /**
+     * Resolve the existing disk for a path in a single pass (returns null if not found on either disk).
+     */
+    public static function resolveExistingDisk(?string $path): ?Filesystem
+    {
+        if (empty($path)) {
+            return null;
+        }
+
+        $primary = self::diskName();
+
+        try {
+            $primaryDisk = Storage::disk($primary);
+            if ($primaryDisk->exists($path)) {
+                return $primaryDisk;
+            }
+        } catch (\Throwable $e) {
+            // Fall through to local public fallback
+        }
+
+        try {
+            $publicDisk = Storage::disk('public');
+            if ($publicDisk->exists($path)) {
+                return $publicDisk;
+            }
+        } catch (\Throwable $e) {
+            // Ignore
+        }
+
+        return null;
+    }
+
+    /**
      * Resolve the disk where a file actually exists.
      * Checks S3/MinIO first, then falls back to local 'public' storage for backward compatibility.
      */
     public static function diskForPath(?string $path): Filesystem
     {
-        $primary = self::diskName();
+        return self::resolveExistingDisk($path) ?? Storage::disk(self::diskName());
+    }
 
-        if (!empty($path)) {
-            try {
-                if (Storage::disk($primary)->exists($path)) {
-                    return Storage::disk($primary);
-                }
-            } catch (\Throwable $e) {
-                // Ignore and check fallback
-            }
+    /**
+     * Infer MIME type from file extension to avoid extra synchronous S3 HEAD calls.
+     */
+    public static function guessMimeTypeFromPath(string $path): ?string
+    {
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
 
-            try {
-                if (Storage::disk('public')->exists($path)) {
-                    return Storage::disk('public');
-                }
-            } catch (\Throwable $e) {
-                // Ignore
-            }
-        }
-
-        return Storage::disk($primary);
+        return match ($ext) {
+            'pdf' => 'application/pdf',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            'svg' => 'image/svg+xml',
+            'bmp' => 'image/bmp',
+            'doc' => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls' => 'application/vnd.ms-excel',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            default => null,
+        };
     }
 
     /**
@@ -59,29 +94,7 @@ class StorageService
      */
     public static function exists(?string $path): bool
     {
-        if (empty($path)) {
-            return false;
-        }
-
-        $primary = self::diskName();
-
-        try {
-            if (Storage::disk($primary)->exists($path)) {
-                return true;
-            }
-        } catch (\Throwable $e) {
-            // Ignore
-        }
-
-        try {
-            if (Storage::disk('public')->exists($path)) {
-                return true;
-            }
-        } catch (\Throwable $e) {
-            // Ignore
-        }
-
-        return false;
+        return self::resolveExistingDisk($path) !== null;
     }
 
     /**
@@ -149,12 +162,30 @@ class StorageService
     }
 
     /**
+     * Stream a file inline in the browser if it exists, avoiding redundant S3 HEAD requests.
+     */
+    public static function responseIfExists(string $path, ?string $name = null, array $headers = []): ?Response
+    {
+        $disk = self::resolveExistingDisk($path);
+        if (!$disk) {
+            return null;
+        }
+
+        return self::buildInlineResponse($disk, $path, $name, $headers);
+    }
+
+    /**
      * Stream a file inline in the browser (e.g. PDF view in iframe/modal).
      */
     public static function response(string $path, ?string $name = null, array $headers = []): Response
     {
         $disk = self::diskForPath($path);
-        $mime = $disk->mimeType($path) ?: 'application/pdf';
+        return self::buildInlineResponse($disk, $path, $name, $headers);
+    }
+
+    protected static function buildInlineResponse(Filesystem $disk, string $path, ?string $name = null, array $headers = []): Response
+    {
+        $mime = self::guessMimeTypeFromPath($path) ?: ($disk->mimeType($path) ?: 'application/pdf');
         $filename = $name ?? basename($path);
 
         $mergedHeaders = array_merge([

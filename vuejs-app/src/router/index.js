@@ -385,12 +385,9 @@ router.beforeEach((to, from) => {
     }
   }
 
-  // 2. ប្រសិនបើជា ADMIN មានសិទ្ធិចូលគ្រប់ route ទាំងអស់
-  if (userLevel && userLevel.toUpperCase() === "ADMIN") {
-    if (to.name === "no-access") {
-      return { name: "dashboard" };
-    }
-    return true;
+  // 2. ប្រសិនបើ ADMIN ចូល /no-access បញ្ជូនទៅ dashboard វិញ (ក្រៅពីនេះ ពិនិត្យតាម permission ខាងក្រោម)
+  if (userLevel && userLevel.toUpperCase() === "ADMIN" && to.name === "no-access") {
+    return { name: "dashboard" };
   }
 
   // 3. ឆែកមើលថាតើ route នេះត្រូវការសិទ្ធិ (permission) ដែរឬទេ?
@@ -408,6 +405,9 @@ router.beforeEach((to, from) => {
 
   // 4. ពិនិត្យ fallback សម្រាប់ requiresAdmin
   if (to.meta.requiresAdmin) {
+    if (userLevel && userLevel.toUpperCase() === "ADMIN") {
+      return true;
+    }
     return userStore.firstAllowedRoute;
   }
 

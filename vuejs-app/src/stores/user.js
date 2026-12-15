@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { DEFAULT_OFFICER_PERMISSIONS, MENU_ROUTE_PRIORITY } from '@/constants/menuPermissions';
+import { ADMIN_SYSTEM_PERMISSIONS, DEFAULT_OFFICER_PERMISSIONS, MENU_ROUTE_PRIORITY } from '@/constants/menuPermissions';
 
 // Dynamic Storage Adapter: ប្តូររវាង localStorage (Remember Me) និង sessionStorage (Auto-logout ពេលបិទ Browser)
 const dynamicStorage = {
@@ -139,7 +139,7 @@ export const useUserStore = defineStore('user',
       can: (state) => (permissionKey) => {
         const lvl = state.level || localStorage.getItem("user_level") || sessionStorage.getItem("user_level");
         if (lvl && String(lvl).trim().toUpperCase() === 'ADMIN') {
-          return true;
+          return ADMIN_SYSTEM_PERMISSIONS.includes(permissionKey);
         }
         // null = មិនទាន់បានកំណត់ផ្ទាល់ខ្លួន -> ប្រើឈុតលំនាំដើមមន្ត្រី
         if (state.permissions === null || state.permissions === undefined) {
@@ -149,7 +149,7 @@ export const useUserStore = defineStore('user',
           return false;
         }
         if (state.permissions.includes('all')) {
-          return true;
+          return DEFAULT_OFFICER_PERMISSIONS.includes(permissionKey);
         }
         // Array (រួមទាំង [] = បិទទាំងអស់) -> គោរពតាមការកំណត់ 100%
         return state.permissions.includes(permissionKey);

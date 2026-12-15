@@ -325,9 +325,9 @@ class TelegramService
             if ($a->user_id && $a->user) {
                 $recipients->push($a->user);
             }
-            if ($a->office_id) {
+            if ($a->office_id && $a->target_type === 'OFFICE') {
                 $officeHeads = User::where('office_id', $a->office_id)
-                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7, 8]))
+                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7]))
                     ->whereNotNull('telegram_chat_id')
                     ->get();
                 $recipients = $recipients->merge($officeHeads);
@@ -362,7 +362,7 @@ class TelegramService
                 $recipients = $recipients->merge($deptHeads);
             } elseif ($doc->target_type === 'OFFICE' && $doc->target_office_id) {
                 $officeHeads = User::where('office_id', $doc->target_office_id)
-                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7, 8]))
+                    ->whereHas('position', fn($q) => $q->whereIn('level', [6, 7]))
                     ->whereNotNull('telegram_chat_id')
                     ->get();
                 $recipients = $recipients->merge($officeHeads);
@@ -422,6 +422,20 @@ class TelegramService
     // =========================================================================
 
     /**
+     * Format InboundDocument urgency level in Khmer matching InboundDocument::$urgency_kh
+     * (NORMAL, MEDIUM, URGENT, MOST_URGENT; also accepts legacy VERY_URGENT).
+     */
+    protected function formatInboundUrgency(?string $urgency): string
+    {
+        return match (strtoupper(trim((string) $urgency))) {
+            'MOST_URGENT', 'VERY_URGENT' => '🚨 បន្ទាន់បំផុត',
+            'URGENT' => '⚠️ បន្ទាន់',
+            'MEDIUM' => '🟡 មធ្យម',
+            default => '🟢 ធម្មតា',
+        };
+    }
+
+    /**
      * 1. ឯកសារចូលថ្មី
      */
     public function notifyNewInbound(InboundDocument $doc): void
@@ -429,19 +443,21 @@ class TelegramService
         try {
             $doc->loadMissing(['registeredByUser']);
             $creator = $doc->registeredByUser ? ($doc->registeredByUser->name_kh ?? $doc->registeredByUser->name) : 'មន្ត្រីចុះបញ្ជី';
-            $deadlineText = $doc->deadline ? date('d/m/Y', strtotime($doc->deadline)) : 'គ្មាន';
-            $urgencyKh = match ($doc->urgency) {
-                'URGENT' => '⚠️ បន្ទាន់',
-                'VERY_URGENT' => '🚨 បន្ទាន់បំផុត',
-                default => 'ធម្មតា',
-            };
+            $urgencyKh = $this->formatInboundUrgency($doc->urgency);
+            $receivedDateLine = $doc->received_date
+                ? "📅 <b>កាលបរិច្ឆេទទទួល៖</b> <code>" . date('d/m/Y', strtotime($doc->received_date)) . "</code>\n"
+                : '';
+            $deadlineLine = $doc->deadline
+                ? "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>" . date('d/m/Y', strtotime($doc->deadline)) . "</code>\n"
+                : '';
 
             $msg = "📥 <b>ឯកសារចូលថ្មី</b>\n\n"
                 . "🔢 <b>លេខចូល៖</b> <code>{$this->e($doc->general_inbound_number)}</code>\n"
+                . $receivedDateLine
                 . "🏢 <b>ប្រភព៖</b> {$this->e($doc->sender_organization)}\n"
                 . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
                 . "⚡ <b>កម្រិតបន្ទាន់៖</b> {$urgencyKh}\n"
-                . "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>{$deadlineText}</code>\n"
+                . $deadlineLine
                 . "👤 <b>ចុះលេខដោយ៖</b> {$this->e($creator)}\n"
                 . "📊 <b>ស្ថានភាព៖</b> បានបញ្ជូនជូនឯកឧត្តមអគ្គនាយក";
 
@@ -488,16 +504,22 @@ class TelegramService
             }
             $targetDesc = !empty($labels) ? implode(', ', array_unique($labels)) : 'មិនទាន់បញ្ជាក់';
 
-            $responseReqKh = $doc->is_response_required ? '🔴 <b>តម្រូវឱ្យឆ្លើយតប</b>' : '🟢 <b>សម្រាប់ជ្រាប</b>';
-            $deadlineText = $doc->deadline ? date('d/m/Y', strtotime($doc->deadline)) : 'គ្មាន';
+            $urgencyKh = $this->formatInboundUrgency($doc->urgency);
+            $responseReqLine = $doc->is_response_required
+                ? "📌 <b>ប្រភេទចំណារ៖</b> 🔴 <b>តម្រូវឱ្យឆ្លើយតប</b>\n"
+                : '';
+            $deadlineLine = $doc->deadline
+                ? "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>" . date('d/m/Y', strtotime($doc->deadline)) . "</code>\n"
+                : '';
 
             $msg = "📋 <b>ឯកឧត្តមអគ្គនាយកចំណាត់ការ</b>\n\n"
                 . "🔢 <b>លេខចូល៖</b> <code>{$this->e($doc->general_inbound_number)}</code>\n"
                 . "🏢 <b>ប្រភព៖</b> {$this->e($doc->sender_organization)}\n"
                 . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
+                . "⚡ <b>កម្រិតបន្ទាន់៖</b> {$urgencyKh}\n"
                 . "✍️ <b>ចំណារអគ្គនាយក៖</b> <i>«{$this->e($doc->dg_annotation)}»</i>\n"
-                . "📌 <b>ប្រភេទចំណារ៖</b> {$responseReqKh}\n"
-                . "⏰ <b>កាលកំណត់ (Deadline)៖</b> <code>{$deadlineText}</code>\n"
+                . $responseReqLine
+                . $deadlineLine
                 . "🎯 <b>ចែកចាយទៅកាន់៖</b> <b>{$this->e($targetDesc)}</b>";
 
             $recipients = $this->resolveAssignmentRecipients($doc, $assignmentIds);
@@ -521,10 +543,12 @@ class TelegramService
         try {
             $fromName = $fromUser->name_kh ?? $fromUser->name;
             $docNumber = $doc->general_inbound_number ?: $doc->dg_inbound_number;
+            $urgencyKh = $this->formatInboundUrgency($doc->urgency);
 
             $msg = "🔄 <b>ចំណារបន្ត</b>\n\n"
                 . "🔢 <b>លេខចូល៖</b> <code>{$this->e($docNumber)}</code>\n"
                 . "📄 <b>កម្មវត្ថុ៖</b> {$this->e($doc->title)}\n"
+                . "⚡ <b>កម្រិតបន្ទាន់៖</b> {$urgencyKh}\n"
                 . "👤 <b>ចាត់ចែងដោយ៖</b> {$this->e($fromName)}\n"
                 . "🎯 <b>បញ្ជូនបន្តទៅកាន់៖</b> <b>{$this->e($targetDesc)}</b>\n"
                 . "💬 <b>ការណែនាំ/ចំណាំ៖</b> <i>«{$this->e($notes)}»</i>";
@@ -803,10 +827,10 @@ class TelegramService
             if ($room && $room->manager) {
                 $managers->push($room->manager);
             }
-            $permManagers = User::where(function ($q) {
-                $q->whereJsonContains('permissions', 'manage-meeting-rooms')
-                    ->orWhere('level', 'ADMIN');
-            })->whereNotNull('telegram_chat_id')->get();
+            $permManagers = User::officers()
+                ->whereJsonContains('permissions', 'manage-meeting-rooms')
+                ->whereNotNull('telegram_chat_id')
+                ->get();
             $managers = $managers->merge($permManagers)
                 ->filter(fn($u) => (int) $u->id !== (int) $requester->id)
                 ->unique('id');

@@ -22,6 +22,24 @@ class User extends Authenticatable
     use HasFactory, Notifiable, HasApiTokens;
 
     /**
+     * ឈុតសិទ្ធិម៉ឺនុយសម្រាប់គណនី ADMIN (គ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ - មិនអាចប្រើមុខងារប្រតិបត្តិការរបស់មន្ត្រីឡើយ)
+     */
+    public const ADMIN_SYSTEM_PERMISSIONS = [
+        'dashboard',
+        'users',
+        'attendances',
+        'manage-document-templates',
+        'manage-meeting-rooms',
+        'departments',
+        'divisions',
+        'positions',
+        'working-groups',
+        'workflow-setup',
+        'backups',
+        'setting',
+    ];
+
+    /**
      * ឈុតសិទ្ធិម៉ឺនុយលំនាំដើមសម្រាប់គណនី USER ដែល Admin មិនទាន់បានកំណត់ផ្ទាល់ខ្លួន (permissions === null)
      */
     public const DEFAULT_OFFICER_PERMISSIONS = [
@@ -56,6 +74,7 @@ class User extends Authenticatable
         'signature_image',
         'level',
         'permissions',
+        'saved_quick_phrases',
         'status',
         'department_id',
         'office_id',
@@ -138,19 +157,44 @@ class User extends Authenticatable
             'current_position_date' => 'date',
             'officer_status_date' => 'date',
             'permissions' => 'array',
+            'saved_quick_phrases' => 'array',
         ];
     }
 
     /**
+     * ពិនិត្យថាតើជាគណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (ADMIN) ដែរឬទេ
+     */
+    public function isAdminAccount(): bool
+    {
+        return strtoupper($this->level ?? '') === 'ADMIN';
+    }
+
+    /**
+     * Scope សម្រាប់ទាញយកតែគណនីមន្ត្រី (USER) ដោយមិនរាប់បញ្ចូលគណនី ADMIN
+     */
+    public function scopeOfficers(Builder $query): Builder
+    {
+        return $query->whereRaw("UPPER(COALESCE(users.level, 'USER')) != 'ADMIN'");
+    }
+
+    /**
+     * Scope សម្រាប់ទាញយកតែគណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (ADMIN)
+     */
+    public function scopeAdmins(Builder $query): Builder
+    {
+        return $query->whereRaw("UPPER(COALESCE(users.level, 'USER')) = 'ADMIN'");
+    }
+
+    /**
      * ត្រួតពិនិត្យសិទ្ធិប្រើប្រាស់ម៉ឺនុយ ឬមុខងារនីមួយៗ
-     * - ADMIN: មានសិទ្ធិពេញលេញគ្រប់ម៉ឺនុយទាំងអស់
+     * - ADMIN: មានសិទ្ធិតែលើម៉ឺនុយគ្រប់គ្រងប្រព័ន្ធ (ADMIN_SYSTEM_PERMISSIONS) ប៉ុណ្ណោះ
      * - USER ដែល permissions === null (មិនទាន់កំណត់ផ្ទាល់ខ្លួន): ប្រើ DEFAULT_OFFICER_PERMISSIONS
      * - USER ដែល Admin បានកំណត់ផ្ទាល់ខ្លួន (array រួមទាំង []): គោរពតាម array នោះ 100%
      */
     public function hasPermission(string $permission): bool
     {
-        if (strtoupper($this->level ?? '') === 'ADMIN') {
-            return true;
+        if ($this->isAdminAccount()) {
+            return in_array($permission, self::ADMIN_SYSTEM_PERMISSIONS, true);
         }
 
         $perms = $this->permissions;

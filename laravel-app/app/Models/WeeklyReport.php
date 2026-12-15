@@ -356,12 +356,8 @@ class WeeklyReport extends Model
      */
     public function canAddLeadershipRemark(User $reviewer): bool
     {
-        if ($this->user_id === $reviewer->id || $this->status === 'DRAFT') {
+        if ($this->user_id === $reviewer->id || $this->status === 'DRAFT' || $reviewer->isAdminAccount()) {
             return false;
-        }
-
-        if (strtoupper($reviewer->level ?? '') === 'ADMIN') {
-            return true;
         }
 
         $revPosLevel = $reviewer->position ? (int)$reviewer->position->level : 99;

@@ -62,9 +62,7 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
     Route::get('/users/{id}/signature-image', [AuthController::class, 'getSignatureImage']);
     Route::get('/my-signature', [AuthController::class, 'getSignatureImage']);
     Route::get('/manage/dashboard/stats', [DashboardController::class, 'getStats']);
-    Route::get('/my-attendances', [AttendanceController::class, 'myAttendances']);
     Route::get('/manage/profile', [AuthController::class, 'getProfile']);
-    Route::get('/my-profile', [AuthController::class, 'getProfile']);
     Route::get('/document-templates', [DocumentTemplateController::class, 'index']);
 
     // ការកំណត់ Telegram ផ្ទាល់ខ្លួន (អនុញ្ញាតគ្រប់ User ទាំងអស់)
@@ -75,19 +73,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::post('/settings', [TelegramController::class, 'updateSettings']);
         Route::post('/test', [TelegramController::class, 'test']);
     });
-    
-    // កាលវិភាគការងារ និងកិច្ចប្រជុំ (Work Schedules & Meetings)
-    Route::prefix('work-schedules')->group(function () {
-        Route::get('/', [WorkScheduleController::class, 'index']);
-        Route::get('/summary', [WorkScheduleController::class, 'summary']);
-        Route::get('/{id}', [WorkScheduleController::class, 'show']);
-        Route::post('/', [WorkScheduleController::class, 'store']);
-        Route::put('/{id}', [WorkScheduleController::class, 'update']);
-        Route::patch('/{id}/status', [WorkScheduleController::class, 'updateStatus']);
-        Route::delete('/{id}', [WorkScheduleController::class, 'destroy']);
-    });
 
-    // បន្ទប់ប្រជុំ (Meeting Rooms)
+    // បន្ទប់ប្រជុំ (Meeting Rooms - គ្រប់គ្រងដោយ Admin/Manager ឬមើលដោយមន្ត្រី)
     Route::prefix('meeting-rooms')->group(function () {
         Route::get('/', [MeetingRoomController::class, 'index']);
         Route::get('/availability', [MeetingRoomController::class, 'checkAvailability']);
@@ -97,13 +84,13 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::delete('/{id}', [MeetingRoomController::class, 'destroy']);
     });
 
-    // ការកក់បន្ទប់ប្រជុំ (Room Bookings)
+    // ការកក់បន្ទប់ប្រជុំ (Room Bookings - Admin អាចគ្រប់គ្រង/អនុម័តតាម manage-meeting-rooms)
     Route::prefix('room-bookings')->group(function () {
         Route::get('/', [RoomBookingController::class, 'index']);
         Route::get('/timetable', [RoomBookingController::class, 'timetable']);
-        Route::get('/my-bookings', [RoomBookingController::class, 'myBookings']);
+        Route::get('/my-bookings', [RoomBookingController::class, 'myBookings'])->middleware('officer.only');
         Route::get('/{id}', [RoomBookingController::class, 'show']);
-        Route::post('/', [RoomBookingController::class, 'store']);
+        Route::post('/', [RoomBookingController::class, 'store'])->middleware('officer.only');
         Route::match(['PUT', 'POST'], '/{id}', [RoomBookingController::class, 'update']);
         Route::match(['POST', 'PATCH'], '/{id}/cancel', [RoomBookingController::class, 'cancel']);
         Route::match(['POST', 'PATCH'], '/{id}/approve', [RoomBookingController::class, 'approve']);
@@ -111,101 +98,126 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::delete('/{id}', [RoomBookingController::class, 'destroy']);
     });
 
-    // របាយការណ៍ការងារប្រចាំសប្តាហ៍ (Weekly Reports)
-    Route::prefix('weekly-reports')->group(function () {
-        Route::get('/', [WeeklyReportController::class, 'index']);
-        Route::get('/stats', [WeeklyReportController::class, 'stats']);
-        Route::get('/filter-options', [WeeklyReportController::class, 'filterOptions']);
-        Route::get('/{id}', [WeeklyReportController::class, 'show']);
-        Route::post('/', [WeeklyReportController::class, 'store']);
-        Route::match(['PUT', 'POST'], '/{id}', [WeeklyReportController::class, 'update']);
-        Route::patch('/{id}/submit', [WeeklyReportController::class, 'submit']);
-        Route::patch('/{id}/review', [WeeklyReportController::class, 'review']);
-        Route::delete('/{id}', [WeeklyReportController::class, 'destroy']);
-        Route::get('/{id}/download-attachment', [WeeklyReportController::class, 'downloadAttachment']);
-        Route::patch('/tasks/{taskId}/status', [WeeklyReportController::class, 'updateTaskStatus']);
-    });
+    // ==================== មុខងារប្រតិបត្តិការរបស់មន្ត្រី (ហាមឃាត់គណនី ADMIN) ====================
+    Route::middleware('officer.only')->group(function () {
+        Route::get('/my-attendances', [AttendanceController::class, 'myAttendances']);
+        Route::get('/my-profile', [AuthController::class, 'getProfile']);
+        Route::get('/workflow-configs/my-config', [WorkflowConfigController::class, 'myConfig']);
 
-    // ច្បាប់ឈប់សម្រាក (Leave Requests)
-    Route::prefix('leave-requests')->group(function () {
-        Route::get('/', [LeaveRequestController::class, 'index']);
-        Route::get('/stats', [LeaveRequestController::class, 'stats']);
-        Route::get('/next-approvers', [LeaveRequestController::class, 'getNextApproverCandidates']);
-        Route::get('/{id}', [LeaveRequestController::class, 'show']);
-        Route::post('/', [LeaveRequestController::class, 'store']);
-        Route::match(['PUT', 'POST'], '/{id}', [LeaveRequestController::class, 'update']);
-        Route::patch('/{id}/submit', [LeaveRequestController::class, 'submit']);
-        Route::post('/{id}/action', [LeaveRequestController::class, 'processAction']);
-        Route::post('/{id}/cancel', [LeaveRequestController::class, 'cancel']);
-        Route::delete('/{id}', [LeaveRequestController::class, 'destroy']);
-        Route::get('/{id}/download-attachment', [LeaveRequestController::class, 'downloadAttachment']);
-    });
+        // កាលវិភាគការងារ និងកិច្ចប្រជុំ (Work Schedules & Meetings)
+        Route::prefix('work-schedules')->group(function () {
+            Route::get('/', [WorkScheduleController::class, 'index']);
+            Route::get('/summary', [WorkScheduleController::class, 'summary']);
+            Route::get('/{id}', [WorkScheduleController::class, 'show']);
+            Route::post('/', [WorkScheduleController::class, 'store']);
+            Route::put('/{id}', [WorkScheduleController::class, 'update']);
+            Route::patch('/{id}/status', [WorkScheduleController::class, 'updateStatus']);
+            Route::delete('/{id}', [WorkScheduleController::class, 'destroy']);
+        });
 
-    // គ្រប់គ្រងលំហូរឯកសារចូលមក ន.ប.ធ. (Inbound Documents)
-    Route::prefix('inbound-documents')->group(function () {
-        Route::get('/generate-number', [InboundDocumentController::class, 'generateNextNumber']);
-        Route::get('/recipients-options', [InboundDocumentController::class, 'recipientsOptions']);
-        Route::get('/stats', [InboundDocumentController::class, 'stats']);
-        Route::get('/deleted-history', [InboundDocumentController::class, 'deletedHistory']);
-        Route::get('/my-signature', [InboundDocumentController::class, 'mySignatureImage']);
-        Route::post('/telegram-settings', [InboundDocumentController::class, 'updateTelegramSettings']);
-        Route::post('/test-telegram', [InboundDocumentController::class, 'testTelegram']);
-        Route::get('/sender-organizations', [InboundDocumentController::class, 'getSenderOrganizations']);
-        Route::post('/sender-organizations', [InboundDocumentController::class, 'storeSenderOrganization']);
-        Route::delete('/sender-organizations/{id}', [InboundDocumentController::class, 'deleteSenderOrganization']);
-        Route::get('/responses/{responseId}/download', [InboundDocumentController::class, 'downloadResponseFile']);
-        Route::get('/responses/{responseId}/view', [InboundDocumentController::class, 'viewResponseFile']);
-        Route::get('/responses/{responseId}', [InboundDocumentController::class, 'getResponseDetail']);
-        Route::match(['PUT', 'POST'], '/responses/{responseId}', [InboundDocumentController::class, 'updateResponseDraft']);
-        Route::get('/assignments/{assignmentId}/view-annotated', [InboundDocumentController::class, 'viewAssignmentAnnotatedFile']);
-        Route::get('/assignments/{assignmentId}/download-annotated', [InboundDocumentController::class, 'downloadAssignmentAnnotatedFile']);
-        Route::get('/{id}/tracking-flow', [InboundDocumentController::class, 'getTrackingFlow']);
-        Route::get('/', [InboundDocumentController::class, 'index']);
-        Route::post('/', [InboundDocumentController::class, 'store']);
-        Route::get('/{id}', [InboundDocumentController::class, 'show']);
-        Route::match(['PUT', 'POST'], '/{id}', [InboundDocumentController::class, 'update']);
-        Route::get('/{id}/routing-slip-data', [InboundDocumentController::class, 'routingSlipData']);
-        Route::patch('/{id}/send-to-assistant', [InboundDocumentController::class, 'sendToAssistant']);
-        Route::post('/{id}/assistant-receive', [InboundDocumentController::class, 'assistantReceiveAndSubmitToDg']);
-        Route::post('/{id}/assistant-review', [InboundDocumentController::class, 'markAssistantReviewed']);
-        Route::post('/{id}/recall', [InboundDocumentController::class, 'recall']);
-        Route::post('/{id}/dg-annotate', [InboundDocumentController::class, 'dgAnnotate']);
-        Route::post('/{id}/assistant-dispatch', [InboundDocumentController::class, 'assistantDispatch']);
-        Route::post('/{id}/forward', [InboundDocumentController::class, 'forward']);
-        Route::post('/{id}/acknowledge', [InboundDocumentController::class, 'acknowledge']);
-        Route::get('/{id}/next-response-approvers', [InboundDocumentController::class, 'getNextResponseApprovers']);
-        Route::post('/{id}/submit-response', [InboundDocumentController::class, 'submitResponseDraft']);
-        Route::post('/{id}/response-action', [InboundDocumentController::class, 'processResponseAction']);
-        Route::get('/{id}/download-original', [InboundDocumentController::class, 'downloadOriginalFile']);
-        Route::get('/{id}/download-annotated', [InboundDocumentController::class, 'downloadAnnotatedFile']);
-        Route::get('/{id}/view-original', [InboundDocumentController::class, 'viewOriginalFile']);
-        Route::get('/{id}/view-annotated', [InboundDocumentController::class, 'viewAnnotatedFile']);
-        Route::delete('/{id}', [InboundDocumentController::class, 'destroy']);
-    });
+        // របាយការណ៍ការងារប្រចាំសប្តាហ៍ (Weekly Reports)
+        Route::prefix('weekly-reports')->group(function () {
+            Route::get('/', [WeeklyReportController::class, 'index']);
+            Route::get('/stats', [WeeklyReportController::class, 'stats']);
+            Route::get('/filter-options', [WeeklyReportController::class, 'filterOptions']);
+            Route::get('/{id}', [WeeklyReportController::class, 'show']);
+            Route::post('/', [WeeklyReportController::class, 'store']);
+            Route::match(['PUT', 'POST'], '/{id}', [WeeklyReportController::class, 'update']);
+            Route::patch('/{id}/submit', [WeeklyReportController::class, 'submit']);
+            Route::patch('/{id}/review', [WeeklyReportController::class, 'review']);
+            Route::delete('/{id}', [WeeklyReportController::class, 'destroy']);
+            Route::get('/{id}/download-attachment', [WeeklyReportController::class, 'downloadAttachment']);
+            Route::patch('/tasks/{taskId}/status', [WeeklyReportController::class, 'updateTaskStatus']);
+        });
 
-    // គ្រប់គ្រងឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ (Outbound Documents / Response Letters / Reports)
-    Route::prefix('outbound-documents')->group(function () {
-        Route::get('/options', [OutboundDocumentController::class, 'options']);
-        Route::get('/', [OutboundDocumentController::class, 'index']);
-        Route::post('/', [OutboundDocumentController::class, 'store']);
-        Route::get('/{id}', [OutboundDocumentController::class, 'show']);
-        Route::match(['PUT', 'POST'], '/{id}', [OutboundDocumentController::class, 'update']);
-        Route::patch('/{id}/content', [OutboundDocumentController::class, 'updateContent']);
-        Route::get('/{id}/opinion-slots', [OutboundDocumentController::class, 'getOpinionSlots']);
-        Route::patch('/{id}/opinion-placement', [OutboundDocumentController::class, 'updateOpinionPlacement']);
-        Route::get('/{id}/rendered-html', [OutboundDocumentController::class, 'getRenderedHtml']);
-        Route::post('/{id}/review-action', [OutboundDocumentController::class, 'reviewAction']);
-        Route::post('/{id}/recall', [OutboundDocumentController::class, 'recall']);
-        Route::post('/{id}/reassign', [OutboundDocumentController::class, 'reassign']);
-        Route::post('/{id}/cancel', [OutboundDocumentController::class, 'cancel']);
-        Route::get('/{id}/download-file', [OutboundDocumentController::class, 'downloadFile']);
-        Route::get('/{id}/view-file', [OutboundDocumentController::class, 'viewFile']);
-        Route::delete('/{id}', [OutboundDocumentController::class, 'destroy']);
+        // ច្បាប់ឈប់សម្រាក (Leave Requests)
+        Route::prefix('leave-requests')->group(function () {
+            Route::get('/', [LeaveRequestController::class, 'index']);
+            Route::get('/stats', [LeaveRequestController::class, 'stats']);
+            Route::get('/next-approvers', [LeaveRequestController::class, 'getNextApproverCandidates']);
+            Route::get('/{id}', [LeaveRequestController::class, 'show']);
+            Route::post('/', [LeaveRequestController::class, 'store']);
+            Route::match(['PUT', 'POST'], '/{id}', [LeaveRequestController::class, 'update']);
+            Route::patch('/{id}/submit', [LeaveRequestController::class, 'submit']);
+            Route::post('/{id}/action', [LeaveRequestController::class, 'processAction']);
+            Route::post('/{id}/cancel', [LeaveRequestController::class, 'cancel']);
+            Route::delete('/{id}', [LeaveRequestController::class, 'destroy']);
+            Route::get('/{id}/download-attachment', [LeaveRequestController::class, 'downloadAttachment']);
+        });
+
+        // គ្រប់គ្រងលំហូរឯកសារចូលមក ន.ប.ធ. (Inbound Documents)
+        Route::prefix('inbound-documents')->group(function () {
+            Route::get('/generate-number', [InboundDocumentController::class, 'generateNextNumber']);
+            Route::get('/recipients-options', [InboundDocumentController::class, 'recipientsOptions']);
+            Route::get('/stats', [InboundDocumentController::class, 'stats']);
+            Route::get('/deleted-history', [InboundDocumentController::class, 'deletedHistory']);
+            Route::get('/my-signature', [InboundDocumentController::class, 'mySignatureImage']);
+            Route::post('/telegram-settings', [InboundDocumentController::class, 'updateTelegramSettings']);
+            Route::post('/test-telegram', [InboundDocumentController::class, 'testTelegram']);
+            Route::get('/sender-organizations', [InboundDocumentController::class, 'getSenderOrganizations']);
+            Route::post('/sender-organizations', [InboundDocumentController::class, 'storeSenderOrganization']);
+            Route::delete('/sender-organizations/{id}', [InboundDocumentController::class, 'deleteSenderOrganization']);
+            Route::get('/responses/{responseId}/download', [InboundDocumentController::class, 'downloadResponseFile']);
+            Route::get('/responses/{responseId}/view', [InboundDocumentController::class, 'viewResponseFile']);
+            Route::get('/responses/{responseId}', [InboundDocumentController::class, 'getResponseDetail']);
+            Route::match(['PUT', 'POST'], '/responses/{responseId}', [InboundDocumentController::class, 'updateResponseDraft']);
+            Route::get('/assignments/{assignmentId}/view-annotated', [InboundDocumentController::class, 'viewAssignmentAnnotatedFile']);
+            Route::get('/assignments/{assignmentId}/download-annotated', [InboundDocumentController::class, 'downloadAssignmentAnnotatedFile']);
+            Route::get('/{id}/tracking-flow', [InboundDocumentController::class, 'getTrackingFlow']);
+            Route::get('/', [InboundDocumentController::class, 'index']);
+            Route::post('/', [InboundDocumentController::class, 'store']);
+            Route::get('/{id}', [InboundDocumentController::class, 'show']);
+            Route::match(['PUT', 'POST'], '/{id}', [InboundDocumentController::class, 'update']);
+            Route::get('/{id}/routing-slip-data', [InboundDocumentController::class, 'routingSlipData']);
+            Route::patch('/{id}/send-to-assistant', [InboundDocumentController::class, 'sendToAssistant']);
+            Route::post('/{id}/assistant-receive', [InboundDocumentController::class, 'assistantReceiveAndSubmitToDg']);
+            Route::post('/{id}/assistant-review', [InboundDocumentController::class, 'markAssistantReviewed']);
+            Route::post('/{id}/recall', [InboundDocumentController::class, 'recall']);
+            Route::post('/{id}/dg-annotate', [InboundDocumentController::class, 'dgAnnotate']);
+            Route::post('/{id}/assistant-dispatch', [InboundDocumentController::class, 'assistantDispatch']);
+            Route::post('/{id}/forward', [InboundDocumentController::class, 'forward']);
+            Route::post('/{id}/acknowledge', [InboundDocumentController::class, 'acknowledge']);
+            Route::get('/{id}/next-response-approvers', [InboundDocumentController::class, 'getNextResponseApprovers']);
+            Route::post('/{id}/submit-response', [InboundDocumentController::class, 'submitResponseDraft']);
+            Route::post('/{id}/response-action', [InboundDocumentController::class, 'processResponseAction']);
+            Route::get('/{id}/download-original', [InboundDocumentController::class, 'downloadOriginalFile']);
+            Route::get('/{id}/download-annotated', [InboundDocumentController::class, 'downloadAnnotatedFile']);
+            Route::get('/{id}/view-original', [InboundDocumentController::class, 'viewOriginalFile']);
+            Route::get('/{id}/view-annotated', [InboundDocumentController::class, 'viewAnnotatedFile']);
+            Route::delete('/{id}', [InboundDocumentController::class, 'destroy']);
+        });
+
+        // គ្រប់គ្រងឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ (Outbound Documents / Response Letters / Reports)
+        Route::prefix('outbound-documents')->group(function () {
+            Route::get('/options', [OutboundDocumentController::class, 'options']);
+            Route::get('/inbound-options', [OutboundDocumentController::class, 'inboundOptions']);
+            Route::get('/quick-phrases', [OutboundDocumentController::class, 'getQuickPhrases']);
+            Route::post('/quick-phrases', [OutboundDocumentController::class, 'saveQuickPhrase']);
+            Route::delete('/quick-phrases/{index}', [OutboundDocumentController::class, 'deleteQuickPhrase']);
+            Route::get('/', [OutboundDocumentController::class, 'index']);
+            Route::post('/', [OutboundDocumentController::class, 'store']);
+            Route::get('/{id}', [OutboundDocumentController::class, 'show']);
+            Route::match(['PUT', 'POST'], '/{id}', [OutboundDocumentController::class, 'update']);
+            Route::patch('/{id}/content', [OutboundDocumentController::class, 'updateContent']);
+            Route::get('/{id}/opinion-slots', [OutboundDocumentController::class, 'getOpinionSlots']);
+            Route::patch('/{id}/opinion-placement', [OutboundDocumentController::class, 'updateOpinionPlacement']);
+            Route::get('/{id}/rendered-html', [OutboundDocumentController::class, 'getRenderedHtml']);
+            Route::post('/{id}/review-action', [OutboundDocumentController::class, 'reviewAction']);
+            Route::post('/{id}/recall', [OutboundDocumentController::class, 'recall']);
+            Route::post('/{id}/reassign', [OutboundDocumentController::class, 'reassign']);
+            Route::post('/{id}/cancel', [OutboundDocumentController::class, 'cancel']);
+            Route::get('/{id}/download-file', [OutboundDocumentController::class, 'downloadFile']);
+            Route::get('/{id}/view-file', [OutboundDocumentController::class, 'viewFile']);
+            Route::get('/{id}/revisions/{revisionId}/view-file', [OutboundDocumentController::class, 'viewRevisionFile']);
+            Route::get('/{id}/revisions/{revisionId}/download-file', [OutboundDocumentController::class, 'downloadRevisionFile']);
+            Route::delete('/{id}', [OutboundDocumentController::class, 'destroy']);
+        });
     });
 
     // គ្រប់គ្រងក្រុមការងារ (Working Groups)
     Route::prefix('working-groups')->group(function () {
         Route::get('/all', [WorkingGroupController::class, 'all']);
+        Route::get('/member-options', [WorkingGroupController::class, 'memberOptions']);
         Route::get('/', [WorkingGroupController::class, 'index']);
         Route::get('/{id}', [WorkingGroupController::class, 'show']);
 
@@ -218,9 +230,6 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
             Route::delete('/{id}/members/{memberId}', [WorkingGroupController::class, 'removeMember']);
         });
     });
-
-    // ការកំណត់ Workflow ផ្ទាល់ខ្លួនរបស់មន្ត្រីកំពុង Login
-    Route::get('/workflow-configs/my-config', [WorkflowConfigController::class, 'myConfig']);
     
     Route::middleware('admin')->prefix('manage')->group(function () {
         

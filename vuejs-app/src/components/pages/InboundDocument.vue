@@ -17,16 +17,16 @@
               v-if="isAdmin || isDg || canAssist || canRegister"
               class="btn btn-outline-secondary shadow-sm font-khmer mr-2"
               @click="openDeletedHistoryModal"
-              title="មើលប្រវត្តិឯកសារចូលដែលបានលុប (សវនកម្មលេខចូល)"
+              title="មើលប្រវត្តិឯកសារចូលដែលបានលុប"
             >
               <i class="fas fa-history mr-1"></i> ប្រវត្តិលុប
             </button>
             <button
               class="btn btn-outline-info shadow-sm font-khmer mr-2"
               @click="openTelegramModal"
-              title="កំណត់ និងតេស្តការជូនដំណឹងតាម Telegram Bot"
+              title="កំណត់ការជូនដំណឹងតាម Telegram Bot"
             >
-              <i class="fab fa-telegram-plane mr-1"></i> ការកំណត់ Telegram
+              <i class="fab fa-telegram-plane mr-1"></i> ភ្ជាប់ Telegram
             </button>
             <button
               v-if="canRegister"
@@ -128,18 +128,18 @@
         <!-- Secondary Stats Row with My Unit and Deadline Counters -->
         <div class="row mb-3">
           <!-- Card: អង្គភាពរបស់ខ្ញុំ (My Unit) -->
-          <div class="col-xl-4 col-md-4 col-sm-6 mb-2" v-if="userStore.department_id || userStore.office_id">
+          <div class="col-xl-4 col-md-4 col-sm-6 mb-2" v-if="canShowMyUnit">
             <div
               class="stat-mini-card stat-mini-teal shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': activeTab === 'my_unit' }"
               @click="switchTab('my_unit')"
-              title="ចុចដើម្បីបង្ហាញឯកសារក្នុងអង្គភាពរបស់ខ្ញុំ"
+              title="ចុចដើម្បីបង្ហាញឯកសារចូលក្នុងអង្គភាពរបស់ខ្ញុំ"
             >
               <div class="stat-mini-content">
                 <span class="stat-mini-title">អង្គភាពរបស់ខ្ញុំ</span>
                 <div class="d-flex align-items-baseline mt-1">
                   <span class="stat-mini-number text-teal">{{ stats.my_unit || 0 }}</span>
-                  <span class="stat-mini-tag ml-2 text-teal">នាយកដ្ឋាន/ការិយាល័យ</span>
+                  <span class="stat-mini-tag ml-2 text-teal">{{ stats.my_unit_label || 'នាយកដ្ឋាន/ការិយាល័យ' }}</span>
                 </div>
               </div>
               <div class="stat-mini-icon bg-teal-subtle text-teal">
@@ -150,7 +150,7 @@
           </div>
 
           <!-- Card: ជិតដល់កាលកំណត់ (Due Soon <= 3 days) -->
-          <div :class="(userStore.department_id || userStore.office_id) ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
+          <div :class="canShowMyUnit ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
             <div
               class="stat-mini-card stat-mini-amber shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': filters.deadline_filter === 'due_soon' }"
@@ -172,7 +172,7 @@
           </div>
 
           <!-- Card: ហួសកាលកំណត់ (Overdue) -->
-          <div :class="(userStore.department_id || userStore.office_id) ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
+          <div :class="canShowMyUnit ? 'col-xl-4 col-md-4 col-sm-6 mb-2' : 'col-xl-6 col-md-6 col-sm-6 mb-2'">
             <div
               class="stat-mini-card stat-mini-red shadow-sm h-100 cursor-pointer"
               :class="{ 'is-active': filters.deadline_filter === 'overdue' }"
@@ -250,8 +250,8 @@
                 </a>
               </li>
 
-              <!-- Tab 5: អង្គភាពរបស់ខ្ញុំ (My Unit) - For Department / Office leaders & members -->
-              <li class="nav-item" v-if="userStore.department_id || userStore.office_id">
+              <!-- Tab 5: អង្គភាពរបស់ខ្ញុំ (My Unit) - Shown based on Workflow Setup & Role hierarchy -->
+              <li class="nav-item" v-if="canShowMyUnit">
                 <a
                   class="nav-link font-weight-bold"
                   :class="{ active: activeTab === 'my_unit' }"
@@ -511,7 +511,7 @@
                           :title="getMultiBranchProgress(doc).tooltip"
                         >
                           <i class="fas fa-code-branch mr-1"></i>
-                          សាខា៖ {{ getMultiBranchProgress(doc).done }}/{{ getMultiBranchProgress(doc).total }} បញ្ចប់
+                          {{ getMultiBranchProgress(doc).done }}/{{ getMultiBranchProgress(doc).total }} បញ្ចប់
                         </span>
                       </div>
 
@@ -909,7 +909,7 @@
                       accept=".pdf,.jpg,.jpeg,.png"
                     />
                     <label class="custom-file-label" for="originalFileInput">
-                      {{ selectedOriginalFileName || 'ជ្រើសរើសឯកសារ Scan...' }}
+                      {{ selectedOriginalFileName || 'ជ្រើសរើសឯកសារ Scan (អតិបរមា 50MB)...' }}
                     </label>
                   </div>
                 </div>
@@ -1301,43 +1301,6 @@
                       </div>
                     </div>
 
-                    <!-- កាលបរិច្ឆេទកំណត់ (Deadline) & ប្រភេទចំណារ -->
-                    <div class="row mb-2">
-                      <div class="col-sm-6 mb-2">
-                        <label class="form-label font-weight-bold text-danger font-12 mb-1">
-                          <i class="far fa-calendar-times mr-1"></i>កាលកំណត់ (Deadline)
-                        </label>
-                        <input
-                          type="date"
-                          class="form-control form-control-sm border-danger-subtle font-weight-bold"
-                          v-model="dgAnnotateForm.deadline"
-                        />
-                      </div>
-                      <div class="col-sm-6 mb-2">
-                        <label class="form-label font-weight-bold text-dark font-12 mb-1">
-                          <i class="fas fa-reply mr-1 text-warning"></i>តម្រូវការឆ្លើយតប
-                        </label>
-                        <div class="btn-group btn-group-sm d-flex w-100">
-                          <button
-                            type="button"
-                            class="btn flex-fill"
-                            :class="!dgAnnotateForm.is_response_required ? 'btn-success font-weight-bold' : 'btn-outline-secondary'"
-                            @click="dgAnnotateForm.is_response_required = false"
-                          >
-                            សម្រាប់ជ្រាប
-                          </button>
-                          <button
-                            type="button"
-                            class="btn flex-fill"
-                            :class="dgAnnotateForm.is_response_required ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-secondary'"
-                            @click="dgAnnotateForm.is_response_required = true"
-                          >
-                            ត្រូវឆ្លើយតប
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
                     <!-- Dispatch Notes (Optional) -->
                     <div class="mb-2" v-if="dgAnnotateForm.department_ids.length > 0 || dgAnnotateForm.office_ids.length > 0 || dgAnnotateForm.user_ids.length > 0 || dgAnnotateForm.working_group_ids.length > 0">
                       <label class="form-label font-weight-bold font-12 mb-1">សេចក្តីណែនាំបន្ថែម (បើមាន)</label>
@@ -1443,23 +1406,24 @@
                         អ្នករៀបចំ៖ <strong>{{ selectedResponse?.drafted_by_user?.name_kh || selectedResponse?.drafted_by_user?.name || '-' }}</strong>
                       </div>
                       <div v-if="inboundResponsePriorRemarks.length > 0" class="mt-2 pt-2 border-top">
-                        <span class="text-primary small font-weight-bold d-block mb-1">
+                        <span class="text-primary font-weight-bold d-block mb-1" style="font-size: 11px;">
                           <i class="fas fa-history mr-1"></i>ប្រវត្តិមតិយោបល់មុនៗ ({{ inboundResponsePriorRemarks.length }})៖
                         </span>
-                        <div style="max-height: 105px; overflow-y: auto;">
+                        <div style="max-height: 92px; overflow-y: auto;">
                           <div
                             v-for="app in inboundResponsePriorRemarks"
                             :key="'inb_prior_' + app.id"
-                            class="p-1 px-2 mb-1 rounded bg-light border font-11"
+                            class="py-1 px-2 mb-1 rounded bg-light border"
+                            style="font-size: 11px; line-height: 1.4;"
                           >
-                            <div class="d-flex justify-content-between align-items-center">
+                            <div class="d-flex justify-content-between align-items-center" style="font-size: 10.5px; line-height: 1.35;">
                               <strong class="text-dark">
                                 {{ app.user?.name_kh || app.user?.name }}
                                 <span v-if="app.user?.position?.title_kh" class="text-muted font-weight-normal">({{ app.user.position.title_kh }})</span>
                               </strong>
-                              <span class="text-muted font-10">{{ formatDateTimeKh(app.created_at) }}</span>
+                              <span class="text-muted" style="font-size: 10px;">{{ formatDateTimeKh(app.created_at) }}</span>
                             </div>
-                            <div class="text-dark mt-0" style="white-space: pre-line;">{{ app.comment }}</div>
+                            <div class="text-dark mt-0" style="font-size: 11px; line-height: 1.45; white-space: pre-line;">{{ app.comment }}</div>
                           </div>
                         </div>
                       </div>
@@ -1498,7 +1462,7 @@
                       </div>
                     </div>
 
-                    <!-- 3. 1-Click Searchable Leader Pill Selector -->
+                    <!-- 3. Strictly Single-Select Leader Radio Pills (ជ្រើសបានតែ ១ រូបប៉ុណ្ណោះ — មិនចាប់ចូលប្រអប់ចំណារទេ) -->
                     <div class="mb-3" v-if="reviewActionForm.action === 'FORWARD'">
                       <div class="card border rounded-lg p-2 bg-white mb-0 shadow-xs">
                         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -1506,7 +1470,7 @@
                             <i class="fas fa-user-tie text-primary mr-1"></i> ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត <span class="text-danger">*</span>
                           </label>
                           <span class="badge" :class="reviewActionForm.forwarded_to_id ? 'badge-primary' : 'badge-secondary'">
-                            {{ reviewActionForm.forwarded_to_id ? 'បានជ្រើស ១' : 'មិនទាន់ជ្រើស' }}
+                            {{ reviewActionForm.forwarded_to_id ? '✓ បានជ្រើស ១ រូប' : 'ជ្រើសបានតែ ១ រូប' }}
                           </span>
                         </div>
                         <div v-if="availableResponseCandidates.length > 5" class="input-group input-group-sm mb-2">
@@ -1517,7 +1481,7 @@
                             v-model="responseReviewCandidateSearch"
                           />
                         </div>
-                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 145px; overflow-y: auto;">
+                        <div class="d-flex flex-wrap" style="gap: 6px; max-height: 140px; overflow-y: auto;">
                           <button
                             v-for="u in filteredResponseReviewCandidates"
                             :key="'inb_pdf_pill_' + u.id"
@@ -1527,8 +1491,8 @@
                             @click="selectResponseReviewRecipient(u)"
                           >
                             <i
-                              class="fas mr-1"
-                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"
+                              class="mr-1"
+                              :class="Number(reviewActionForm.forwarded_to_id) === Number(u.id) ? 'fas fa-dot-circle' : 'far fa-circle text-muted'"
                             ></i>
                             <span>{{ u.name_kh || u.name }}</span>
                             <small
@@ -1552,24 +1516,72 @@
                       <input type="text" class="form-control form-control-sm" placeholder="ឧ. ១២៣ ន.ប.ធ./..." v-model="reviewActionForm.response_number" />
                     </div>
 
-                    <!-- 4. Smart Auto-Fill Comment Box + Prefix-Preserving Quick Phrases -->
+                    <!-- 4. Comment Box + Personal Saved Quick Phrases + Default Quick Phrases -->
                     <div class="form-group mb-2">
-                      <label class="font-weight-bold text-dark font-13 mb-1">
-                        {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
-                      </label>
+                      <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap" style="gap: 4px;">
+                        <label class="font-weight-bold text-dark font-13 mb-0">
+                          {{ isDg ? 'ខ្លឹមសារចំណារឯកឧត្តមអគ្គនាយក' : 'ខ្លឹមសារចំណារ / មតិយោបល់' }}
+                        </label>
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-outline-primary font-khmer py-0 px-2"
+                          style="font-size: 11px;"
+                          :disabled="savingResponseQuickPhrase"
+                          @click="saveCurrentResponseQuickPhrase"
+                          title="រក្សាទុកខ្លឹមសារមតិយោបល់នេះទុកប្រើជាឃ្លាគំរូរហ័សផ្ទាល់ខ្លួននៅលើកក្រោយ"
+                        >
+                          <i class="fas fa-bookmark mr-1"></i>
+                          {{ savingResponseQuickPhrase ? 'កំពុងរក្សាទុក...' : '+ រក្សាទុកជាឃ្លាគំរូ' }}
+                        </button>
+                      </div>
                       <textarea
                         class="form-control font-13"
                         rows="3"
-                        placeholder="ជ្រើសថ្នាក់ដឹកនាំខាងលើ ដើម្បីបំពេញឈ្មោះគោរពជូនស្វ័យប្រវត្តិ ឬវាយមតិយោបល់ (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
+                        placeholder="វាយមតិយោបល់ ឬជ្រើសឃ្លាគំរូរហ័សខាងក្រោម (Sync ចូល «ប្រអប់ចំណារ» លើ PDF)..."
                         v-model="reviewActionForm.comment"
                       ></textarea>
+
+                      <!-- Personal Saved Quick Phrases -->
+                      <div v-if="myResponseQuickPhrases.length > 0" class="mt-2 p-2 rounded bg-white border">
+                        <div class="text-primary font-weight-bold mb-1" style="font-size: 11px;">
+                          <i class="fas fa-star text-warning mr-1"></i>ឃ្លាគំរូផ្ទាល់ខ្លួនរបស់ខ្ញុំ ({{ myResponseQuickPhrases.length }})៖
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 4px;">
+                          <span
+                            v-for="(phrase, pIdx) in myResponseQuickPhrases"
+                            :key="'inb_my_qp_' + pIdx"
+                            class="btn-group btn-group-xs"
+                          >
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-dark bg-light py-0 px-2 font-khmer text-left"
+                              style="font-size: 11px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                              :title="phrase"
+                              @click="applyResponseReviewQuickPhrase(phrase)"
+                            >
+                              {{ phrase }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-xs btn-outline-danger py-0 px-1"
+                              style="font-size: 10px;"
+                              title="លុបឃ្លាគំរូនេះ"
+                              @click="deleteSavedResponseQuickPhrase(pIdx)"
+                            >
+                              &times;
+                            </button>
+                          </span>
+                        </div>
+                      </div>
+
                       <div class="d-flex flex-wrap align-items-center mt-1">
-                        <small class="text-muted mr-1 font-11">ឃ្លាគំរូរហ័ស៖</small>
+                        <small class="text-muted mr-1" style="font-size: 11px;">ឃ្លាគំរូទូទៅ៖</small>
                         <button
                           v-for="phrase in currentResponseReviewQuickPhrases"
                           :key="'inb_ob_q_' + phrase"
                           type="button"
-                          class="btn btn-xs mr-1 mb-1 font-11 py-0 px-2"
+                          class="btn btn-xs mr-1 mb-1 py-0 px-2"
+                          style="font-size: 11px;"
                           :class="reviewActionForm.action === 'RETURN' ? 'btn-outline-danger' : (reviewActionForm.action === 'DG_APPROVE' ? 'btn-outline-success font-weight-bold' : 'btn-outline-primary')"
                           @click="applyResponseReviewQuickPhrase(phrase)"
                         >
@@ -1987,9 +1999,8 @@
                               <div class="font-weight-bold text-dark font-14">
                                 {{ selectedDoc.dg_annotation }}
                               </div>
-                              <div class="small text-muted mt-2 d-flex justify-content-between">
-                                <span>តម្រូវការឆ្លើយតប៖ <strong>{{ selectedDoc.is_response_required ? 'តម្រូវឱ្យឆ្លើយតប (Path B)' : 'សម្រាប់ជ្រាប (Path A)' }}</strong></span>
-                                <span>{{ selectedDoc.dg_annotated_at ? formatDateTimeKh(selectedDoc.dg_annotated_at) : '' }}</span>
+                              <div class="small text-muted mt-2 text-right" v-if="selectedDoc.dg_annotated_at">
+                                <span><i class="far fa-clock mr-1"></i>{{ formatDateTimeKh(selectedDoc.dg_annotated_at) }}</span>
                               </div>
                             </div>
                           </td>
@@ -2059,7 +2070,7 @@
                         :class="detailFlowTab === 'branches' ? 'btn-primary shadow-xs' : 'btn-outline-secondary'"
                         @click="detailFlowTab = 'branches'"
                       >
-                        <i class="fas fa-code-branch mr-1"></i> វឌ្ឍនភាពសាខា & PDF
+                        <i class="fas fa-code-branch mr-1"></i> វឌ្ឍនភាព
                         <span class="badge badge-light ml-1">{{ getVisibleBranchTree(selectedDoc).length }}</span>
                       </button>
 
@@ -2509,178 +2520,147 @@
                       </div>
                     </div>
 
-                    <!-- Target Type Selector -->
-                    <div class="form-group mb-3">
-                      <label class="font-weight-bold text-dark font-13">
-                        ជ្រើសរើសប្រភេទគោលដៅចាត់ចែងបន្ត <span class="text-danger">*</span>
-                      </label>
-                      <!-- Multi-type selection (Level <= 2 / Assistant / Admin / Sending Group = ALL) -->
-                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-2">
-                        <div
-                          v-for="opt in forwardTargetTypeOptions"
-                          :key="'mix_' + opt.value"
-                          class="custom-control custom-checkbox mr-3 mb-1"
-                        >
-                          <input
-                            type="checkbox"
-                            :id="'fwdTargetMix_' + opt.value"
-                            class="custom-control-input"
-                            :value="opt.value"
-                            v-model="forwardForm.target_types"
-                            @change="syncForwardTargetsToNotes"
-                          />
-                          <label class="custom-control-label cursor-pointer font-13" :for="'fwdTargetMix_' + opt.value">
-                            <i :class="opt.icon" class="mr-1"></i>{{ opt.label }}
+                    <!-- ជ្រើសរើសភាគីពាក់ព័ន្ធដើម្បីចាត់ចែងបន្ត (គំរូដូចអគ្គនាយក — ជ្រើសលើសពី ១ បាន & គោរព Workflow Setup) -->
+                    <div class="mb-3">
+                      <div class="card border rounded-lg p-2 bg-light mb-0">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                          <label class="form-label font-weight-bold text-dark m-0 font-13">
+                            <i class="fas fa-sitemap text-primary mr-1"></i> ចំណារចាត់ចែងបន្តទៅកាន់ភាគីពាក់ព័ន្ធ <span class="text-danger">*</span>
                           </label>
+                          <span class="badge badge-dark">
+                            សរុប {{ forwardTotalSelectedCount }} គោលដៅ
+                          </span>
                         </div>
-                        <small class="text-muted d-block w-100 font-11">អាចជ្រើសរើសច្រើនប្រភេទក្នុងពេលតែមួយ (នាយកដ្ឋាន ការិយាល័យ មន្ត្រី ក្រុមការងារ)</small>
-                      </div>
-                      <div v-else class="d-flex flex-wrap gap-2">
+
+                        <!-- Section 1: Departments (shown only if allowed by Workflow / Role) -->
+                        <div class="mb-2 bg-white p-2 rounded border" v-if="availableForwardDepartments.length > 0">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-primary"><i class="fas fa-building mr-1"></i> នាយកដ្ឋានគោលដៅ៖</strong>
+                            <span class="badge badge-primary">{{ forwardForm.department_ids.length }}</span>
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 95px; overflow-y: auto;">
+                            <label
+                              v-for="d in availableForwardDepartments"
+                              :key="'fwd_dept_' + d.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="forwardForm.department_ids.includes(d.id) ? 'btn-primary text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="d.id"
+                                v-model="forwardForm.department_ids"
+                                @change="syncForwardTargetsToNotes"
+                              />
+                              <i class="fas" :class="forwardForm.department_ids.includes(d.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ d.name_kh }}
+                            </label>
+                          </div>
+                        </div>
+
+                        <!-- Section 2: Offices (shown only if allowed by Workflow / Role) -->
+                        <div class="mb-2 bg-white p-2 rounded border" v-if="availableForwardOffices.length > 0">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-info"><i class="fas fa-door-closed mr-1"></i> ការិយាល័យគោលដៅ៖</strong>
+                            <span class="badge badge-info">{{ forwardForm.office_ids.length }}</span>
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 105px; overflow-y: auto;">
+                            <label
+                              v-for="o in availableForwardOffices"
+                              :key="'fwd_off_' + o.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="forwardForm.office_ids.includes(o.id) ? 'btn-info text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="o.id"
+                                v-model="forwardForm.office_ids"
+                                @change="syncForwardTargetsToNotes"
+                              />
+                              <i class="fas" :class="forwardForm.office_ids.includes(o.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ o.name_kh }}
+                              <small v-if="o.department?.name_kh && availableForwardDepartments.length > 0" class="ml-1 opacity-75">({{ o.department.name_kh }})</small>
+                            </label>
+                          </div>
+                        </div>
+
+                        <!-- Section 3: Officers (strictly lower rank for Inbound downward cascade) -->
+                        <div class="bg-white p-2 rounded border mb-2" v-if="availableForwardOfficers.length > 0">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-success"><i class="fas fa-user-check mr-1"></i> មន្ត្រីទទួលបន្ទុកជាក់លាក់ (ថ្នាក់ក្រោម)៖</strong>
+                            <span class="badge badge-success">{{ forwardForm.user_ids.length }}</span>
+                          </div>
+                          <div class="input-group input-group-sm mb-1">
+                            <input
+                              type="text"
+                              class="form-control"
+                              placeholder="ស្វែងរកឈ្មោះមន្ត្រី..."
+                              v-model="officerForwardSearch"
+                            />
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 125px; overflow-y: auto;">
+                            <label
+                              v-for="u in filteredForwardOfficers"
+                              :key="'fwd_usr_' + u.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="forwardForm.user_ids.includes(u.id) ? 'btn-success text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="u.id"
+                                v-model="forwardForm.user_ids"
+                                @change="syncForwardTargetsToNotes"
+                              />
+                              <i class="fas" :class="forwardForm.user_ids.includes(u.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ u.name_kh || u.name }}
+                              <small v-if="u.position?.title_kh">({{ u.position.title_kh }})</small>
+                              <small v-if="u.office?.name_kh" class="ml-1 opacity-75">- {{ u.office.name_kh }}</small>
+                            </label>
+                            <div v-if="filteredForwardOfficers.length === 0" class="text-muted font-12 p-1">
+                              រកមិនឃើញឈ្មោះមន្ត្រីត្រូវនឹងពាក្យស្វែងរកឡើយ
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- Section 4: Working Groups (shown only if allowed by Workflow / Role) -->
+                        <div class="bg-white p-2 rounded border" v-if="availableForwardWorkingGroups.length > 0">
+                          <div class="d-flex justify-content-between align-items-center mb-1">
+                            <strong class="font-12 text-indigo"><i class="fas fa-users-cog mr-1"></i> ក្រុមការងារ (Working Groups)៖</strong>
+                            <span class="badge badge-indigo text-white">{{ forwardForm.working_group_ids.length }}</span>
+                          </div>
+                          <div class="d-flex flex-wrap gap-1" style="max-height: 95px; overflow-y: auto;">
+                            <label
+                              v-for="wg in availableForwardWorkingGroups"
+                              :key="'fwd_wg_' + wg.id"
+                              class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
+                              :class="forwardForm.working_group_ids.includes(wg.id) ? 'btn-indigo text-white' : 'btn-light text-dark'"
+                            >
+                              <input
+                                type="checkbox"
+                                class="d-none"
+                                :value="wg.id"
+                                v-model="forwardForm.working_group_ids"
+                                @change="syncForwardTargetsToNotes"
+                              />
+                              <i class="fas" :class="forwardForm.working_group_ids.includes(wg.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
+                              {{ wg.name_kh }}
+                              <span class="badge badge-light border ml-1 text-xs" v-if="wg.leader_name_kh && wg.leader_name_kh !== 'មិនទាន់កំណត់'">
+                                ប្រធាន៖ {{ wg.leader_name_kh }}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <!-- Empty state if user has zero allowed forwarding targets -->
                         <div
-                          v-for="opt in forwardTargetTypeOptions"
-                          :key="opt.value"
-                          class="custom-control custom-radio mr-3 mb-1"
+                          v-if="availableForwardDepartments.length === 0 && availableForwardOffices.length === 0 && availableForwardOfficers.length === 0 && availableForwardWorkingGroups.length === 0"
+                          class="text-center text-muted font-12 py-3 bg-white rounded border"
                         >
-                          <input
-                            type="radio"
-                            :id="'fwdTarget_' + opt.value"
-                            name="fwd_target_type"
-                            class="custom-control-input"
-                            :value="opt.value"
-                            v-model="forwardForm.target_type"
-                            @change="syncForwardTargetsToNotes"
-                          />
-                          <label class="custom-control-label cursor-pointer font-13" :for="'fwdTarget_' + opt.value">
-                            <i :class="opt.icon" class="mr-1"></i>{{ opt.label }}
-                          </label>
+                          <i class="fas fa-info-circle mr-1"></i> ពុំមានគោលដៅដែលអាចចាត់ចែងបន្តបានតាមការកំណត់ Workflow ឡើយ
                         </div>
                       </div>
-                    </div>
-
-                    <!-- Department Dropdown -->
-                    <div class="form-group mb-3" v-if="isForwardTypeActive('DEPARTMENT')">
-                      <label class="font-weight-bold text-dark font-13">
-                        នាយកដ្ឋានគោលដៅ <span class="text-danger">*</span>
-                        <span v-if="canMixForwardTargets" class="badge badge-primary ml-1">{{ forwardForm.department_ids.length }}</span>
-                      </label>
-                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
-                        <button
-                          v-for="item in recipientOptions.departments"
-                          :key="'fwdDept_' + item.id"
-                          type="button"
-                          class="btn btn-xs mr-1 mb-1 font-khmer border"
-                          :class="isForwardListItemSelected('department_ids', item.id) ? 'btn-success text-white' : 'btn-light text-dark'"
-                          @click="toggleForwardListItem('department_ids', item.id)"
-                        >
-                          <i class="fas mr-1" :class="isForwardListItemSelected('department_ids', item.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"></i>
-                          {{ item.name_kh }}
-                        </button>
-                      </div>
-                      <select v-else class="form-control form-control-sm" v-model="forwardForm.target_department_id" @change="syncForwardTargetsToNotes" required>
-                        <option value="" disabled>-- សូមជ្រើសរើសនាយកដ្ឋាន --</option>
-                        <option v-for="d in recipientOptions.departments" :key="d.id" :value="d.id">
-                          {{ d.name_kh }}
-                        </option>
-                      </select>
-                    </div>
-
-                    <!-- Office Dropdown -->
-                    <div class="form-group mb-3" v-if="isForwardTypeActive('OFFICE')">
-                      <label class="font-weight-bold text-dark font-13">
-                        ការិយាល័យគោលដៅ <span class="text-danger">*</span>
-                        <span v-if="canMixForwardTargets" class="badge badge-primary ml-1">{{ forwardForm.office_ids.length }}</span>
-                      </label>
-                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
-                        <button
-                          v-for="item in availableForwardOffices"
-                          :key="'fwdOff_' + item.id"
-                          type="button"
-                          class="btn btn-xs mr-1 mb-1 font-khmer border"
-                          :class="isForwardListItemSelected('office_ids', item.id) ? 'btn-success text-white' : 'btn-light text-dark'"
-                          @click="toggleForwardListItem('office_ids', item.id)"
-                        >
-                          <i class="fas mr-1" :class="isForwardListItemSelected('office_ids', item.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"></i>
-                          {{ item.name_kh }}
-                          <small v-if="item.department?.name_kh" class="ml-1">({{ item.department.name_kh }})</small>
-                        </button>
-                      </div>
-                      <select v-else class="form-control form-control-sm" v-model="forwardForm.target_office_id" @change="syncForwardTargetsToNotes" required>
-                        <option value="" disabled>-- សូមជ្រើសរើសការិយាល័យ --</option>
-                        <option v-for="o in availableForwardOffices" :key="o.id" :value="o.id">
-                          {{ o.name_kh }} <span v-if="o.department?.name_kh">({{ o.department.name_kh }})</span>
-                        </option>
-                      </select>
-                      <div v-if="availableForwardOffices.length === 0" class="text-danger font-12 mt-1">
-                        ពុំមានការិយាល័យចំណុះដែលអាចចាត់បន្តបានឡើយ
-                      </div>
-                    </div>
-
-                    <!-- Officer Selection (Single or Multiple) -->
-                    <div class="form-group mb-3" v-if="isForwardTypeActive('OFFICER') || forwardForm.target_type === 'WG_MEMBER'">
-                      <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="font-weight-bold text-dark m-0 font-13">
-                          {{ forwardForm.target_type === 'WG_MEMBER' ? 'សមាជិកក្រុមការងារទទួលបន្ទុក' : 'មន្ត្រីក្រោមឱវាទទទួលបន្ទុកចាត់ចែង' }} <span class="text-danger">*</span>
-                        </label>
-                        <span class="badge badge-primary">{{ forwardForm.user_ids.length }} នាក់បានជ្រើស</span>
-                      </div>
-                      <div class="input-group input-group-sm mb-2">
-                        <input
-                          type="text"
-                          class="form-control"
-                          placeholder="ស្វែងរកឈ្មោះមន្ត្រី..."
-                          v-model="officerForwardSearch"
-                        />
-                      </div>
-                      <div class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 170px; overflow-y: auto;">
-                        <label
-                          v-for="u in filteredForwardOfficers"
-                          :key="u.id"
-                          class="btn btn-xs mr-1 mb-1 font-khmer cursor-pointer border"
-                          :class="forwardForm.user_ids.includes(u.id) ? 'btn-success text-white' : 'btn-light text-dark'"
-                        >
-                          <input
-                            type="checkbox"
-                            class="d-none"
-                            :value="u.id"
-                            v-model="forwardForm.user_ids"
-                            @change="syncForwardTargetsToNotes"
-                          />
-                          <i class="fas" :class="forwardForm.user_ids.includes(u.id) ? 'fa-check-circle mr-1' : 'fa-plus-circle text-muted mr-1'"></i>
-                          {{ u.name_kh || u.name }}
-                          <small v-if="u.position?.title_kh" class="ml-1">({{ u.position.title_kh }})</small>
-                          <small v-if="u.office?.name_kh" class="text-muted ml-1">- {{ u.office.name_kh }}</small>
-                        </label>
-                        <div v-if="filteredForwardOfficers.length === 0" class="text-muted font-12 p-2">
-                          ពុំមានមន្ត្រីក្រោមឱវាទដែលអាចចាត់ចែងបន្តបានឡើយ
-                        </div>
-                      </div>
-                    </div>
-
-                    <!-- Working Group Selection -->
-                    <div class="form-group mb-3" v-if="isForwardTypeActive('WORKING_GROUP')">
-                      <label class="font-weight-bold text-dark font-13">
-                        ក្រុមការងារគោលដៅ <span class="text-danger">*</span>
-                        <span v-if="canMixForwardTargets" class="badge badge-primary ml-1">{{ forwardForm.working_group_ids.length }}</span>
-                      </label>
-                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
-                        <button
-                          v-for="item in recipientOptions.working_groups"
-                          :key="'fwdWg_' + item.id"
-                          type="button"
-                          class="btn btn-xs mr-1 mb-1 font-khmer border"
-                          :class="isForwardListItemSelected('working_group_ids', item.id) ? 'btn-success text-white' : 'btn-light text-dark'"
-                          @click="toggleForwardListItem('working_group_ids', item.id)"
-                        >
-                          <i class="fas mr-1" :class="isForwardListItemSelected('working_group_ids', item.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"></i>
-                          {{ item.name_kh }}
-                        </button>
-                      </div>
-                      <select v-else class="form-control form-control-sm" v-model="forwardForm.target_working_group_id" @change="syncForwardTargetsToNotes" required>
-                        <option value="" disabled>-- សូមជ្រើសរើសក្រុមការងារ --</option>
-                        <option v-for="wg in recipientOptions.working_groups" :key="wg.id" :value="wg.id">
-                          {{ wg.name_kh }} <span v-if="wg.leader_name_kh">(ប្រធាន៖ {{ wg.leader_name_kh }})</span>
-                        </option>
-                      </select>
                     </div>
 
                     <!-- Forwarding Notes / Instruction + Quick Phrases -->
@@ -3296,6 +3276,9 @@ import {
   apiGetOutboundDocument,
   apiUpdateOutboundContent,
   apiDeleteOutboundDocument,
+  apiGetMyQuickPhrases,
+  apiSaveMyQuickPhrase,
+  apiDeleteMyQuickPhrase,
 } from '@/functions/api/outboundDocument';
 import {
   getShortKhmerDateString,
@@ -3475,6 +3458,8 @@ const stats = ref({
   my_todo: 0,
   my_done: 0,
   my_unit: 0,
+  can_view_my_unit: null,
+  my_unit_label: '',
   overdue: 0,
   due_soon: 0,
 });
@@ -3483,6 +3468,39 @@ const recipientOptions = ref({
   departments: [],
   offices: [],
   users: [],
+});
+
+const canShowMyUnit = computed(() => {
+  // Single Source of Truth ពី Backend (Workflow Setup + ឋានានុក្រមតួនាទី)
+  if (typeof stats.value?.can_view_my_unit === 'boolean') {
+    return stats.value.can_view_my_unit;
+  }
+  // Client-side fallback មុនពេល stats ផ្ទុកចប់ ដើម្បីកុំឱ្យលោត UI
+  const hasDept = Boolean(userStore.department_id);
+  const hasOffice = Boolean(userStore.office_id);
+  const hasUnit = hasDept || hasOffice;
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const posLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 99;
+
+  if (posLevel === 1) return false;
+  if (userStore.can('inbound-documents-assistant')) return hasUnit;
+
+  const wf = recipientOptions.value?.my_workflow_config;
+  if (wf?.view_type) {
+    if (wf.view_type === 'SELF_ONLY') return false;
+    if (wf.view_type === 'CUSTOM') {
+      return hasUnit
+        || Boolean(wf.view_dept_ids?.length)
+        || Boolean(wf.view_office_ids?.length)
+        || Boolean(wf.view_working_group_ids?.length)
+        || Boolean(wf.view_user_ids?.length);
+    }
+    return hasUnit;
+  }
+
+  if (posLevel <= 5 && hasDept) return true;
+  if (posLevel <= 8 && hasOffice) return true;
+  return false;
 });
 
 const filters = reactive({
@@ -3845,8 +3863,6 @@ const filteredDgOfficerOptions = computed(() => {
 
 const dgAnnotateForm = reactive({
   dg_annotation: '',
-  is_response_required: false,
-  deadline: '',
   department_ids: [],
   office_ids: [],
   user_ids: [],
@@ -3907,42 +3923,12 @@ const reviewActionForm = reactive({
 });
 
 const forwardForm = reactive({
-  target_type: 'OFFICER',
-  target_department_id: '',
-  target_office_id: '',
-  target_user_id: '',
-  target_working_group_id: '',
-  user_ids: [],
-  // Multi-target forward (only for users allowed to mix target types)
-  target_types: [],
   department_ids: [],
   office_ids: [],
+  user_ids: [],
   working_group_ids: [],
   forwarding_notes: '',
 });
-
-// Super senders (Admin, Level <= 2, Assistant) or Workflow send_type = ALL may forward to
-// Departments + Offices + Officers + Working Groups at the same time (mirrors backend forward()).
-const canMixForwardTargets = computed(() => {
-  const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
-  return !!isSuper || myWfConfig.value?.send_type === 'ALL';
-});
-
-const isForwardTypeActive = (type) => (
-  canMixForwardTargets.value
-    ? forwardForm.target_types.includes(type)
-    : forwardForm.target_type === type
-);
-
-const toggleForwardListItem = (listKey, id) => {
-  const list = forwardForm[listKey];
-  const idx = list.findIndex(v => Number(v) === Number(id));
-  if (idx >= 0) list.splice(idx, 1);
-  else list.push(id);
-  syncForwardTargetsToNotes();
-};
-
-const isForwardListItemSelected = (listKey, id) => forwardForm[listKey].some(v => Number(v) === Number(id));
 
 const showTrackingModal = ref(false);
 const trackingDocId = ref(null);
@@ -4008,98 +3994,56 @@ const filteredOfficerOptions = computed(() => {
   });
 });
 
-// --- Dynamic Forwarding Target Options & Subordinates Filters ---
+// --- Dynamic Forwarding Target Options (DG-style Multi-Select, strictly honoring Workflow Setup & Role Hierarchy) ---
 const myWfConfig = computed(() => recipientOptions.value?.my_workflow_config || null);
 
-const forwardTargetTypeOptions = computed(() => {
-  const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
-  if (isSuper) {
-    return [
-      { value: 'DEPARTMENT', label: 'នាយកដ្ឋាន', icon: 'fas fa-building text-secondary' },
-      { value: 'OFFICE', label: 'ការិយាល័យ', icon: 'fas fa-door-closed text-info' },
-      { value: 'OFFICER', label: 'មន្ត្រីជាក់លាក់', icon: 'fas fa-user-circle text-primary' },
-      { value: 'WORKING_GROUP', label: 'ក្រុមការងារ', icon: 'fas fa-users-cog text-indigo' },
-    ];
-  }
+const getActiveAssignedWgMemberIds = () => {
+  if (!isUserLeaderOfAssignedWorkingGroup(selectedDoc.value)) return [];
+  const assignedWgIds = (selectedDoc.value?.assignments || [])
+    .filter(a => a.working_group_id && a.status !== 'RECALLED')
+    .map(a => Number(a.working_group_id));
+  const memberUserIds = new Set();
+  (recipientOptions.value.working_groups || [])
+    .filter(wg => assignedWgIds.includes(Number(wg.id)))
+    .forEach(wg => {
+      (wg.members || []).forEach(m => {
+        if (m.status === 'ACTIVE' && Number(m.user_id) !== Number(userStore.id)) {
+          memberUserIds.add(Number(m.user_id));
+        }
+      });
+    });
+  return Array.from(memberUserIds);
+};
 
-  // 1. Check if user has explicit Workflow Sending Group configuration
-  if (myWfConfig.value) {
-    const st = myWfConfig.value.send_type;
-    if (st === 'ALL') {
-      return [
-        { value: 'DEPARTMENT', label: 'នាយកដ្ឋាន', icon: 'fas fa-building text-secondary' },
-        { value: 'OFFICE', label: 'ការិយាល័យ', icon: 'fas fa-door-closed text-info' },
-        { value: 'OFFICER', label: 'មន្ត្រីជាក់លាក់', icon: 'fas fa-user-circle text-primary' },
-        { value: 'WORKING_GROUP', label: 'ក្រុមការងារ', icon: 'fas fa-users-cog text-indigo' },
-      ];
-    }
-    if (st === 'DEPARTMENT') {
-      return [
-        { value: 'OFFICE', label: 'ការិយាល័យក្នុងនាយកដ្ឋាន', icon: 'fas fa-door-closed text-info' },
-        { value: 'OFFICER', label: 'មន្ត្រីក្នុងនាយកដ្ឋាន', icon: 'fas fa-user-circle text-primary' },
-      ];
-    }
-    if (st === 'OFFICE') {
-      return [
-        { value: 'OFFICER', label: 'មន្ត្រីក្នុងការិយាល័យ', icon: 'fas fa-user-circle text-primary' },
-      ];
-    }
-    if (st === 'SUBORDINATES') {
-      return [
-        { value: 'OFFICER', label: 'មន្ត្រីក្រោមឱវាទ', icon: 'fas fa-user-circle text-primary' },
-      ];
-    }
-    if (st === 'CUSTOM') {
-      const customOpts = [];
-      if (myWfConfig.value.send_dept_ids?.length) {
-        customOpts.push({ value: 'DEPARTMENT', label: 'នាយកដ្ឋានគោលដៅ (Custom)', icon: 'fas fa-building text-secondary' });
-      }
-      if (myWfConfig.value.send_office_ids?.length) {
-        customOpts.push({ value: 'OFFICE', label: 'ការិយាល័យគោលដៅ (Custom)', icon: 'fas fa-door-closed text-info' });
-      }
-      if (myWfConfig.value.send_user_ids?.length) {
-        customOpts.push({ value: 'OFFICER', label: 'មន្ត្រីគោលដៅ (Custom)', icon: 'fas fa-user-circle text-primary' });
-      }
-      if (myWfConfig.value.send_working_group_ids?.length) {
-        customOpts.push({ value: 'WORKING_GROUP', label: 'ក្រុមការងារគោលដៅ (Custom)', icon: 'fas fa-users-cog text-indigo' });
-      }
-      if (customOpts.length > 0) return customOpts;
-    }
-  }
-
+const availableForwardDepartments = computed(() => {
+  const departments = recipientOptions.value.departments || [];
   const userPosLevel = userStore.position ? Number(userStore.position.level) : 999;
-  const isDeptDirector = userPosLevel <= 4;
-  const isDeptLeader = userPosLevel <= 5;
-  const isOfficeLeader = userPosLevel <= 8;
-  const isWgLeader = isUserLeaderOfAssignedWorkingGroup(selectedDoc.value);
+  const isBypassAll = isAdmin.value || userPosLevel === 1;
+  if (isBypassAll) return departments;
 
-  const opts = [];
-  if (isDeptLeader) {
-    opts.push({ value: 'OFFICE', label: 'ការិយាល័យក្រោមឱវាទ', icon: 'fas fa-door-closed text-info' });
-    opts.push({ value: 'OFFICER', label: 'មន្ត្រីក្រោមឱវាទក្នុងនាយកដ្ឋាន', icon: 'fas fa-user-circle text-primary' });
-  } else if (isOfficeLeader) {
-    opts.push({ value: 'OFFICER', label: 'មន្ត្រីក្រោមឱវាទក្នុងការិយាល័យ', icon: 'fas fa-user-circle text-primary' });
+  if (myWfConfig.value?.send_type) {
+    if (myWfConfig.value.send_type === 'ALL') return departments;
+    if (myWfConfig.value.send_type === 'CUSTOM') {
+      const allowed = (myWfConfig.value.send_dept_ids || []).map(Number);
+      return departments.filter(d => allowed.includes(Number(d.id)));
+    }
+    return [];
   }
 
-  if (isWgLeader) {
-    opts.push({ value: 'WG_MEMBER', label: 'សមាជិកក្នុងក្រុមការងារ', icon: 'fas fa-users text-indigo' });
-  }
-
-  if (opts.length === 0) {
-    opts.push({ value: 'OFFICER', label: 'មន្ត្រីជាក់លាក់', icon: 'fas fa-user-circle text-primary' });
-  }
-  return opts;
+  // Default hierarchy: Deputy DG (level 2) & Assistant can forward across departments
+  if (userPosLevel <= 2 || canAssist.value) return departments;
+  return [];
 });
 
 const availableForwardOffices = computed(() => {
   const offices = recipientOptions.value.offices || [];
-  const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
-  if (isSuper) return offices;
+  const userPosLevel = userStore.position ? Number(userStore.position.level) : 999;
+  const isBypassAll = isAdmin.value || userPosLevel === 1;
+  if (isBypassAll) return offices;
 
-  const userLevel = userStore.position ? Number(userStore.position.level) : 999;
-  const isDeptLeader = userLevel <= 5;
+  const isDeptLeader = userPosLevel <= 5;
 
-  if (myWfConfig.value) {
+  if (myWfConfig.value?.send_type) {
     if (myWfConfig.value.send_type === 'ALL') return offices;
     if (myWfConfig.value.send_type === 'CUSTOM') {
       const allowed = (myWfConfig.value.send_office_ids || []).map(Number);
@@ -4108,8 +4052,11 @@ const availableForwardOffices = computed(() => {
     if ((myWfConfig.value.send_type === 'DEPARTMENT' || (myWfConfig.value.send_type === 'SUBORDINATES' && isDeptLeader)) && userStore.department_id) {
       return offices.filter(o => Number(o.department_id) === Number(userStore.department_id));
     }
+    return [];
   }
 
+  // Default hierarchy: Deputy DG (level 2) / Assistant sees all; Dept Leadership (level 3-5) sees offices in own dept
+  if (userPosLevel <= 2 || canAssist.value) return offices;
   if (isDeptLeader && userStore.department_id) {
     return offices.filter(o => Number(o.department_id) === Number(userStore.department_id));
   }
@@ -4118,84 +4065,108 @@ const availableForwardOffices = computed(() => {
 
 const availableForwardOfficers = computed(() => {
   const users = recipientOptions.value.users || [];
-  const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
-  if (isSuper) {
-    return users;
+  const myId = Number(userStore.id);
+  const rawLevel = userStore.position?.level ?? userStore.user?.position?.level;
+  const userPosLevel = rawLevel !== undefined && rawLevel !== null ? Number(rawLevel) : 999;
+  const isBypassAll = isAdmin.value || userPosLevel === 1;
+  if (isBypassAll) {
+    return users.filter(u => Number(u.id) !== myId);
   }
 
-  const userPosLevel = userStore.position ? Number(userStore.position.level) : 999;
-  const isDeptLeader = userPosLevel <= 5;
-  const isOfficeLeader = userPosLevel <= 8;
-  const targetType = forwardForm.target_type;
+  const wgMemberIds = getActiveAssignedWgMemberIds();
+  const isWgMember = (u) => wgMemberIds.includes(Number(u.id));
+  // ឯកសារចូល (ចំណារបន្ត ↓)៖ មន្ត្រីទទួលបន្ទុកជាក់លាក់ ត្រូវតែមានឋានានុក្រមថ្នាក់ក្រោមខ្លួន (level > my.level)
+  const isStrictlyLowerRank = (u) => {
+    if (canAssist.value) return true;
+    const uPosLevel = u.position?.level !== undefined && u.position?.level !== null ? Number(u.position.level) : 999;
+    return uPosLevel > userPosLevel;
+  };
 
-  // 1. Check explicit Workflow Sending Group configuration
-  if (myWfConfig.value) {
-    if (myWfConfig.value.send_type === 'ALL') {
-      return users.filter(u => Number(u.id) !== Number(userStore.id));
+  // 1. Explicit Workflow Sending Group configuration (still enforces strict downward rank for Inbound!)
+  if (myWfConfig.value?.send_type) {
+    const st = myWfConfig.value.send_type;
+    if (st === 'ALL') {
+      return users.filter(u => Number(u.id) !== myId && (isStrictlyLowerRank(u) || isWgMember(u)));
     }
-    if (myWfConfig.value.send_type === 'CUSTOM') {
+    if (st === 'CUSTOM') {
       const allowed = (myWfConfig.value.send_user_ids || []).map(Number);
-      return users.filter(u => allowed.includes(Number(u.id)) && Number(u.id) !== Number(userStore.id));
+      return users.filter(u => Number(u.id) !== myId && ((allowed.includes(Number(u.id)) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
-    if (myWfConfig.value.send_type === 'DEPARTMENT') {
-      return users.filter(u => Number(u.department_id) === Number(userStore.department_id) && Number(u.id) !== Number(userStore.id));
+    if (st === 'DEPARTMENT') {
+      return users.filter(u => Number(u.id) !== myId && ((Number(u.department_id) === Number(userStore.department_id) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
-    if (myWfConfig.value.send_type === 'OFFICE') {
-      return users.filter(u => Number(u.office_id) === Number(userStore.office_id) && Number(u.id) !== Number(userStore.id));
+    if (st === 'OFFICE') {
+      return users.filter(u => Number(u.id) !== myId && ((Number(u.office_id) === Number(userStore.office_id) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
-    if (myWfConfig.value.send_type === 'SUBORDINATES') {
+    if (st === 'SUBORDINATES') {
       return users.filter(u => {
-        const uPosLevel = u.position ? Number(u.position.level) : 999;
+        if (Number(u.id) === myId) return false;
+        if (isWgMember(u)) return true;
         const sameOffice = userStore.office_id && Number(u.office_id) === Number(userStore.office_id);
         const sameDept = userStore.department_id && Number(u.department_id) === Number(userStore.department_id);
-        return (sameOffice || sameDept) && Number(u.id) !== Number(userStore.id) && uPosLevel > userPosLevel;
+        return (sameOffice || sameDept) && isStrictlyLowerRank(u);
       });
     }
   }
 
-  // 2. Default hierarchy fallbacks
-
-  // If WG_MEMBER selected or user is forwarding within WG
-  if (targetType === 'WG_MEMBER' || (isUserLeaderOfAssignedWorkingGroup(selectedDoc.value) && targetType === 'OFFICER' && !isDeptLeader && !isOfficeLeader)) {
-    const assignedWgIds = (selectedDoc.value?.assignments || [])
-      .filter(a => a.working_group_id)
-      .map(a => a.working_group_id);
-    const memberUserIds = new Set();
-    (recipientOptions.value.working_groups || [])
-      .filter(wg => assignedWgIds.includes(wg.id))
-      .forEach(wg => {
-        (wg.members || []).forEach(m => {
-          if (m.status === 'ACTIVE' && Number(m.user_id) !== Number(userStore.id)) {
-            memberUserIds.add(Number(m.user_id));
-          }
-        });
-      });
-    return users.filter(u => memberUserIds.has(Number(u.id)));
+  // 2. Default hierarchy when no explicit WorkflowConfig exists (Deputy DG Level 2 sees strictly Level > 2)
+  if (userPosLevel <= 2 || canAssist.value) {
+    return users.filter(u => Number(u.id) !== myId && (isStrictlyLowerRank(u) || isWgMember(u)));
   }
 
-  // Office leadership: only subordinates in the same office with lower position level
+  const isDeptLeader = userPosLevel <= 5;
+  const isOfficeLeader = userPosLevel <= 8;
+
   if (isOfficeLeader && !isDeptLeader) {
     return users.filter(u => {
-      const uPosLevel = u.position ? Number(u.position.level) : 999;
-      return Number(u.office_id) === Number(userStore.office_id) && Number(u.id) !== Number(userStore.id) && uPosLevel > userPosLevel;
+      if (Number(u.id) === myId) return false;
+      if (isWgMember(u)) return true;
+      return Number(u.office_id) === Number(userStore.office_id) && isStrictlyLowerRank(u);
     });
   }
 
-  // Department leadership: subordinates in the same department with lower position level
   if (isDeptLeader) {
     return users.filter(u => {
-      const uPosLevel = u.position ? Number(u.position.level) : 999;
-      return Number(u.department_id) === Number(userStore.department_id) && Number(u.id) !== Number(userStore.id) && uPosLevel > userPosLevel;
+      if (Number(u.id) === myId) return false;
+      if (isWgMember(u)) return true;
+      return Number(u.department_id) === Number(userStore.department_id) && isStrictlyLowerRank(u);
     });
   }
 
-  // Any other assigned officer forwarding down to lower subordinates in same office or department
   return users.filter(u => {
-    const uPosLevel = u.position ? Number(u.position.level) : 999;
+    if (Number(u.id) === myId) return false;
+    if (isWgMember(u)) return true;
     const sameOffice = userStore.office_id && Number(u.office_id) === Number(userStore.office_id);
     const sameDept = userStore.department_id && Number(u.department_id) === Number(userStore.department_id);
-    return (sameOffice || sameDept) && Number(u.id) !== Number(userStore.id) && uPosLevel > userPosLevel;
+    return (sameOffice || sameDept) && isStrictlyLowerRank(u);
   });
+});
+
+const availableForwardWorkingGroups = computed(() => {
+  const workingGroups = recipientOptions.value.working_groups || [];
+  const userPosLevel = userStore.position ? Number(userStore.position.level) : 999;
+  const isBypassAll = isAdmin.value || userPosLevel === 1;
+  if (isBypassAll) return workingGroups;
+
+  if (myWfConfig.value?.send_type) {
+    if (myWfConfig.value.send_type === 'ALL') return workingGroups;
+    if (myWfConfig.value.send_type === 'CUSTOM') {
+      const allowed = (myWfConfig.value.send_working_group_ids || []).map(Number);
+      return workingGroups.filter(wg => allowed.includes(Number(wg.id)));
+    }
+    return [];
+  }
+
+  // Default hierarchy: Deputy DG (level 2) & Assistant can forward to working groups
+  if (userPosLevel <= 2 || canAssist.value) return workingGroups;
+  return [];
+});
+
+const forwardTotalSelectedCount = computed(() => {
+  return (forwardForm.department_ids?.length || 0)
+    + (forwardForm.office_ids?.length || 0)
+    + (forwardForm.user_ids?.length || 0)
+    + (forwardForm.working_group_ids?.length || 0);
 });
 
 const officerForwardSearch = ref('');
@@ -4476,8 +4447,9 @@ const canForward = (doc) => {
     if (wgPending || activeAssignments.length === 0) return true;
   }
 
-  // 3. Office leadership (Level <= 8): scoped strictly to THIS user's OWN office branch!
-  if (userLevel <= 8 && userOfficeId) {
+  // 3. Office Chief / Acting Chief (Level 6-7 ONLY): scoped strictly to THIS user's OWN office branch!
+  // អនុប្រធានការិយាល័យ (Level 8) មិនអាចចំណារបន្តលើចំណារចូលការិយាល័យទេ (លុះត្រាតែចំណារចំឈ្មោះផ្ទាល់នៅចំណុចទី ១)
+  if ((userLevel === 6 || userLevel === 7) && userOfficeId) {
     const myOfficeAssignments = activeAssignments.filter(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId);
     const myOfficePending = myOfficeAssignments.some(a => a.status === 'PENDING');
     // Branch-scoped: only sub-assignments created UNDER this office's own assignment count.
@@ -5249,6 +5221,9 @@ const loadStats = async () => {
   try {
     const res = await apiGetInboundDocumentStats();
     stats.value = res.data;
+    if (activeTab.value === 'my_unit' && stats.value?.can_view_my_unit === false) {
+      switchTab('all');
+    }
   } catch (err) {
     console.error('Failed to load stats:', err);
   }
@@ -5267,6 +5242,8 @@ const syncTabFromRoute = () => {
   const t = route.query.tab;
   if (['reception', 'assistant_inbox', 'dg_inbox'].includes(t)) {
     activeTab.value = 'pending';
+  } else if (t === 'my_unit' && !canShowMyUnit.value) {
+    activeTab.value = 'all';
   } else if (t && ['all', 'pending', 'doing', 'completed', 'my_unit'].includes(t)) {
     activeTab.value = t;
   } else {
@@ -5275,16 +5252,17 @@ const syncTabFromRoute = () => {
 };
 
 const switchTab = (tab) => {
-  activeTab.value = tab;
+  const targetTab = (tab === 'my_unit' && !canShowMyUnit.value) ? 'all' : tab;
+  activeTab.value = targetTab;
   filters.status = '';
   filters.deadline_filter = '';
   filters.page = 1;
   const defaultTab = 'all';
   const currentTab = route.query.tab || defaultTab;
-  if (currentTab !== tab) {
+  if (currentTab !== targetTab) {
     router.replace({
       name: 'inbound-documents',
-      query: tab === defaultTab ? {} : { ...route.query, tab }
+      query: targetTab === defaultTab ? {} : { ...route.query, tab: targetTab }
     });
   }
   loadDocuments();
@@ -5679,6 +5657,11 @@ const syncDgTargetsToAnnotation = () => {
   const merged = mergeTargetsIntoAnnotation(dgAnnotateForm.dg_annotation, names, dgLastAutoPrefix, 'ពិនិត្យ និងចាត់ចែង');
   dgAnnotateForm.dg_annotation = merged.text;
   dgLastAutoPrefix = merged.prefix;
+
+  // ឱ្យប្រអប់ចំណារលោតចេញលើ PDF ភ្លាមៗពេលជ្រើសគោលដៅ ចៀសវាងភ្លេចដាក់
+  if (names.length > 0) {
+    dgPdfAnnotatorRef.value?.ensureStampBoxPlaced?.();
+  }
 };
 
 const applyDgQuickPhrase = (phrase) => {
@@ -5697,34 +5680,31 @@ const applyDgQuickPhrase = (phrase) => {
 const syncForwardTargetsToNotes = () => {
   const opts = recipientOptions.value || {};
   const names = [];
-  if (canMixForwardTargets.value) {
-    const pick = (list, ids) => ids.forEach(id => {
-      const item = (list || []).find(x => Number(x.id) === Number(id));
-      if (item) names.push(item.name_kh || item.name);
-    });
-    if (isForwardTypeActive('DEPARTMENT')) pick(opts.departments, forwardForm.department_ids);
-    if (isForwardTypeActive('OFFICE')) pick(opts.offices, forwardForm.office_ids);
-    if (isForwardTypeActive('OFFICER')) pick(opts.users, forwardForm.user_ids);
-    if (isForwardTypeActive('WORKING_GROUP')) pick(opts.working_groups, forwardForm.working_group_ids);
-  } else if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
-    const d = (opts.departments || []).find(item => Number(item.id) === Number(forwardForm.target_department_id));
+  (forwardForm.department_ids || []).forEach(id => {
+    const d = (opts.departments || []).find(item => Number(item.id) === Number(id));
     if (d) names.push(d.name_kh || d.name);
-  } else if (forwardForm.target_type === 'OFFICE' && forwardForm.target_office_id) {
-    const o = (opts.offices || []).find(item => Number(item.id) === Number(forwardForm.target_office_id));
+  });
+  (forwardForm.office_ids || []).forEach(id => {
+    const o = (opts.offices || []).find(item => Number(item.id) === Number(id));
     if (o) names.push(o.name_kh || o.name);
-  } else if (forwardForm.target_type === 'WORKING_GROUP' && forwardForm.target_working_group_id) {
-    const wg = (opts.working_groups || []).find(item => Number(item.id) === Number(forwardForm.target_working_group_id));
+  });
+  (forwardForm.user_ids || []).forEach(id => {
+    const u = (opts.users || []).find(item => Number(item.id) === Number(id));
+    if (u) names.push(u.name_kh || u.name);
+  });
+  (forwardForm.working_group_ids || []).forEach(id => {
+    const wg = (opts.working_groups || []).find(item => Number(item.id) === Number(id));
     if (wg) names.push(wg.name_kh || wg.name);
-  } else if (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') {
-    (forwardForm.user_ids || []).forEach(id => {
-      const u = (opts.users || []).find(item => Number(item.id) === Number(id));
-      if (u) names.push(u.name_kh || u.name);
-    });
-  }
+  });
 
   const merged = mergeTargetsIntoAnnotation(forwardForm.forwarding_notes, names, forwardLastAutoPrefix, 'ពិនិត្យ និងចាត់ចែង');
   forwardForm.forwarding_notes = merged.text;
   forwardLastAutoPrefix = merged.prefix;
+
+  // ឱ្យប្រអប់ចំណារលោតចេញលើ PDF ភ្លាមៗពេលជ្រើសគោលដៅ ចៀសវាងភ្លេចដាក់
+  if (names.length > 0) {
+    forwardPdfAnnotatorRef.value?.ensureStampBoxPlaced?.();
+  }
 };
 
 const applyForwardQuickPhrase = (phrase) => {
@@ -5746,8 +5726,6 @@ const openDgAnnotateModal = (doc) => {
   selectedDgAnnotatedFileName.value = '';
   dgLastAutoPrefix = '';
   dgAnnotateForm.dg_annotation = doc.dg_annotation || '';
-  dgAnnotateForm.is_response_required = !!doc.is_response_required;
-  dgAnnotateForm.deadline = doc.deadline ? String(doc.deadline).substring(0, 10) : '';
   dgAnnotateForm.department_ids = [];
   dgAnnotateForm.office_ids = [];
   dgAnnotateForm.user_ids = [];
@@ -5766,8 +5744,6 @@ const submitDgAnnotate = async () => {
   try {
     const formData = new FormData();
     formData.append('dg_annotation', dgAnnotateForm.dg_annotation);
-    formData.append('is_response_required', dgAnnotateForm.is_response_required ? '1' : '0');
-    if (dgAnnotateForm.deadline) formData.append('deadline', dgAnnotateForm.deadline);
     if (dgAnnotateForm.dispatch_notes) formData.append('dispatch_notes', dgAnnotateForm.dispatch_notes);
 
     dgAnnotateForm.department_ids.forEach(id => formData.append('department_ids[]', id));
@@ -5805,84 +5781,19 @@ const submitDgAnnotate = async () => {
 const openForwardModal = (doc) => {
   selectedDoc.value = doc;
   forwardLastAutoPrefix = '';
-  const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
-  const isDeptDirector = userStore.position && Number(userStore.position.level) <= 4;
-  const isDeptLeader = userStore.position && Number(userStore.position.level) <= 5;
-  const isOfficeLeader = userStore.position && Number(userStore.position.level) <= 8;
-  const isWgLeader = isUserLeaderOfAssignedWorkingGroup(doc);
-
-  if (isDeptLeader) {
-    forwardForm.target_type = 'OFFICE';
-  } else if (isOfficeLeader) {
-    forwardForm.target_type = 'OFFICER';
-  } else if (isWgLeader) {
-    forwardForm.target_type = 'WG_MEMBER';
-  } else {
-    forwardForm.target_type = 'OFFICER';
-  }
-
-  forwardForm.target_department_id = doc.target_department_id || '';
-  forwardForm.target_office_id = doc.target_office_id || '';
-  forwardForm.target_user_id = doc.target_user_id || '';
-  forwardForm.target_working_group_id = '';
-  forwardForm.user_ids = [];
   forwardForm.department_ids = [];
   forwardForm.office_ids = [];
+  forwardForm.user_ids = [];
   forwardForm.working_group_ids = [];
-  forwardForm.target_types = canMixForwardTargets.value ? ['OFFICER'] : [];
-  if (canMixForwardTargets.value) forwardForm.target_type = 'MULTIPLE';
   forwardForm.forwarding_notes = '';
   officerForwardSearch.value = '';
   showForwardModal.value = true;
 };
 
-const buildMultiForwardPayload = () => {
-  const pickIf = (type, list) => (isForwardTypeActive(type) ? [...list] : []);
-  return {
-    department_ids: pickIf('DEPARTMENT', forwardForm.department_ids),
-    office_ids: pickIf('OFFICE', forwardForm.office_ids),
-    user_ids: pickIf('OFFICER', forwardForm.user_ids),
-    working_group_ids: pickIf('WORKING_GROUP', forwardForm.working_group_ids),
-  };
-};
-
-const validateMultiForward = () => {
-  const p = buildMultiForwardPayload();
-  const checks = [
-    ['DEPARTMENT', p.department_ids, 'សូមជ្រើសរើសនាយកដ្ឋានគោលដៅ!'],
-    ['OFFICE', p.office_ids, 'សូមជ្រើសរើសការិយាល័យគោលដៅ!'],
-    ['OFFICER', p.user_ids, 'សូមជ្រើសរើសមន្ត្រីទទួលបន្ទុក!'],
-    ['WORKING_GROUP', p.working_group_ids, 'សូមជ្រើសរើសក្រុមការងារគោលដៅ!'],
-  ];
-  if (forwardForm.target_types.length === 0) return 'សូមជ្រើសរើសប្រភេទគោលដៅយ៉ាងហោចណាស់មួយ!';
-  for (const [type, ids, msg] of checks) {
-    if (isForwardTypeActive(type) && ids.length === 0) return msg;
-  }
-  return null;
-};
-
 const handleForwardSubmit = async () => {
   if (!selectedDoc.value) return;
-  if (canMixForwardTargets.value) {
-    const errMsg = validateMultiForward();
-    if (errMsg) {
-      Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: errMsg });
-      return;
-    }
-  } else if (forwardForm.target_type === 'DEPARTMENT' && !forwardForm.target_department_id) {
-    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសនាយកដ្ឋានគោលដៅ!' });
-    return;
-  }
-  if (forwardForm.target_type === 'OFFICE' && !forwardForm.target_office_id) {
-    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសការិយាល័យគោលដៅ!' });
-    return;
-  }
-  if ((forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') && !forwardForm.target_user_id && forwardForm.user_ids.length === 0) {
-    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសមន្ត្រីទទួលបន្ទុក!' });
-    return;
-  }
-  if (forwardForm.target_type === 'WORKING_GROUP' && !forwardForm.target_working_group_id) {
-    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសក្រុមការងារគោលដៅ!' });
+  if (forwardTotalSelectedCount.value === 0) {
+    Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសយ៉ាងតិច ១ គោលដៅដើម្បីចាត់ចែងបន្ត!' });
     return;
   }
 
@@ -5895,53 +5806,23 @@ const handleForwardSubmit = async () => {
     }
 
     let requestBody;
-    if (canMixForwardTargets.value) {
-      const p = buildMultiForwardPayload();
-      if (annotatedFile) {
-        const fd = new FormData();
-        fd.append('target_type', 'MULTIPLE');
-        p.department_ids.forEach(id => fd.append('department_ids[]', id));
-        p.office_ids.forEach(id => fd.append('office_ids[]', id));
-        p.user_ids.forEach(id => fd.append('user_ids[]', id));
-        p.working_group_ids.forEach(id => fd.append('working_group_ids[]', id));
-        fd.append('forwarding_notes', forwardForm.forwarding_notes || '');
-        fd.append('annotated_file', annotatedFile);
-        requestBody = fd;
-      } else {
-        requestBody = {
-          target_type: 'MULTIPLE',
-          ...p,
-          forwarding_notes: forwardForm.forwarding_notes || '',
-        };
-      }
-    } else if (annotatedFile) {
+    if (annotatedFile) {
       const fd = new FormData();
-      fd.append('target_type', forwardForm.target_type);
-      if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
-        fd.append('target_department_id', forwardForm.target_department_id);
-      }
-      if (forwardForm.target_type === 'OFFICE' && forwardForm.target_office_id) {
-        fd.append('target_office_id', forwardForm.target_office_id);
-      }
-      if (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') {
-        const primaryUserId = forwardForm.user_ids[0] || forwardForm.target_user_id;
-        if (primaryUserId) fd.append('target_user_id', primaryUserId);
-        (forwardForm.user_ids || []).forEach(uid => fd.append('user_ids[]', uid));
-      }
-      if (forwardForm.target_type === 'WORKING_GROUP' && forwardForm.target_working_group_id) {
-        fd.append('target_working_group_id', forwardForm.target_working_group_id);
-      }
+      fd.append('target_type', 'MULTIPLE');
+      (forwardForm.department_ids || []).forEach(id => fd.append('department_ids[]', id));
+      (forwardForm.office_ids || []).forEach(id => fd.append('office_ids[]', id));
+      (forwardForm.user_ids || []).forEach(id => fd.append('user_ids[]', id));
+      (forwardForm.working_group_ids || []).forEach(id => fd.append('working_group_ids[]', id));
       fd.append('forwarding_notes', forwardForm.forwarding_notes || '');
       fd.append('annotated_file', annotatedFile);
       requestBody = fd;
     } else {
       requestBody = {
-        target_type: forwardForm.target_type,
-        target_department_id: forwardForm.target_type === 'DEPARTMENT' ? forwardForm.target_department_id : null,
-        target_office_id: forwardForm.target_type === 'OFFICE' ? forwardForm.target_office_id : null,
-        target_user_id: (forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER') ? (forwardForm.user_ids[0] || forwardForm.target_user_id) : null,
+        target_type: 'MULTIPLE',
+        department_ids: forwardForm.department_ids,
+        office_ids: forwardForm.office_ids,
         user_ids: forwardForm.user_ids,
-        target_working_group_id: forwardForm.target_type === 'WORKING_GROUP' ? forwardForm.target_working_group_id : null,
+        working_group_ids: forwardForm.working_group_ids,
         forwarding_notes: forwardForm.forwarding_notes || '',
       };
     }
@@ -6108,7 +5989,8 @@ const submitResponseDraftAction = async () => {
 };
 
 const responseReviewCandidateSearch = ref('');
-let responseReviewLastAutoPrefix = '';
+const myResponseQuickPhrases = ref([]);
+const savingResponseQuickPhrase = ref(false);
 
 const filteredResponseReviewCandidates = computed(() => {
   const list = availableResponseCandidates.value || [];
@@ -6134,70 +6016,79 @@ const currentResponseReviewQuickPhrases = computed(() => {
   if (reviewActionForm.action === 'RETURN') {
     return ['សូមពិនិត្យកែសម្រួលឡើងវិញ', 'សូមបំពេញព័ត៌មានបន្ថែម', 'សូមកែសម្រួលទម្រង់ និងខ្លឹមសារ'];
   }
-  return ['មេត្តាពិនិត្យ និងសម្រេច', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'បានពិនិត្យ និងឯកភាព', 'សម្រាប់ជ្រាប'];
+  return ['សូមគោរពជូនឯកឧត្តមអគ្គនាយក\nមេត្តាពិនិត្យ និងសម្រេច', 'បានពិនិត្យ និងឯកភាព', 'មេត្តាពិនិត្យ និងផ្តល់យោបល់', 'សម្រាប់ជ្រាប'];
 });
 
-const buildResponseSalutation = (recipient) => {
-  if (!recipient) return '';
-  const lvl = recipient.position?.level != null ? Number(recipient.position.level) : 99;
-  const rawTitle = (recipient.position?.title_kh || '').trim();
-  if (lvl <= 1 || (rawTitle.includes('អគ្គនាយក') && !rawTitle.includes('អគ្គនាយករង'))) {
-    return 'សូមគោរពជូនឯកឧត្តមអគ្គនាយក';
-  }
-  if (rawTitle) {
-    if (/^(ឯកឧត្តម|លោកជំទាវ|លោកស្រី|លោក|អ្នកនាង)/.test(rawTitle)) {
-      return `សូមគោរពជូន ${rawTitle}`;
-    }
-    if (lvl === 2) {
-      return `សូមគោរពជូន ឯកឧត្តម/លោកជំទាវ ${rawTitle}`;
-    }
-    return `សូមគោរពជូន លោក/លោកស្រី ${rawTitle}`;
-  }
-  return `សូមគោរពជូន ${recipient.name_kh || recipient.name || ''}`.trim();
-};
-
+// Strictly select 1 leader — NEVER auto-insert leader name/title into comment box
 const selectResponseReviewRecipient = (recipient) => {
   if (!recipient) return;
   reviewActionForm.forwarded_to_id = recipient.id;
-  const newPrefix = buildResponseSalutation(recipient);
-  const cur = (reviewActionForm.comment || '').trim();
-  let instruction = 'មេត្តាពិនិត្យ និងសម្រេច';
-  if (responseReviewLastAutoPrefix && cur.startsWith(responseReviewLastAutoPrefix)) {
-    const rest = cur.slice(responseReviewLastAutoPrefix.length).trim();
-    if (rest) instruction = rest;
-  } else if (cur && !cur.startsWith('សូមគោរពជូន')) {
-    instruction = cur;
-  }
-  responseReviewLastAutoPrefix = newPrefix;
-  reviewActionForm.comment = `${newPrefix}\n${instruction}`;
 };
 
 const applyResponseReviewQuickPhrase = (phrase) => {
-  if (reviewActionForm.action === 'FORWARD' && responseReviewLastAutoPrefix) {
-    reviewActionForm.comment = `${responseReviewLastAutoPrefix}\n${phrase}`;
-  } else {
-    reviewActionForm.comment = phrase;
+  reviewActionForm.comment = phrase;
+};
+
+const loadMyResponseQuickPhrases = async () => {
+  try {
+    const res = await apiGetMyQuickPhrases();
+    myResponseQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : [];
+  } catch (e) {
+    // non-fatal
+  }
+};
+
+const saveCurrentResponseQuickPhrase = async () => {
+  let phrase = (reviewActionForm.comment || '').trim();
+  if (!phrase) {
+    const result = await Swal.fire({
+      title: 'បង្កើតឃ្លាគំរូរហ័សផ្ទាល់ខ្លួន',
+      input: 'textarea',
+      inputPlaceholder: 'សូមវាយខ្លឹមសារមតិយោបល់ដែលលោកអ្នកចង់រក្សាទុកប្រើនៅលើកក្រោយ...',
+      showCancelButton: true,
+      confirmButtonText: 'រក្សាទុក',
+      cancelButtonText: 'បោះបង់',
+      inputValidator: (val) => (!val || !val.trim()) ? 'សូមបញ្ចូលខ្លឹមសារឃ្លាគំរូ!' : null,
+    });
+    if (!result.isConfirmed) return;
+    phrase = String(result.value || '').trim();
+  }
+  if (!phrase) return;
+
+  savingResponseQuickPhrase.value = true;
+  try {
+    const res = await apiSaveMyQuickPhrase(phrase);
+    myResponseQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : myResponseQuickPhrases.value;
+    Swal.fire({
+      icon: 'success',
+      title: 'បានរក្សាទុកឃ្លាគំរូ!',
+      timer: 1300,
+      showConfirmButton: false,
+      toast: true,
+      position: 'top-end',
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចរក្សាទុកឃ្លាគំរូបានឡើយ!' });
+  } finally {
+    savingResponseQuickPhrase.value = false;
+  }
+};
+
+const deleteSavedResponseQuickPhrase = async (idx) => {
+  try {
+    const res = await apiDeleteMyQuickPhrase(idx);
+    myResponseQuickPhrases.value = Array.isArray(res.data?.phrases) ? res.data.phrases : myResponseQuickPhrases.value.filter((_, i) => i !== idx);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'បរាជ័យ', text: err.response?.data?.message || 'មិនអាចលុបឃ្លាគំរូបានឡើយ!' });
   }
 };
 
 const onResponseReviewActionChange = (newAction) => {
   reviewActionForm.action = newAction;
-  if (newAction === 'DG_APPROVE') {
-    responseReviewLastAutoPrefix = '';
+  if (newAction === 'DG_APPROVE' && !reviewActionForm.comment) {
     reviewActionForm.comment = 'បានពិនិត្យ និងសម្រេចឯកភាព';
-  } else if (newAction === 'RETURN') {
-    responseReviewLastAutoPrefix = '';
-    reviewActionForm.comment = 'សូមពិនិត្យកែសម្រួលឡើងវិញ';
-  } else if (newAction === 'FORWARD') {
-    const selected = availableResponseCandidates.value.find(u => Number(u.id) === Number(reviewActionForm.forwarded_to_id));
-    if (selected) {
-      selectResponseReviewRecipient(selected);
-    } else if (availableResponseCandidates.value.length === 1) {
-      selectResponseReviewRecipient(availableResponseCandidates.value[0]);
-    } else {
-      responseReviewLastAutoPrefix = '';
-      reviewActionForm.comment = '';
-    }
+  } else if (newAction === 'FORWARD' && !reviewActionForm.forwarded_to_id && availableResponseCandidates.value.length === 1) {
+    selectResponseReviewRecipient(availableResponseCandidates.value[0]);
   }
 };
 
@@ -6211,7 +6102,6 @@ const openReviewResponseModal = async (doc) => {
   responseReviewStep.value = 'form';
   responseReviewWorkingHtml.value = '';
   responseReviewCandidateSearch.value = '';
-  responseReviewLastAutoPrefix = '';
   if (cleanupResponseReviewDraggable) {
     cleanupResponseReviewDraggable();
     cleanupResponseReviewDraggable = null;
@@ -6219,10 +6109,12 @@ const openReviewResponseModal = async (doc) => {
   reviewActionForm.action = isDg.value ? 'DG_APPROVE' : 'FORWARD';
   reviewActionForm.forwarded_to_id = '';
   reviewActionForm.response_number = doc.latest_response?.response_number || '';
-  reviewActionForm.comment = isDg.value ? 'បានពិនិត្យ និងសម្រេចឯកភាព' : '';
+  reviewActionForm.comment = '';
   reviewActionForm.embed_into_document = (doc.latest_response?.response_type !== 'LETTER');
   reviewActionForm.placement = 'SIDE_BY_SIDE_LEFT';
   reviewActionForm.sign_date = getShortKhmerDateString(new Date());
+
+  loadMyResponseQuickPhrases();
 
   if (doc.latest_response?.id) {
     try {

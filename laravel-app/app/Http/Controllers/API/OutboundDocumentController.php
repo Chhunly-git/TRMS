@@ -33,6 +33,103 @@ class OutboundDocumentController extends Controller
     }
 
     /**
+     * Helper: សង់ Query ឯកសារចូលដែលអ្នកប្រើប្រាស់មានសិទ្ធិមើលពិតប្រាកដ (រួមទាំង COMPLETED ជាឯកសារយោង)
+     */
+    protected function buildAccessibleInboundQuery(User $user, ?string $search = null)
+    {
+        $query = InboundDocument::accessibleByViewer($user)
+            ->whereNotIn('status', ['CANCELLED', 'RECEPTION_DRAFT']);
+
+        $search = trim((string) $search);
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('general_inbound_number', 'like', "%{$search}%")
+                  ->orWhere('dg_inbound_number', 'like', "%{$search}%")
+                  ->orWhere('title', 'like', "%{$search}%")
+                  ->orWhere('sender_organization', 'like', "%{$search}%");
+            });
+        }
+
+        return $query
+            ->orderBy('id', 'desc')
+            ->select(
+                'id',
+                'general_inbound_number',
+                'dg_inbound_number',
+                'title',
+                'received_date',
+                'sender_organization',
+                'status',
+                'dg_annotation',
+                'original_file_path',
+                'original_file_name',
+                'annotated_file_path',
+                'annotated_file_name'
+            );
+    }
+
+    /**
+     * Helper: ស្រង់ និងផ្ទៀងផ្ទាត់សិទ្ធិមើលលើបញ្ជី ID ឯកសារចូលភ្ជាប់ (គាំទ្រទាំង multi-select និង legacy single ID)
+     * ត្រឡប់ null ប្រសិនបើ Request មិនបានផ្ញើ field ទាំង ២ មកទេ
+     */
+    protected function resolveAndValidateInboundDocIds(Request $request, User $viewer, array $existingLinkedIds = []): ?array
+    {
+        $hasMulti = $request->has('inbound_document_ids');
+        $hasSingle = $request->has('inbound_document_id');
+
+        if (!$hasMulti && !$hasSingle) {
+            return null;
+        }
+
+        $rawIds = [];
+        if ($hasMulti) {
+            $val = $request->input('inbound_document_ids');
+            if (is_string($val)) {
+                $decoded = json_decode($val, true);
+                $val = is_array($decoded) ? $decoded : array_filter(explode(',', $val));
+            }
+            if (is_array($val)) {
+                $rawIds = $val;
+            }
+        } elseif ($hasSingle && $request->filled('inbound_document_id')) {
+            $rawIds = [$request->input('inbound_document_id')];
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $rawIds), fn($id) => $id > 0)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $existingSet = array_map('intval', $existingLinkedIds);
+        $newlyAddedIds = array_values(array_diff($ids, $existingSet));
+
+        if (!empty($newlyAddedIds)) {
+            $accessibleCount = InboundDocument::accessibleByViewer($viewer)
+                ->whereNotIn('status', ['CANCELLED', 'RECEPTION_DRAFT'])
+                ->whereIn('id', $newlyAddedIds)
+                ->count();
+
+            if ($accessibleCount !== count($newlyAddedIds)) {
+                abort(403, 'លោកអ្នកមិនមានសិទ្ធិភ្ជាប់ឯកសារចូលដែលខ្លួនពុំមានសិទ្ធិមើលឡើយ!');
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Helper: Sync តារាង pivot inbound_document_response_links តាមលំដាប់ order_index
+     */
+    protected function syncLinkedInboundDocuments(InboundDocumentResponse $response, array $ids): void
+    {
+        $syncPayload = [];
+        foreach (array_values($ids) as $idx => $inboundId) {
+            $syncPayload[(int) $inboundId] = ['order_index' => $idx];
+        }
+        $response->linkedInboundDocuments()->sync($syncPayload);
+    }
+
+    /**
      * 1. ជម្រើសសម្រាប់បង្កើតឯកសារចេញ / របាយការណ៍ / កំណត់បង្ហាញ (Options)
      */
     public function options(Request $request)
@@ -42,43 +139,9 @@ class OutboundDocumentController extends Controller
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
-        $userPosLevel = $user->position ? (int) $user->position->level : 99;
-        $viewerPosLevel = $userPosLevel;
-        $isDg = ($userPosLevel <= 1) || (strtoupper($user->level ?? '') === 'ADMIN');
-
-        // ឯកសារចូលដែលអាចជ្រើសរើសជាយោង/ឧបសម្ព័ន្ធ (លុះត្រាតែឯកសារនោះនៅក្នុងដៃរបស់ខ្លួន/ទទួលបានពីថ្នាក់លើមក)
-        $inboundDocsQuery = InboundDocument::whereNotIn('status', ['COMPLETED', 'CANCELLED', 'RECEPTION_DRAFT']);
-
-        if (!$isDg) {
-            $inboundDocsQuery->where(function ($q) use ($user, $userPosLevel) {
-                // 1. ចាត់ចែងផ្ទាល់ដល់មន្ត្រី
-                $q->where('target_user_id', $user->id)
-                  ->orWhereHas('assignments', fn($aq) => $aq->where('user_id', $user->id));
-
-                // 2. ចាត់ចែងដល់ការិយាល័យរបស់ខ្លួន
-                if ($user->office_id) {
-                    $q->orWhere('target_office_id', $user->office_id)
-                      ->orWhereHas('assignments', fn($aq) => $aq->where('office_id', $user->office_id));
-                }
-
-                // 3. ចាត់ចែងដល់នាយកដ្ឋាន
-                if ($user->department_id) {
-                    $q->orWhere('target_department_id', $user->department_id)
-                      ->orWhereHas('assignments', fn($aq) => $aq->where('department_id', $user->department_id));
-                }
-
-                // 4. ចាត់ចែងដល់ក្រុមការងារដែលខ្លួនជាសមាជិក ឬប្រធាន
-                $q->orWhereHas('assignments', function ($aq) use ($user) {
-                    $aq->whereNotNull('working_group_id')
-                       ->whereHas('workingGroup.members', fn($mq) => $mq->where('user_id', $user->id));
-                });
-            });
-        }
-
-        $inboundDocs = $inboundDocsQuery
-            ->orderBy('id', 'desc')
-            ->select('id', 'general_inbound_number', 'dg_inbound_number', 'title', 'received_date', 'sender_organization', 'status', 'dg_annotation')
-            ->limit(100)
+        // ឯកសារចូលដែលអ្នកប្រើប្រាស់មានសិទ្ធិមើលពិតប្រាកដ (Single Source of Truth ដូចទំព័រឯកសារចូល)
+        $inboundDocs = $this->buildAccessibleInboundQuery($user, $request->input('inbound_search'))
+            ->limit(50)
             ->get();
 
         $recipients = WorkflowRecipientService::allowedRecipients($user);
@@ -93,19 +156,38 @@ class OutboundDocumentController extends Controller
 
         $departments = \App\Models\Department::select('id', 'name_kh', 'name_en', 'code', 'abbreviation_kh')->get();
         $nextNumbersByDept = [];
+        $latestNumbersByDept = [];
+
+        // លិខិតផ្លូវការ (LETTER) ប្រើលេខរួមទាំងអង្គភាព មិនបែងចែកតាមនាយកដ្ឋានទេ
+        $globalLetterInfo = DocumentNumberService::getLatestNumberInfo($user, 'LETTER', 'GLOBAL', 0);
+
         foreach ($departments as $dept) {
+            // របាយការណ៍ (REPORT) និង កំណត់បង្ហាញ (SUBMISSION_NOTE) ប្រើលំដាប់លេខរួមគ្នាតាមនាយកដ្ឋាន
+            $reportNoteInfo = DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', $dept->id);
+
+            $latestNumbersByDept[$dept->id] = [
+                'REPORT' => $reportNoteInfo,
+                'SUBMISSION_NOTE' => $reportNoteInfo,
+                'LETTER' => $globalLetterInfo,
+            ];
             $nextNumbersByDept[$dept->id] = [
-                'REPORT' => DocumentNumberService::peekNextNumber($user, 'REPORT', 'DEPARTMENT', $dept->id),
-                'SUBMISSION_NOTE' => DocumentNumberService::peekNextNumber($user, 'SUBMISSION_NOTE', 'DEPARTMENT', $dept->id),
-                'LETTER' => DocumentNumberService::peekNextNumber($user, 'LETTER', 'DEPARTMENT', $dept->id),
+                'REPORT' => $reportNoteInfo['next_number'],
+                'SUBMISSION_NOTE' => $reportNoteInfo['next_number'],
+                'LETTER' => $globalLetterInfo['next_number'],
             ];
         }
 
         $defaultDeptId = $user->department_id ?: 1;
+        $defaultReportNote = DocumentNumberService::getLatestNumberInfo($user, 'REPORT', 'DEPARTMENT', $defaultDeptId);
+        $latestNumbers = $latestNumbersByDept[$defaultDeptId] ?? [
+            'REPORT' => $defaultReportNote,
+            'SUBMISSION_NOTE' => $defaultReportNote,
+            'LETTER' => $globalLetterInfo,
+        ];
         $nextNumbers = $nextNumbersByDept[$defaultDeptId] ?? [
-            'REPORT' => DocumentNumberService::peekNextNumber($user, 'REPORT', 'DEPARTMENT', 1),
-            'SUBMISSION_NOTE' => DocumentNumberService::peekNextNumber($user, 'SUBMISSION_NOTE', 'DEPARTMENT', 1),
-            'LETTER' => DocumentNumberService::peekNextNumber($user, 'LETTER', 'DEPARTMENT', 1),
+            'REPORT' => $latestNumbers['REPORT']['next_number'],
+            'SUBMISSION_NOTE' => $latestNumbers['SUBMISSION_NOTE']['next_number'],
+            'LETTER' => $globalLetterInfo['next_number'],
         ];
 
         return response()->json([
@@ -114,8 +196,119 @@ class OutboundDocumentController extends Controller
             'departments' => $departments,
             'my_working_groups' => $myWorkingGroups,
             'my_workflow_config' => $config,
+            'my_quick_phrases' => is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [],
             'next_numbers' => $nextNumbers,
             'next_numbers_by_dept' => $nextNumbersByDept,
+            'latest_numbers' => $latestNumbers,
+            'latest_numbers_by_dept' => $latestNumbersByDept,
+            'global_letter_number' => $globalLetterInfo,
+        ]);
+    }
+
+    /**
+     * 1A. ស្វែងរកឯកសារចូលដែលមានសិទ្ធិមើលសម្រាប់ភ្ជាប់ជាឧបសម្ព័ន្ធ (Server-Side Searchable Multi-Select)
+     */
+    public function inboundOptions(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $search = $request->input('search', '');
+        $limit = min(max((int) $request->input('limit', 40), 1), 100);
+
+        $docs = $this->buildAccessibleInboundQuery($user, $search)
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'inbound_documents' => $docs,
+        ]);
+    }
+
+    /**
+     * 1B. ទាញយកឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនរបស់អ្នកប្រើប្រាស់ (Personal Saved Quick Phrases)
+     */
+    public function getQuickPhrases(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $phrases = is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [];
+
+        return response()->json([
+            'phrases' => $phrases,
+        ]);
+    }
+
+    /**
+     * 1C. រក្សាទុកឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនថ្មី (Save Personal Quick Phrase)
+     */
+    public function saveQuickPhrase(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'phrase' => 'required|string|max:500',
+        ]);
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'សូមបញ្ចូលខ្លឹមសារឃ្លាគំរូឱ្យបានត្រឹមត្រូវ (អតិបរមា ៥០០ តួអក្សរ)!',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $phrase = trim((string) $request->input('phrase'));
+        if ($phrase === '') {
+            return response()->json(['message' => 'ខ្លឹមសារឃ្លាគំរូមិនអាចទទេបានឡើយ!'], 422);
+        }
+
+        $phrases = is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [];
+
+        if (!in_array($phrase, $phrases, true)) {
+            if (count($phrases) >= 30) {
+                return response()->json(['message' => 'លោកអ្នកអាចរក្សាទុកឃ្លាគំរូផ្ទាល់ខ្លួនបានអតិបរមា ៣០ ឃ្លាប៉ុណ្ណោះ!'], 422);
+            }
+            $phrases[] = $phrase;
+            $user->saved_quick_phrases = $phrases;
+            $user->save();
+        }
+
+        return response()->json([
+            'message' => 'បានរក្សាទុកឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនដោយជោគជ័យ!',
+            'phrases' => $phrases,
+        ]);
+    }
+
+    /**
+     * 1D. លុបឃ្លាគំរូរហ័សផ្ទាល់ខ្លួន (Delete Personal Quick Phrase by index)
+     */
+    public function deleteQuickPhrase($index, Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['message' => 'Unauthenticated'], 401);
+        }
+
+        $idx = (int) $index;
+        $phrases = is_array($user->saved_quick_phrases) ? array_values($user->saved_quick_phrases) : [];
+        if ($idx < 0 || $idx >= count($phrases)) {
+            return response()->json(['message' => 'រកមិនឃើញឃ្លាគំរូនេះឡើយ!'], 404);
+        }
+
+        array_splice($phrases, $idx, 1);
+        $user->saved_quick_phrases = array_values($phrases);
+        $user->save();
+
+        return response()->json([
+            'message' => 'បានលុបឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនដោយជោគជ័យ!',
+            'phrases' => $user->saved_quick_phrases,
         ]);
     }
 
@@ -131,10 +324,11 @@ class OutboundDocumentController extends Controller
 
         $tab = strtolower($request->input('tab', 'all')); // all, doing, in_progress, complete
         $viewerPosLevel = $user->position ? (int) $user->position->level : 99;
-        $isDg = ($viewerPosLevel <= 1) || (strtoupper($user->level ?? '') === 'ADMIN');
+        $isDg = ($viewerPosLevel <= 1);
 
         $baseQuery = InboundDocumentResponse::whereNull('parent_id')->with([
             'inboundDocument:id,general_inbound_number,dg_inbound_number,title,received_date,status,sender_organization,dg_annotation,original_file_path,original_file_name,annotated_file_path,annotated_file_name',
+            'linkedInboundDocuments:id,general_inbound_number,dg_inbound_number,title,received_date,status,sender_organization,dg_annotation,original_file_path,original_file_name,annotated_file_path,annotated_file_name',
             'draftedByUser:id,name,name_kh,email,position_id,department_id,office_id,profile_image',
             'draftedByUser.position:id,title_kh,level',
             'draftedByUser.department:id,name_kh',
@@ -149,6 +343,9 @@ class OutboundDocumentController extends Controller
             'approvals.forwardedTo:id,name,name_kh,position_id',
             'approvals.forwardedTo.position:id,title_kh,level',
             'attachedLetters',
+            'revisions:id,response_id,user_id,revision_number,revision_type,round_number,file_path,file_name,change_summary,created_at',
+            'revisions.user:id,name,name_kh,position_id',
+            'revisions.user.position:id,title_kh,level',
         ]);
 
         $query = clone $baseQuery;
@@ -161,7 +358,7 @@ class OutboundDocumentController extends Controller
             $query->where('status', 'APPROVED_BY_DG');
             $this->scopeAccessibleByViewer($query, $user);
         } elseif ($tab === 'in_progress') {
-            // Tab 2: In Progress (កំពុងដំណើរការ/បានឆ្លងបន្ត និងមិនទាន់ចប់ — រួមទាំង RETURNED ដែលអ្នកធ្លាប់ឆ្លងអាចតាមដាន)
+            // Tab 2: In Progress (កំពុងដំណើរការ/បានឆ្លងបន្ត និងមិនទាន់ចប់ — រួមទាំង RETURNED ដែលអ្នកធ្លាប់ឆ្លងអាចតាមដាន តែមិនស្ថិតលើដៃខ្លួន)
             $query->where(function ($q) use ($user) {
                 $q->where(function ($sub) use ($user) {
                     $sub->where('status', 'UNDER_REVIEW')
@@ -171,21 +368,33 @@ class OutboundDocumentController extends Controller
                         });
                 })->orWhere(function ($sub) use ($user) {
                     $sub->where('status', 'RETURNED')
-                        ->where('drafted_by', '!=', $user->id);
+                        ->where(function ($s2) use ($user) {
+                            $s2->where(function ($s3) use ($user) {
+                                $s3->whereNotNull('current_approver_id')
+                                   ->where('current_approver_id', '!=', $user->id);
+                            })->orWhere(function ($s3) use ($user) {
+                                $s3->whereNull('current_approver_id')
+                                   ->where('drafted_by', '!=', $user->id);
+                            });
+                        });
                 });
             });
             $this->scopeAccessibleByViewer($query, $user);
         } elseif ($tab === 'doing') {
             // Tab 1: Doing (ត្រូវធ្វើ / កំពុងរៀបចំ / ត្រូវពិនិត្យ)
-            // 1. Current reviewer waiting to review
-            // 2. Or drafter with DRAFT or RETURNED
+            // 1. Current custodian waiting to review (UNDER_REVIEW) or fix/handle returned doc (RETURNED)
+            // 2. Or drafter with DRAFT (or legacy RETURNED with null current_approver_id)
             $query->where(function ($q) use ($user) {
                 $q->where(function ($sub) use ($user) {
                     $sub->where('current_approver_id', $user->id)
-                        ->where('status', 'UNDER_REVIEW');
+                        ->whereIn('status', ['UNDER_REVIEW', 'RETURNED']);
                 })->orWhere(function ($sub) use ($user) {
                     $sub->where('drafted_by', $user->id)
-                        ->whereIn('status', ['DRAFT', 'RETURNED']);
+                        ->where('status', 'DRAFT');
+                })->orWhere(function ($sub) use ($user) {
+                    $sub->where('drafted_by', $user->id)
+                        ->where('status', 'RETURNED')
+                        ->whereNull('current_approver_id');
                 });
             });
         } else {
@@ -228,9 +437,11 @@ class OutboundDocumentController extends Controller
 
         $doingCount = InboundDocumentResponse::whereNull('parent_id')->where(function ($q) use ($user) {
             $q->where(function ($sub) use ($user) {
-                $sub->where('current_approver_id', $user->id)->where('status', 'UNDER_REVIEW');
+                $sub->where('current_approver_id', $user->id)->whereIn('status', ['UNDER_REVIEW', 'RETURNED']);
             })->orWhere(function ($sub) use ($user) {
-                $sub->where('drafted_by', $user->id)->whereIn('status', ['DRAFT', 'RETURNED']);
+                $sub->where('drafted_by', $user->id)->where('status', 'DRAFT');
+            })->orWhere(function ($sub) use ($user) {
+                $sub->where('drafted_by', $user->id)->where('status', 'RETURNED')->whereNull('current_approver_id');
             });
         })->count();
 
@@ -243,7 +454,15 @@ class OutboundDocumentController extends Controller
                     });
             })->orWhere(function ($sub) use ($user) {
                 $sub->where('status', 'RETURNED')
-                    ->where('drafted_by', '!=', $user->id);
+                    ->where(function ($s2) use ($user) {
+                        $s2->where(function ($s3) use ($user) {
+                            $s3->whereNotNull('current_approver_id')
+                               ->where('current_approver_id', '!=', $user->id);
+                        })->orWhere(function ($s3) use ($user) {
+                            $s3->whereNull('current_approver_id')
+                               ->where('drafted_by', '!=', $user->id);
+                        });
+                    });
             });
         });
         $inProgressCount = $this->scopeAccessibleByViewer($inProgressQuery, $user)->count();
@@ -277,12 +496,20 @@ class OutboundDocumentController extends Controller
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
+        $viewer->loadMissing('position');
+        if ($viewer->position && (int) $viewer->position->level === 1) {
+            return response()->json([
+                'message' => 'គណនីឯកឧត្តមអគ្គនាយកមិនមានតម្រូវការបង្កើតឯកសារចេញទេ!',
+            ], 403);
+        }
+
         $isDraft = filter_var($request->input('is_draft', false), FILTER_VALIDATE_BOOLEAN);
 
         $formatVersionInput = (int) $request->input('format_version', 1);
 
         $rules = [
             'inbound_document_id' => 'nullable|exists:inbound_documents,id',
+            'inbound_document_ids' => 'nullable',
             'response_type' => 'required|in:REPORT,SUBMISSION_NOTE,LETTER',
             'response_number' => 'nullable|string|max:100',
             'format_version' => 'nullable|integer|in:1,2,3',
@@ -301,8 +528,8 @@ class OutboundDocumentController extends Controller
             'sign_title' => 'nullable|string|max:255',
             'sign_name' => 'nullable|string|max:255',
             'response_file' => $formatVersionInput === 3
-                ? 'required|file|mimes:pdf,jpg,jpeg,png|max:25600'
-                : 'nullable|file|max:25600',
+                ? 'required|file|mimes:pdf,jpg,jpeg,png|max:51200'
+                : 'nullable|file|max:51200',
             'comment' => 'nullable|string',
         ];
 
@@ -318,7 +545,9 @@ class OutboundDocumentController extends Controller
             ], 422);
         }
 
-        $response = DB::transaction(function () use ($request, $viewer, $isDraft) {
+        $linkedInboundIds = $this->resolveAndValidateInboundDocIds($request, $viewer) ?? [];
+
+        $response = DB::transaction(function () use ($request, $viewer, $isDraft, $linkedInboundIds) {
             $filePath = null;
             $fileName = null;
             if ($request->hasFile('response_file')) {
@@ -327,8 +556,10 @@ class OutboundDocumentController extends Controller
                 $filePath = StorageService::store($file, 'inbound_documents/responses');
             }
 
-            $inboundDocId = $request->input('inbound_document_id') ? (int) $request->input('inbound_document_id') : null;
-            $inboundDoc = $inboundDocId ? InboundDocument::find($inboundDocId) : null;
+            $inboundDocId = $linkedInboundIds[0] ?? null;
+            $linkedInboundDocs = !empty($linkedInboundIds)
+                ? InboundDocument::whereIn('id', $linkedInboundIds)->get()
+                : collect();
 
             $responseType = $request->input('response_type', 'REPORT');
             $responseTypeKh = match ($responseType) {
@@ -374,12 +605,12 @@ class OutboundDocumentController extends Controller
                 $parsedSeq = DocumentNumberService::parseSequenceNumber($responseNumber);
                 if ($parsedSeq !== null) {
                     $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
-                    $abbr = DocumentNumberService::getUnitAbbr($issuingUnitType, $issuingUnitId);
+                    $abbr = strtoupper($responseType) === 'LETTER'
+                        ? null
+                        : DocumentNumberService::getUnitAbbr($issuingUnitType, $issuingUnitId);
                     $numberSeq = $parsedSeq;
                     $numberYear = $yearKhmer;
                     $numberSuffix = $abbr;
-
-                    DocumentNumberService::syncCounterWithManualNumber($issuingUnitType, $issuingUnitId, $yearKhmer, $responseType, $parsedSeq);
                 }
             }
 
@@ -432,8 +663,11 @@ class OutboundDocumentController extends Controller
                 $createData['current_stage'] = 'OFFICE';
 
                 $resp = InboundDocumentResponse::create($createData);
+                if (!empty($linkedInboundIds)) {
+                    $this->syncLinkedInboundDocuments($resp, $linkedInboundIds);
+                }
 
-                // Record Revision 1
+                // Record Revision 1 (មិនរក្សាទុក file_path លើជំហានបង្កើតទេ — រក្សាទុក PDF កំណែមុនតែពេលថ្នាក់ដឹកនាំ RETURN ប៉ុណ្ណោះ)
                 \App\Models\InboundDocumentResponseRevision::create([
                     'response_id' => $resp->id,
                     'user_id' => $viewer->id,
@@ -445,15 +679,19 @@ class OutboundDocumentController extends Controller
                     'sign_title' => $resp->sign_title,
                     'sign_name' => $resp->sign_name,
                     'change_summary' => 'បង្កើតសេចក្តីព្រាង (Draft)',
+                    'file_path' => null,
+                    'file_name' => null,
+                    'revision_type' => $resp->file_path ? 'INITIAL' : 'CONTENT_EDIT',
+                    'round_number' => 1,
                 ]);
 
-                if ($inboundDoc) {
+                foreach ($linkedInboundDocs as $linkedDoc) {
                     InboundDocumentMovement::create([
-                        'inbound_document_id' => $inboundDoc->id,
+                        'inbound_document_id' => $linkedDoc->id,
                         'user_id' => $viewer->id,
                         'action' => 'RESPONSE_DRAFTED',
-                        'from_status' => $inboundDoc->status,
-                        'to_status' => $inboundDoc->status,
+                        'from_status' => $linkedDoc->status,
+                        'to_status' => $linkedDoc->status,
                         'comment' => "បានរក្សាទុកសេចក្តីព្រាង{$responseTypeKh} ៖ {$resp->title}",
                     ]);
                 }
@@ -488,8 +726,11 @@ class OutboundDocumentController extends Controller
             $createData['submitted_at'] = Carbon::now();
 
             $resp = InboundDocumentResponse::create($createData);
+            if (!empty($linkedInboundIds)) {
+                $this->syncLinkedInboundDocuments($resp, $linkedInboundIds);
+            }
 
-            // Record Revision 1
+            // Record Revision 1 (មិនរក្សាទុក file_path លើជំហានដាក់ស្នើដំបូងទេ — រក្សាទុក PDF កំណែមុនតែពេល RETURN ប៉ុណ្ណោះ)
             \App\Models\InboundDocumentResponseRevision::create([
                 'response_id' => $resp->id,
                 'user_id' => $viewer->id,
@@ -501,6 +742,10 @@ class OutboundDocumentController extends Controller
                 'sign_title' => $resp->sign_title,
                 'sign_name' => $resp->sign_name,
                 'change_summary' => 'បង្កើត និងដាក់ស្នើដំបូង (Original Submission)',
+                'file_path' => null,
+                'file_name' => null,
+                'revision_type' => $resp->file_path ? 'INITIAL' : 'CONTENT_EDIT',
+                'round_number' => 1,
             ]);
 
             $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
@@ -520,18 +765,21 @@ class OutboundDocumentController extends Controller
                 'forwarded_to_id' => $targetReviewer->id,
             ]);
 
-            if ($inboundDoc) {
-                $inboundDoc->update([
-                    'status' => 'IN_RESPONSE_PROGRESS',
-                    'is_response_required' => true,
-                ]);
+            foreach ($linkedInboundDocs as $linkedDoc) {
+                $prevStatus = $linkedDoc->status;
+                if (!in_array($prevStatus, ['COMPLETED', 'CANCELLED'], true)) {
+                    $linkedDoc->update([
+                        'status' => 'IN_RESPONSE_PROGRESS',
+                        'is_response_required' => true,
+                    ]);
+                }
 
                 InboundDocumentMovement::create([
-                    'inbound_document_id' => $inboundDoc->id,
+                    'inbound_document_id' => $linkedDoc->id,
                     'user_id' => $viewer->id,
                     'action' => 'RESPONSE_SUBMITTED',
-                    'from_status' => $inboundDoc->status,
-                    'to_status' => 'IN_RESPONSE_PROGRESS',
+                    'from_status' => $prevStatus,
+                    'to_status' => $linkedDoc->status,
                     'comment' => "បានដាក់ស្នើ{$responseTypeKh} ៖ {$resp->title} ទៅកាន់ " . ($targetReviewer->name_kh ?? $targetReviewer->name),
                 ]);
             }
@@ -550,9 +798,19 @@ class OutboundDocumentController extends Controller
             return $resp;
         });
 
+        // ធ្វើសមកាលកម្ម counter តាមលេខធំចុងក្រោយគេពិតប្រាកដក្រោយរក្សាទុកជោគជ័យ
+        if ($response->number_seq !== null) {
+            DocumentNumberService::resyncCounter(
+                $response->issuing_unit_type ?? 'DEPARTMENT',
+                (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1)),
+                (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year),
+                $response->response_type ?? 'REPORT'
+            );
+        }
+
         return response()->json([
             'message' => $isDraft ? 'បានរក្សាទុកសេចក្តីព្រាងដោយជោគជ័យ!' : 'បានដាក់ស្នើឆ្លងលិខិតទៅកាន់ថ្នាក់ដឹកនាំដោយជោគជ័យ!',
-            'data' => $response->load(['draftedByUser', 'currentApprover', 'inboundDocument']),
+            'data' => $response->load(['draftedByUser', 'currentApprover', 'inboundDocument', 'linkedInboundDocuments']),
         ]);
     }
 
@@ -575,6 +833,7 @@ class OutboundDocumentController extends Controller
 
         $response = InboundDocumentResponse::with([
             'inboundDocument:id,general_inbound_number,dg_inbound_number,title,received_date,status,sender_organization,dg_annotation,original_file_path,original_file_name,annotated_file_path,annotated_file_name',
+            'linkedInboundDocuments:id,general_inbound_number,dg_inbound_number,title,received_date,status,sender_organization,dg_annotation,original_file_path,original_file_name,annotated_file_path,annotated_file_name',
             'draftedByUser:id,name,name_kh,email,position_id,department_id,office_id,profile_image',
             'draftedByUser.position:id,title_kh,level',
             'draftedByUser.department:id,name_kh',
@@ -607,6 +866,10 @@ class OutboundDocumentController extends Controller
                 'sign_title' => $response->sign_title,
                 'sign_name' => $response->sign_name,
                 'change_summary' => 'បង្កើតសេចក្តីព្រាងដើម (Original Draft)',
+                'file_path' => null,
+                'file_name' => null,
+                'revision_type' => $response->file_path ? 'INITIAL' : 'CONTENT_EDIT',
+                'round_number' => 1,
                 'created_at' => $response->created_at,
             ]);
             $response->load(['revisions.user:id,name,name_kh,position_id', 'revisions.user.position:id,title_kh,level']);
@@ -634,13 +897,18 @@ class OutboundDocumentController extends Controller
         $isDg = ($viewerPosLevel <= 1);
         $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
         $isCurrentApprover = ((int) $response->current_approver_id === (int) $viewer->id && $response->status === 'UNDER_REVIEW');
+        $isReturnedCustodian = ($response->status === 'RETURNED' && (
+            (int) $response->current_approver_id === (int) $viewer->id
+            || (empty($response->current_approver_id) && $isDrafter)
+        ));
 
         if (in_array($response->status, ['APPROVED_BY_DG', 'COMPLETED', 'CANCELLED'], true)) {
             return response()->json(['message' => 'ឯកសារត្រូវបានអនុម័ត ឬបញ្ចប់រួចរាល់ មិនអាចកែប្រែបានឡើយ!'], 403);
         }
 
-        // អាចកែប្រែបានលុះត្រាតែឯកសារស្ថិតនៅលើដៃខ្លួនប៉ុណ្ណោះ (Drafter ពេល DRAFT/RETURNED ឬ Current Approver ពេល UNDER_REVIEW)
-        $canEdit = ($isDrafter && in_array($response->status, ['DRAFT', 'RETURNED'], true))
+        // អាចកែប្រែបានលុះត្រាតែឯកសារស្ថិតនៅលើដៃខ្លួនប៉ុណ្ណោះ (Drafter ពេល DRAFT, អ្នកទទួលពេល RETURNED, ឬ Current Approver ពេល UNDER_REVIEW)
+        $canEdit = ($isDrafter && $response->status === 'DRAFT')
+            || $isReturnedCustodian
             || $isCurrentApprover;
 
         if (!$canEdit) {
@@ -654,6 +922,7 @@ class OutboundDocumentController extends Controller
 
         $rules = [
             'inbound_document_id' => 'nullable|exists:inbound_documents,id',
+            'inbound_document_ids' => 'nullable',
             'response_type' => 'required|in:REPORT,SUBMISSION_NOTE,LETTER',
             'response_number' => 'nullable|string|max:100',
             'format_version' => 'nullable|integer|in:1,2,3',
@@ -671,12 +940,12 @@ class OutboundDocumentController extends Controller
             'content' => 'nullable|string',
             'sign_title' => 'nullable|string|max:255',
             'sign_name' => 'nullable|string|max:255',
-            'response_file' => 'nullable|file|max:25600',
+            'response_file' => 'nullable|file|max:51200',
             'comment' => 'nullable|string',
             'change_summary' => 'nullable|string|max:500',
         ];
 
-        if (!$isDraft && $isDrafter && !$response->current_approver_id) {
+        if (!$isDraft && (($isDrafter && $response->status === 'DRAFT') || $isReturnedCustodian)) {
             $rules['forwarded_to_id'] = 'required|exists:users,id';
         }
 
@@ -688,20 +957,33 @@ class OutboundDocumentController extends Controller
             ], 422);
         }
 
-        $updated = DB::transaction(function () use ($request, $viewer, $response, $isDraft, $isDrafter, $isCurrentApprover, $isDg, $viewerPosLevel) {
+        $existingLinkedIds = $response->linkedInboundDocuments()->pluck('inbound_documents.id')->all();
+        if (empty($existingLinkedIds) && $response->inbound_document_id) {
+            $existingLinkedIds = [(int) $response->inbound_document_id];
+        }
+        $resolvedInboundIds = $this->resolveAndValidateInboundDocIds($request, $viewer, $existingLinkedIds);
+
+        $oldUnitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+        $oldUnitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
+        $oldRespType = $response->response_type ?? 'REPORT';
+        $oldYear = (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
+
+        $updated = DB::transaction(function () use ($request, $viewer, $response, $isDraft, $isDrafter, $isCurrentApprover, $isReturnedCustodian, $isDg, $viewerPosLevel, $resolvedInboundIds) {
             $oldContent = $response->content;
             $oldTitle = $response->title;
             $oldRef = $response->reference_note;
+            $wasReturned = ($response->status === 'RETURNED');
+            $currentRound = $this->getCurrentRoundNumber($response);
 
+            $oldFilePath = $response->file_path;
             $filePath = $response->file_path;
             $fileName = $response->file_name;
             if ($request->hasFile('response_file')) {
-                if ($filePath && StorageService::exists($filePath)) {
-                    StorageService::delete($filePath);
-                }
                 $file = $request->file('response_file');
                 $fileName = $file->getClientOriginalName();
                 $filePath = StorageService::store($file, 'inbound_documents/responses');
+                // លុបឯកសារចាស់ពី MinIO លុះត្រាតែវាមិនមែនជា PDF កំណែបញ្ជូនត្រឡប់ (RETURN_MARKUP) ដែលត្រូវការពារទុក!
+                $this->deleteFileIfNotProtected($response->id, $oldFilePath, $filePath);
             }
 
             $responseType = $request->input('response_type', $response->response_type);
@@ -737,12 +1019,16 @@ class OutboundDocumentController extends Controller
                         $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
                         $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
                         $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
-                        $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
+                        $abbr = strtoupper($responseType) === 'LETTER'
+                            ? null
+                            : DocumentNumberService::getUnitAbbr($unitType, $unitId);
                         $updateData['number_seq'] = $parsedSeq;
                         $updateData['number_year'] = $yearKhmer;
                         $updateData['number_suffix'] = $abbr;
-
-                        DocumentNumberService::syncCounterWithManualNumber($unitType, $unitId, $yearKhmer, $responseType, $parsedSeq);
+                    } else {
+                        $updateData['number_seq'] = null;
+                        $updateData['number_year'] = null;
+                        $updateData['number_suffix'] = null;
                     }
                 }
             }
@@ -783,8 +1069,8 @@ class OutboundDocumentController extends Controller
                 $updateData['content'] = (new DocumentRenderService())->renderHtml($dummyModel);
             }
 
-            if ($request->has('inbound_document_id')) {
-                $updateData['inbound_document_id'] = $request->input('inbound_document_id') ? (int) $request->input('inbound_document_id') : null;
+            if ($resolvedInboundIds !== null) {
+                $updateData['inbound_document_id'] = $resolvedInboundIds[0] ?? null;
             }
 
             // Record Revision when content/title/ref/file changed
@@ -806,8 +1092,11 @@ class OutboundDocumentController extends Controller
             if ($hasChanged) {
                 $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
                 $roleLabel = $isDrafter ? 'អ្នករៀបចំ' : ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
+                $roundKh = DocumentNumberService::toKhmerDigits($currentRound);
                 $defaultSummary = $uploadedNewFile
-                    ? "{$roleLabel} ({$viewer->name_kh}) បានបង្ហោះឯកសារ PDF កំណែថ្មី ({$fileName})"
+                    ? ($wasReturned
+                        ? "{$roleLabel} ({$viewer->name_kh}) បានបង្ហោះឯកសារ PDF កែសម្រួលថ្មី (ជុំទី {$roundKh}) ({$fileName})"
+                        : "{$roleLabel} ({$viewer->name_kh}) បានបង្ហោះឯកសារ PDF កំណែថ្មី ({$fileName})")
                     : "{$roleLabel} ({$viewer->name_kh}) បានកែសម្រួលខ្លឹមសារ";
                 $summary = $request->input('change_summary') ?: $defaultSummary;
 
@@ -822,6 +1111,10 @@ class OutboundDocumentController extends Controller
                     'sign_title' => $updateData['sign_title'],
                     'sign_name' => $updateData['sign_name'],
                     'change_summary' => $summary,
+                    'file_path' => null,
+                    'file_name' => null,
+                    'revision_type' => $uploadedNewFile ? 'REVISED_UPLOAD' : 'CONTENT_EDIT',
+                    'round_number' => $currentRound,
                 ]);
 
                 \App\Models\InboundDocumentResponseApproval::create([
@@ -829,21 +1122,30 @@ class OutboundDocumentController extends Controller
                     'user_id' => $viewer->id,
                     'action' => 'EDIT',
                     'stage' => $response->current_stage,
-                    'comment' => "បានកែសម្រួលខ្លឹមសារ{$responseTypeKh} (កំណែទី " . ($latestRevNum + 1) . ")",
+                    'comment' => $uploadedNewFile
+                        ? "បានបង្ហោះឯកសារ PDF កែសម្រួលថ្មី (កំណែទី " . ($latestRevNum + 1) . ")"
+                        : "បានកែសម្រួលខ្លឹមសារ{$responseTypeKh} (កំណែទី " . ($latestRevNum + 1) . ")",
                     'forwarded_to_id' => $response->current_approver_id,
                 ]);
             }
 
-            if ($isDraft && $isDrafter) {
-                $updateData['status'] = 'DRAFT';
+            if ($isDraft && ($isDrafter || $isReturnedCustodian)) {
+                // កុំទម្លាក់ស្ថានភាព RETURNED ទៅ DRAFT (ឯកជន) ដើម្បីកុំឱ្យបាត់ដានពីតារាងថ្នាក់ដឹកនាំដែលបានបញ្ជូនត្រឡប់
+                $updateData['status'] = ($response->status === 'RETURNED') ? 'RETURNED' : 'DRAFT';
                 $updateData['current_approver_id'] = $viewer->id;
                 $response->update($updateData);
+                if ($resolvedInboundIds !== null) {
+                    $this->syncLinkedInboundDocuments($response, $resolvedInboundIds);
+                }
                 return $response;
             }
 
             // If approver editing while UNDER_REVIEW and not selecting a forward target:
             if ($isCurrentApprover && !$request->filled('forwarded_to_id')) {
                 $response->update($updateData);
+                if ($resolvedInboundIds !== null) {
+                    $this->syncLinkedInboundDocuments($response, $resolvedInboundIds);
+                }
                 return $response;
             }
 
@@ -851,6 +1153,10 @@ class OutboundDocumentController extends Controller
             if ($request->filled('forwarded_to_id')) {
                 $targetReviewer = User::with('position')->findOrFail($request->input('forwarded_to_id'));
                 WorkflowRecipientService::validateForward($viewer, $targetReviewer, $response);
+
+                // Single Trigger: Assign official number if Unit Head forwards outside issuing unit
+                $assignedNumber = DocumentNumberService::assign($response, $viewer, $targetReviewer);
+                $assignedNotice = $assignedNumber ? " (បានចុះលេខផ្លូវការ៖ {$assignedNumber})" : '';
 
                 $reviewerLevel = $targetReviewer->position ? (int) $targetReviewer->position->level : 99;
 
@@ -867,6 +1173,11 @@ class OutboundDocumentController extends Controller
                 $updateData['submitted_at'] = Carbon::now();
 
                 $response->update($updateData);
+                $response->attachedLetters()->update([
+                    'status' => 'UNDER_REVIEW',
+                    'current_approver_id' => $targetReviewer->id,
+                    'current_stage' => $stage,
+                ]);
 
                 $viewerStage = match (true) {
                     $viewerPosLevel === 1 => 'DG',
@@ -875,12 +1186,17 @@ class OutboundDocumentController extends Controller
                     default => 'OFFICE',
                 };
 
+                $roundKh = DocumentNumberService::toKhmerDigits($currentRound);
+                $defaultForwardComment = ($isDrafter && $wasReturned)
+                    ? "បានកែសម្រួល{$responseTypeKh} និងដាក់ស្នើឆ្លងសារដើមឡើងវិញ (ជុំទី {$roundKh})"
+                    : "បានកែសម្រួល និងចារឆ្លងបន្ត{$responseTypeKh}";
+
                 InboundDocumentResponseApproval::create([
                     'response_id' => $response->id,
                     'user_id' => $viewer->id,
                     'action' => $isDrafter ? 'SUBMIT' : 'FORWARD',
                     'stage' => $viewerStage,
-                    'comment' => $request->input('comment', "បានកែសម្រួល និងចារឆ្លងបន្ត{$responseTypeKh}"),
+                    'comment' => ($request->input('comment') ?: $defaultForwardComment) . $assignedNotice,
                     'forwarded_to_id' => $targetReviewer->id,
                 ]);
 
@@ -908,6 +1224,10 @@ class OutboundDocumentController extends Controller
                 }
             }
 
+            if ($resolvedInboundIds !== null) {
+                $this->syncLinkedInboundDocuments($response, $resolvedInboundIds);
+            }
+
             $attInput = $request->input('attached_letters');
             if (is_string($attInput)) {
                 $attInput = json_decode($attInput, true);
@@ -919,9 +1239,19 @@ class OutboundDocumentController extends Controller
             return $response;
         });
 
+        // ធ្វើសមកាលកម្ម counter ឡើងវិញតាម MAX(number_seq) ពិតប្រាកដ
+        $newUnitType = $updated->issuing_unit_type ?? 'DEPARTMENT';
+        $newUnitId = (int) ($updated->issuing_unit_id ?: ($updated->department_id ?: 1));
+        $newRespType = $updated->response_type ?? 'REPORT';
+        $newYear = (int) ($updated->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
+        DocumentNumberService::resyncCounter($newUnitType, $newUnitId, $newYear, $newRespType);
+        if ($oldUnitType !== $newUnitType || $oldUnitId !== $newUnitId || $oldRespType !== $newRespType || $oldYear !== $newYear) {
+            DocumentNumberService::resyncCounter($oldUnitType, $oldUnitId, $oldYear, $oldRespType);
+        }
+
         return response()->json([
             'message' => $isDraft ? 'បានរក្សាទុកសេចក្តីព្រាងដោយជោគជ័យ!' : 'បានកែសម្រួល និងរក្សាទុកដោយជោគជ័យ!',
-            'data' => $updated->load(['draftedByUser', 'currentApprover', 'inboundDocument', 'revisions.user.position']),
+            'data' => $updated->load(['draftedByUser', 'currentApprover', 'inboundDocument', 'linkedInboundDocuments', 'revisions.user.position']),
         ]);
     }
 
@@ -1182,10 +1512,13 @@ class OutboundDocumentController extends Controller
         $validator = Validator::make($request->all(), [
             'action' => 'required|in:FORWARD,RETURN,DG_APPROVE,HOLD',
             'forwarded_to_id' => 'required_if:action,FORWARD|nullable|exists:users,id',
-            'comment' => 'nullable|string',
+            'return_to_user_id' => 'nullable|exists:users,id',
+            'comment' => 'required_if:action,RETURN|nullable|string',
             'response_number' => 'nullable|string|max:100',
             'content' => 'nullable|string',
-            'annotated_file' => 'nullable|file|max:25600',
+            'annotated_file' => 'nullable|file|max:51200',
+        ], [
+            'comment.required_if' => 'សូមបញ្ចូលមូលហេតុ ឬចំណុចដែលត្រូវកែសម្រួលមុនពេលបញ្ជូនត្រឡប់!',
         ]);
 
         if ($validator->fails()) {
@@ -1206,7 +1539,12 @@ class OutboundDocumentController extends Controller
             $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
             $isDg = ($viewerPosLevel <= 1); // Strictly DG position (level 1), ADMIN is not DG
 
-            if ($response->status !== 'UNDER_REVIEW') {
+            $isDrafter = ((int) $response->drafted_by === (int) $viewer->id);
+            $canReviewReturnedAsIntermediate = ($response->status === 'RETURNED'
+                && (int) $response->current_approver_id === (int) $viewer->id
+                && !$isDrafter);
+
+            if ($response->status !== 'UNDER_REVIEW' && !$canReviewReturnedAsIntermediate) {
                 return response()->json(['message' => 'លិខិតនេះមិនស្ថិតក្នុងការពិនិត្យឆ្លងឡើយ!'], 400);
             }
 
@@ -1224,53 +1562,67 @@ class OutboundDocumentController extends Controller
                     }
                     $response->response_number = $manualNum;
                     $parsedSeq = DocumentNumberService::parseSequenceNumber($manualNum);
+                    $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
+                    $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
+                    $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
                     if ($parsedSeq !== null) {
-                        $yearKhmer = Carbon::now('Asia/Phnom_Penh')->year;
-                        $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
-                        $unitId = (int) ($response->issuing_unit_id ?: $response->department_id);
-                        $abbr = DocumentNumberService::getUnitAbbr($unitType, $unitId);
+                        $abbr = strtoupper($response->response_type ?? 'REPORT') === 'LETTER'
+                            ? null
+                            : DocumentNumberService::getUnitAbbr($unitType, $unitId);
                         $response->number_seq = $parsedSeq;
                         $response->number_year = $yearKhmer;
                         $response->number_suffix = $abbr;
-
-                        DocumentNumberService::syncCounterWithManualNumber($unitType, $unitId, $yearKhmer, $response->response_type, $parsedSeq);
+                    } else {
+                        $response->number_seq = null;
+                        $response->number_year = null;
+                        $response->number_suffix = null;
                     }
                     $response->save();
+                    DocumentNumberService::resyncCounter($unitType, $unitId, $yearKhmer, $response->response_type ?? 'REPORT');
                 }
             }
 
-            // If approver annotated directly on uploaded PDF: replace single cumulative file_path (delete old intermediate PDF)
-            if ($action !== 'RETURN' && $request->hasFile('annotated_file')) {
+            // 2A: If approver annotated/marked up directly on uploaded PDF
+            // រក្សាទុក PDF កំណែមុនតែពេលថ្នាក់ដឹកនាំ RETURN ប៉ុណ្ណោះ — ជំហាន FORWARD/DG_APPROVE ជំនួស Active PDF តែ ១ ហើយលុបឯកសារបណ្តោះអាសន្នចោល
+            if ($request->hasFile('annotated_file')) {
                 $oldFilePath = $response->file_path;
+                $currentRound = $this->getCurrentRoundNumber($response);
+
                 $file = $request->file('annotated_file');
                 $newFileName = $file->getClientOriginalName();
                 $newFilePath = StorageService::store($file, 'inbound_documents/responses');
 
-                if ($oldFilePath && StorageService::exists($oldFilePath)) {
-                    StorageService::delete($oldFilePath);
-                }
+                // លុបឯកសារចាស់ពី MinIO លុះត្រាតែវាមិនមែនជា PDF កំណែ RETURN_MARKUP ដែលត្រូវការពារទុក
+                $this->deleteFileIfNotProtected($response->id, $oldFilePath, $newFilePath);
 
                 $response->file_path = $newFilePath;
                 $response->file_name = $newFileName;
                 $response->save();
 
-                $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
-                $roleLabel = ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
-                $viewerName = $viewer->name_kh ?: $viewer->name;
-                $summary = "{$roleLabel} ({$viewerName}) បានដាក់មតិយោបល់ និងហត្ថលេខាលើ PDF";
+                if ($action === 'RETURN') {
+                    $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
+                    $roleLabel = ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
+                    $viewerName = $viewer->name_kh ?: $viewer->name;
+                    $returnNoteSnippet = trim((string) $comment);
+                    $summary = "{$roleLabel} ({$viewerName}) បានគូសណែនាំកែសម្រួលលើ PDF និងបញ្ជូនត្រឡប់" . ($returnNoteSnippet !== '' ? " ៖ {$returnNoteSnippet}" : '');
 
-                \App\Models\InboundDocumentResponseRevision::create([
-                    'response_id' => $response->id,
-                    'user_id' => $viewer->id,
-                    'revision_number' => $latestRevNum + 1,
-                    'title' => $response->title,
-                    'header_organization' => $response->header_organization,
-                    'reference_note' => $response->reference_note,
-                    'content' => null,
-                    'sign_title' => $response->sign_title,
-                    'sign_name' => $response->sign_name,
-                    'change_summary' => $summary,
-                ]);
+                    \App\Models\InboundDocumentResponseRevision::create([
+                        'response_id' => $response->id,
+                        'user_id' => $viewer->id,
+                        'revision_number' => $latestRevNum + 1,
+                        'title' => $response->title,
+                        'header_organization' => $response->header_organization,
+                        'reference_note' => $response->reference_note,
+                        'content' => null,
+                        'sign_title' => $response->sign_title,
+                        'sign_name' => $response->sign_name,
+                        'change_summary' => $summary,
+                        'file_path' => $newFilePath,
+                        'file_name' => $newFileName,
+                        'revision_type' => 'RETURN_MARKUP',
+                        'round_number' => $currentRound,
+                    ]);
+                }
             }
 
             // If approver attached / updated report content with their opinion & signature
@@ -1361,21 +1713,87 @@ class OutboundDocumentController extends Controller
 
                 $this->telegram->notifyResponseForwarded($response, $viewer, $nextReviewer, $comment);
             } elseif ($action === 'RETURN') {
-                $drafter = User::findOrFail($response->drafted_by);
+                // 1A: Default return to original drafter, or allow returning to a previous lower-ranked participant in the approval chain
+                $requestedReturnToId = $request->filled('return_to_user_id')
+                    ? (int) $request->input('return_to_user_id')
+                    : (int) $response->drafted_by;
+
+                $priorParticipantIds = $response->approvals()
+                    ->get(['user_id', 'forwarded_to_id'])
+                    ->flatMap(fn($a) => [(int) $a->user_id, (int) $a->forwarded_to_id])
+                    ->push((int) $response->drafted_by)
+                    ->filter(fn($uid) => $uid > 0 && $uid !== (int) $viewer->id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if (!in_array($requestedReturnToId, $priorParticipantIds, true)) {
+                    abort(422, 'អាចបញ្ជូនត្រឡប់បានតែទៅកាន់អ្នករៀបចំដើម ឬថ្នាក់ដឹកនាំដែលធ្លាប់ឆ្លងឯកសារនេះពីមុនប៉ុណ្ណោះ!');
+                }
+
+                $returnTarget = User::with('position')->findOrFail($requestedReturnToId);
+                $returnTargetLevel = $returnTarget->position ? (int) $returnTarget->position->level : 99;
+                if ((int) $returnTarget->id !== (int) $response->drafted_by && $returnTargetLevel <= $viewerPosLevel) {
+                    abort(422, 'អាចបញ្ជូនត្រឡប់បានតែទៅកាន់អ្នករៀបចំដើម ឬថ្នាក់ក្រោមដែលធ្លាប់ឆ្លងប៉ុណ្ណោះ!');
+                }
+
+                $viewerStage = match (true) {
+                    $viewerPosLevel === 1 => 'DG',
+                    $viewerPosLevel === 2 => 'LEADERSHIP',
+                    $viewerPosLevel <= 5 => 'DEPARTMENT',
+                    default => 'OFFICE',
+                };
+
+                $targetStage = match (true) {
+                    $returnTargetLevel === 1 => 'DG',
+                    $returnTargetLevel === 2 => 'LEADERSHIP',
+                    $returnTargetLevel <= 5 => 'DEPARTMENT',
+                    default => 'OFFICE',
+                };
 
                 $response->update([
-                    'current_approver_id' => $response->drafted_by,
-                    'current_stage' => 'OFFICE',
+                    'current_approver_id' => $returnTarget->id,
+                    'current_stage' => $targetStage,
                     'status' => 'RETURNED',
                 ]);
+                $response->attachedLetters()->update([
+                    'current_approver_id' => $returnTarget->id,
+                    'current_stage' => $targetStage,
+                    'status' => 'RETURNED',
+                ]);
+
+                // ប្រសិនបើថ្នាក់ដឹកនាំបញ្ជូនត្រឡប់ដោយសរសេរតែមតិយោបល់ (មិនបានគូសប៊ិកលើ PDF) ក៏នៅតែកត់ត្រាកំណែ PDF ពេលបញ្ជូនត្រឡប់ទុក ១ ឯកសារសម្រាប់ផ្ទៀងផ្ទាត់នៅជុំថ្មី
+                if (!$request->hasFile('annotated_file') && $response->file_path) {
+                    $currentRound = $this->getCurrentRoundNumber($response);
+                    $latestRevNum = \App\Models\InboundDocumentResponseRevision::where('response_id', $response->id)->max('revision_number') ?: 1;
+                    $roleLabel = ($isDg ? 'ឯកឧត្តមអគ្គនាយក' : 'ថ្នាក់ដឹកនាំ');
+                    $viewerName = $viewer->name_kh ?: $viewer->name;
+                    $returnNoteSnippet = trim((string) $comment);
+                    \App\Models\InboundDocumentResponseRevision::create([
+                        'response_id' => $response->id,
+                        'user_id' => $viewer->id,
+                        'revision_number' => $latestRevNum + 1,
+                        'title' => $response->title,
+                        'header_organization' => $response->header_organization,
+                        'reference_note' => $response->reference_note,
+                        'content' => null,
+                        'sign_title' => $response->sign_title,
+                        'sign_name' => $response->sign_name,
+                        'change_summary' => "{$roleLabel} ({$viewerName}) បានបញ្ជូនត្រឡប់ដើម្បីកែសម្រួល" . ($returnNoteSnippet !== '' ? " ៖ {$returnNoteSnippet}" : ''),
+                        'file_path' => $response->file_path,
+                        'file_name' => $response->file_name,
+                        'revision_type' => 'RETURN_MARKUP',
+                        'round_number' => $currentRound,
+                    ]);
+                }
 
                 InboundDocumentResponseApproval::create([
                     'response_id' => $response->id,
                     'user_id' => $viewer->id,
                     'action' => 'RETURN',
-                    'stage' => 'OFFICE',
-                    'comment' => $comment ?: 'បានបញ្ជូនត្រឡប់ដើម្បីកែសម្រួលឡើងវិញ',
-                    'forwarded_to_id' => $response->drafted_by,
+                    'stage' => $viewerStage,
+                    'comment' => trim((string) $comment),
+                    'forwarded_to_id' => $returnTarget->id,
                 ]);
 
                 if ($response->inbound_document_id) {
@@ -1388,11 +1806,11 @@ class OutboundDocumentController extends Controller
                         'inbound_document_id' => $response->inbound_document_id,
                         'user_id' => $viewer->id,
                         'action' => 'RESPONSE_RETURNED',
-                        'comment' => "បានបញ្ជូន{$responseTypeKh} ត្រឡប់ទៅកាន់ " . ($drafter->name_kh ?? $drafter->name) . " វិញដើម្បីកែសម្រួល" . ($comment ? " ៖ «{$comment}»" : ""),
+                        'comment' => "បានបញ្ជូន{$responseTypeKh} ត្រឡប់ទៅកាន់ " . ($returnTarget->name_kh ?? $returnTarget->name) . " វិញដើម្បីកែសម្រួល" . ($comment ? " ៖ «{$comment}»" : ""),
                     ]);
                 }
 
-                $this->telegram->notifyResponseReturned($response, $viewer, $drafter, $comment);
+                $this->telegram->notifyResponseReturned($response, $viewer, $returnTarget, $comment);
             } elseif ($action === 'DG_APPROVE') {
                 if (!$isDg) {
                     abort(403, 'មានតែឯកឧត្តមអគ្គនាយកទេ ទើបមានសិទ្ធិឯកភាពលើលិខិតឆ្លើយតបនេះបាន!');
@@ -1655,47 +2073,48 @@ class OutboundDocumentController extends Controller
             }
         }
 
-        if ($response->file_path && StorageService::exists($response->file_path)) {
-            StorageService::delete($response->file_path);
+        $pathsToDelete = $response->revisions()
+            ->whereNotNull('file_path')
+            ->pluck('file_path')
+            ->push($response->file_path)
+            ->filter()
+            ->unique()
+            ->values();
+
+        foreach ($pathsToDelete as $p) {
+            if (StorageService::exists($p)) {
+                StorageService::delete($p);
+            }
         }
 
-        $inboundDocId = $response->inbound_document_id;
+        $linkedInboundIdsToCheck = $response->linkedInboundDocuments()->pluck('inbound_documents.id')->all();
+        if ($response->inbound_document_id && !in_array((int) $response->inbound_document_id, $linkedInboundIdsToCheck, true)) {
+            $linkedInboundIdsToCheck[] = (int) $response->inbound_document_id;
+        }
 
         // Cascade delete child attached letters, approvals, revisions, opinion placements
         $response->attachedLetters()->delete();
         $response->approvals()->delete();
         $response->revisions()->delete();
         $response->opinionPlacements()->delete();
+        $response->linkedInboundDocuments()->detach();
         $response->delete();
 
         // Resync counter with remaining active responses
         $unitType = $response->issuing_unit_type ?? 'DEPARTMENT';
         $unitId = (int) ($response->issuing_unit_id ?: ($response->department_id ?: 1));
-        $year = $response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year;
+        $year = (int) ($response->number_year ?: Carbon::now('Asia/Phnom_Penh')->year);
         $respType = $response->response_type ?? 'REPORT';
-        $maxRemaining = (int) DB::table('inbound_document_responses')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('response_type', $respType)
-            ->where('number_year', $year)
-            ->whereNull('deleted_at')
-            ->max('number_seq');
+        DocumentNumberService::resyncCounter($unitType, $unitId, $year, $respType);
 
-        DB::table('document_number_counters')
-            ->where('issuing_unit_type', $unitType)
-            ->where('issuing_unit_id', $unitId)
-            ->where('year', $year)
-            ->where('response_type', $respType)
-            ->update([
-                'last_number' => $maxRemaining,
-                'updated_at' => Carbon::now(),
-            ]);
-
-        // If this response was linked to an inbound document, update status if no other active responses exist
-        if ($inboundDocId) {
-            $remainingCount = InboundDocumentResponse::where('inbound_document_id', $inboundDocId)->count();
+        // If this response was linked to inbound document(s), update status if no other active responses exist
+        foreach ($linkedInboundIdsToCheck as $inDocId) {
+            $remainingCount = InboundDocumentResponse::where(function ($q) use ($inDocId) {
+                $q->where('inbound_document_id', $inDocId)
+                  ->orWhereHas('linkedInboundDocuments', fn($lq) => $lq->where('inbound_documents.id', $inDocId));
+            })->count();
             if ($remainingCount === 0) {
-                $inboundDoc = \App\Models\InboundDocument::find($inboundDocId);
+                $inboundDoc = \App\Models\InboundDocument::find($inDocId);
                 if ($inboundDoc && in_array($inboundDoc->status, ['IN_RESPONSE', 'IN_RESPONSE_PROGRESS'])) {
                     $inboundDoc->update(['status' => 'DOING']);
                 }
@@ -1749,6 +2168,103 @@ class OutboundDocumentController extends Controller
             return response()->json(['message' => 'រកមិនឃើញឯកសារភ្ជាប់ឡើយ!'], 404);
         }
         return StorageService::response($response->file_path, $response->file_name);
+    }
+
+    /**
+     * 10B. View a Specific Archived Revision PDF File (Inline)
+     */
+    public function viewRevisionFile($id, $revisionId, Request $request)
+    {
+        $viewer = $request->user();
+        if (!$viewer) {
+            return response()->json(['message' => 'សូមចូលប្រព័ន្ធជាមុនសិន!'], 401);
+        }
+
+        $checkQuery = InboundDocumentResponse::where('id', $id);
+        $this->scopeAccessibleByViewer($checkQuery, $viewer);
+        if (!$checkQuery->exists()) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិមើលឯកសារនេះឡើយ!'], 403);
+        }
+
+        $revision = \App\Models\InboundDocumentResponseRevision::where('response_id', $id)
+            ->where('id', $revisionId)
+            ->firstOrFail();
+
+        if (!$revision->file_path || !StorageService::exists($revision->file_path)) {
+            return response()->json(['message' => 'រកមិនឃើញឯកសារ PDF សម្រាប់កំណែនេះឡើយ!'], 404);
+        }
+
+        return StorageService::response($revision->file_path, $revision->file_name ?: "revision_{$revision->revision_number}.pdf");
+    }
+
+    /**
+     * 10C. Download a Specific Archived Revision PDF File
+     */
+    public function downloadRevisionFile($id, $revisionId, Request $request)
+    {
+        $viewer = $request->user();
+        if (!$viewer) {
+            return response()->json(['message' => 'សូមចូលប្រព័ន្ធជាមុនសិន!'], 401);
+        }
+
+        $checkQuery = InboundDocumentResponse::where('id', $id);
+        $this->scopeAccessibleByViewer($checkQuery, $viewer);
+        if (!$checkQuery->exists()) {
+            return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិទាញយកឯកសារនេះឡើយ!'], 403);
+        }
+
+        $revision = \App\Models\InboundDocumentResponseRevision::where('response_id', $id)
+            ->where('id', $revisionId)
+            ->firstOrFail();
+
+        if (!$revision->file_path || !StorageService::exists($revision->file_path)) {
+            return response()->json(['message' => 'រកមិនឃើញឯកសារ PDF សម្រាប់កំណែនេះឡើយ!'], 404);
+        }
+
+        return StorageService::download($revision->file_path, $revision->file_name ?: "revision_{$revision->revision_number}.pdf");
+    }
+
+    /**
+     * Calculate current approval round number (Round 1 initially; increments after each RETURN).
+     */
+    private function getCurrentRoundNumber(InboundDocumentResponse $response): int
+    {
+        $returnCount = (int) $response->approvals()->where('action', 'RETURN')->count();
+        return $returnCount + 1;
+    }
+
+    /**
+     * Check whether a given MinIO file_path is protected by a saved RETURN_MARKUP revision.
+     */
+    private function isFileProtectedByReturnRevision(int $responseId, ?string $filePath): bool
+    {
+        if (!$filePath) {
+            return false;
+        }
+
+        return \App\Models\InboundDocumentResponseRevision::where('response_id', $responseId)
+            ->where('revision_type', 'RETURN_MARKUP')
+            ->where('file_path', $filePath)
+            ->exists();
+    }
+
+    /**
+     * Delete an old PDF file from MinIO unless it is protected by a RETURN_MARKUP revision
+     * or identical to the newly saved file path.
+     */
+    private function deleteFileIfNotProtected(int $responseId, ?string $oldFilePath, ?string $newFilePath = null): void
+    {
+        if (!$oldFilePath || $oldFilePath === $newFilePath) {
+            return;
+        }
+
+        if ($this->isFileProtectedByReturnRevision($responseId, $oldFilePath)) {
+            return;
+        }
+
+        if (StorageService::exists($oldFilePath)) {
+            StorageService::delete($oldFilePath);
+        }
     }
 
     /**

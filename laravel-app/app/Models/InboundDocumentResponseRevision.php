@@ -25,6 +25,15 @@ class InboundDocumentResponseRevision extends Model
         'sign_title',
         'sign_name',
         'change_summary',
+        'file_path',
+        'file_name',
+        'revision_type',
+        'round_number',
+    ];
+
+    protected $casts = [
+        'revision_number' => 'integer',
+        'round_number' => 'integer',
     ];
 
     /**

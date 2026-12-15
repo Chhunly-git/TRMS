@@ -7,6 +7,11 @@ export function apiGetOutboundOptions() {
   return axios.get(`${APP_API_URL}/outbound-documents/options`);
 }
 
+// 1b. ស្វែងរកឯកសារចូលដែលមានសិទ្ធិមើលសម្រាប់ភ្ជាប់ជាឧបសម្ព័ន្ធ (Searchable Multi-Select)
+export function apiSearchOutboundInboundOptions(params = {}) {
+  return axios.get(`${APP_API_URL}/outbound-documents/inbound-options`, { params });
+}
+
 // 2. ទាញយកបញ្ជីឯកសារចេញ (Doing, In Progress, Complete)
 export function apiGetOutboundDocuments(params = {}) {
   return axios.get(`${APP_API_URL}/outbound-documents`, { params });
@@ -70,6 +75,14 @@ export function getOutboundFileViewUrl(id) {
   return `${APP_API_URL}/outbound-documents/${id}/view-file${getAuthTokenQuery()}`;
 }
 
+export function getOutboundRevisionViewFileUrl(id, revisionId) {
+  return `${APP_API_URL}/outbound-documents/${id}/revisions/${revisionId}/view-file${getAuthTokenQuery()}`;
+}
+
+export function getOutboundRevisionDownloadUrl(id, revisionId) {
+  return `${APP_API_URL}/outbound-documents/${id}/revisions/${revisionId}/download-file${getAuthTokenQuery()}`;
+}
+
 // 10. Structured Composer v2 API Endpoints
 export function apiGetOpinionSlots(id) {
   return axios.get(`${APP_API_URL}/outbound-documents/${id}/opinion-slots`);
@@ -81,4 +94,17 @@ export function apiUpdateOpinionPlacement(id, data) {
 
 export function apiGetRenderedHtml(id) {
   return axios.get(`${APP_API_URL}/outbound-documents/${id}/rendered-html`);
+}
+
+// 11. Personal Saved Quick Phrases (ឃ្លាគំរូរហ័សផ្ទាល់ខ្លួនរបស់ថ្នាក់ដឹកនាំ)
+export function apiGetMyQuickPhrases() {
+  return axios.get(`${APP_API_URL}/outbound-documents/quick-phrases`);
+}
+
+export function apiSaveMyQuickPhrase(phrase) {
+  return axios.post(`${APP_API_URL}/outbound-documents/quick-phrases`, { phrase });
+}
+
+export function apiDeleteMyQuickPhrase(index) {
+  return axios.delete(`${APP_API_URL}/outbound-documents/quick-phrases/${index}`);
 }

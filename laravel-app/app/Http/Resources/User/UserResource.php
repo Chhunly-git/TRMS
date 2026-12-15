@@ -31,7 +31,7 @@ class UserResource extends JsonResource
             'permissions_customized' => $this->permissions !== null,
             'permissions' => (function () {
                 if (strtoupper($this->level ?? '') === 'ADMIN') {
-                    return ['all'];
+                    return \App\Models\User::ADMIN_SYSTEM_PERMISSIONS;
                 }
                 // null = Admin មិនទាន់ធ្លាប់កំណត់ផ្ទាល់ខ្លួន -> ប្រើលំនាំដើមមន្ត្រី
                 if ($this->permissions === null) {

@@ -563,13 +563,13 @@ import { ref, reactive, computed, onMounted } from 'vue';
 import OfficerSelect from '@/components/common/OfficerSelect.vue';
 import {
   apiGetWorkingGroups,
+  apiGetWorkingGroupMemberOptions,
   apiCreateWorkingGroup,
   apiUpdateWorkingGroup,
   apiDeleteWorkingGroup,
   apiAddWorkingGroupMember,
   apiRemoveWorkingGroupMember,
 } from '@/functions/api/workingGroup';
-import { apiGetInboundRecipientsOptions } from '@/functions/api/inboundDocument';
 import Swal from 'sweetalert2';
 
 // State
@@ -655,7 +655,7 @@ const fetchGroups = async () => {
 
 const fetchOfficers = async () => {
   try {
-    const res = await apiGetInboundRecipientsOptions();
+    const res = await apiGetWorkingGroupMemberOptions();
     availableOfficers.value = res.data.users || [];
   } catch (err) {
     console.error('Failed to load officers:', err);

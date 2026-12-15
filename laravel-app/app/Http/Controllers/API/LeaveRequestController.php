@@ -616,6 +616,9 @@ class LeaveRequestController extends Controller
             }
         }
 
+        // ដកគណនី ADMIN ចេញពីបញ្ជីអ្នកអនុម័តច្បាប់
+        $candidates = $candidates->filter(fn($u) => !$u->isAdminAccount())->values();
+
         // មុខងារត្រួតពិនិត្យថាតើថ្នាក់ដឹកនាំម្នាក់ៗកំពុងឈប់សម្រាកដែរឬទេ (On-Leave Check)
         $checkLeaveStatus = function ($userList) use ($startDate, $endDate) {
             return $userList->map(function ($u) use ($startDate, $endDate) {

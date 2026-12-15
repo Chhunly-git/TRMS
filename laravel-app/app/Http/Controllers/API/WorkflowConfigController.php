@@ -39,7 +39,7 @@ class WorkflowConfigController extends Controller
             return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចូលប្រើប្រាស់មុខងារនេះឡើយ! មានតែ Admin និងអគ្គនាយកប៉ុណ្ណោះដែលអាចកំណត់បាន'], 403);
         }
 
-        $query = User::select('users.*')
+        $query = User::officers()->select('users.*')
             ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
             ->with([
                 'department:id,name_kh,name_en,code',
@@ -103,9 +103,9 @@ class WorkflowConfigController extends Controller
         $perPage = (int) $request->input('per_page', 25);
         $users = $query->paginate($perPage);
 
-        // Stats for workflow setup overview
+        // Stats for workflow setup overview (រាប់តែមន្ត្រី USER មិនរាប់ ADMIN)
         $stats = [
-            'total_users' => User::whereIn(DB::raw('UPPER(status)'), ['ACTIVE', 'ENABLED'])->count(),
+            'total_users' => User::officers()->whereIn(DB::raw('UPPER(status)'), ['ACTIVE', 'ENABLED'])->count(),
             'configured_users' => DocumentWorkflowConfig::count(),
             'view_all' => DocumentWorkflowConfig::where('view_type', 'ALL')->count(),
             'view_department' => DocumentWorkflowConfig::where('view_type', 'DEPARTMENT')->count(),
@@ -144,7 +144,7 @@ class WorkflowConfigController extends Controller
             ->orderBy('id')
             ->get();
 
-        $users = User::select('users.id', 'users.name', 'users.name_kh', 'users.department_id', 'users.office_id', 'users.position_id', 'users.level', 'users.profile_image')
+        $users = User::officers()->select('users.id', 'users.name', 'users.name_kh', 'users.department_id', 'users.office_id', 'users.position_id', 'users.level', 'users.profile_image')
             ->leftJoin('positions', 'users.position_id', '=', 'positions.id')
             ->with(['position:id,title_kh,title_en,level'])
             ->whereIn(DB::raw('UPPER(users.status)'), ['ACTIVE', 'ENABLED'])

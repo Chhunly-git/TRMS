@@ -350,17 +350,17 @@ ${officeRowHtml}`;
     return headerHtml(type, ctx) + `
 <div class="lc-recipient lc-moul" data-field="recipient" style="margin:8px auto 6px;text-align:center;">
   <div>សូមគោរពជូន</div>
-  <div>ឯកឧត្តមបណ្ឌិត ជា វុធណា រដ្ឋលេខាធិការក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ</div>
+  <div>ឯកឧត្តមអគ្គបណ្ឌិតសភាចារ្យ ឧបនាយករដ្ឋមន្រ្តី រដ្ឋមន្រ្តីក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ</div>
 </div>
 <table class="lc-subj">
-  <tr><td class="lc-lbl">កម្មវត្ថុ៖</td><td data-field="subject">សេចក្តីថ្លែងអំណរគុណចំពោះការផ្តល់ជូននូវសៀវភៅភាគនិទាន "ជីវិតខ្ញុំ" ដល់និយ័តករបរធនបាលកិច្ច។</td></tr>
+  <tr><td class="lc-lbl">កម្មវត្ថុ៖</td><td data-field="subject">ការស្នើសុំ...</td></tr>
   <tr><td class="lc-lbl">យោង៖</td><td data-field="refs"><div class="lc-ref">លិខិតចុះថ្ងៃទី... ខែ... ឆ្នាំ... របស់ក្រសួងសេដ្ឋកិច្ច និងហិរញ្ញវត្ថុ។</div></td></tr>
 </table>
 <div class="lc-body" data-region="body">
-  <p>សេចក្តីដូចមានចែងក្នុងកម្មវត្ថុ និងយោងខាងលើ ខ្ញុំសូមគោរពជម្រាបជូន ឯកឧត្តមបណ្ឌិតរដ្ឋលេខាធិការ មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់ថា៖ (សូមសរសេរខ្លឹមសារលម្អិតនៅទីនេះ...)។</p>
+  <p>សេចក្តីដូចមានចែងក្នុងកម្មវត្ថុ និងយោងខាងលើ ខ្ញុំសូមគោរពជម្រាបជូន ឯកឧត្តមអគ្គបណ្ឌិតសភាចារ្យ ឧបនាយករដ្ឋមន្រ្តី មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់ថា៖ (សូមសរសេរខ្លឹមសារលម្អិតនៅទីនេះ...)។</p>
 </div>
 <div class="lc-closing" data-field="closing">
-  <p>សូម ឯកឧត្តមបណ្ឌិតរដ្ឋលេខាធិការ មេត្តាទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំ។</p>
+  <p>សូម ឯកឧត្តមអគ្គបណ្ឌិតសភាចារ្យ ឧបនាយករដ្ឋមន្រ្តី មេត្តាទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំ។</p>
 </div>
 <div class="lc-letter-signer" data-region="signature">
   <div data-field="date-lunar" style="font-family:'Khmer OS Siemreap',Siemreap,sans-serif;font-size:12pt;color:#222;font-style:italic;margin-bottom:2px;" title="កាលបរិច្ឆេទពុទ្ធសករាជ (ចុចដើម្បីកែ)">ថ្ងៃ........... ខែ.......... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០</div>

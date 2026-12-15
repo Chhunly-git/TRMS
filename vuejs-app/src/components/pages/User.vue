@@ -10,13 +10,16 @@
             </h1>
           </div>
           <div class="col-sm-6 text-right d-flex justify-content-end align-items-center">
-            <button class="btn btn-outline-success shadow-sm font-khmer mr-2" @click="downloadUserExcelTemplate">
+            <button v-if="activeAccountTab === 'USER'" class="btn btn-outline-success shadow-sm font-khmer mr-2" @click="downloadUserExcelTemplate">
               <i class="fas fa-file-excel mr-1"></i> ទាញយកគំរូ Excel
             </button>
-            <button class="btn btn-outline-primary shadow-sm font-khmer mr-2" @click="openImportModal">
+            <button v-if="activeAccountTab === 'USER'" class="btn btn-outline-primary shadow-sm font-khmer mr-2" @click="openImportModal">
               <i class="fas fa-file-upload mr-1"></i> នាំចូលទិន្នន័យ (Import)
             </button>
-            <button class="btn btn-dark-custom shadow-sm font-khmer" @click="openCreateModal">
+            <button v-if="activeAccountTab === 'ADMIN' && userStore.isAdmin" class="btn btn-danger shadow-sm font-khmer" @click="openCreateAdminModal">
+              <i class="fas fa-user-shield mr-1"></i> បន្ថែមគណនី Admin
+            </button>
+            <button v-else class="btn btn-dark-custom shadow-sm font-khmer" @click="openCreateModal">
               <i class="fas fa-user-plus mr-1"></i> បន្ថែមមន្ត្រីថ្មី
             </button>
           </div>
@@ -27,8 +30,49 @@
     <!-- Main Content -->
     <section class="content">
       <div class="container-fluid">
-        <!-- Officer Status Summary Cards -->
-        <div class="row mb-3">
+        <!-- Account Type Switcher Tabs (Officers vs System Admins) -->
+        <ul v-if="userStore.isAdmin" class="nav nav-pills mb-3 font-khmer">
+          <li class="nav-item mr-2">
+            <a
+              href="javascript:void(0)"
+              class="nav-link shadow-sm font-weight-bold px-3 py-2"
+              :class="activeAccountTab === 'USER' ? 'active bg-success text-white' : 'bg-white text-dark border'"
+              @click="switchAccountTab('USER')"
+            >
+              <i class="fas fa-users mr-1"></i> បញ្ជីមន្ត្រី (Officers)
+              <span class="badge ml-1" :class="activeAccountTab === 'USER' ? 'badge-light text-success' : 'badge-success'">
+                {{ officerStats.ALL || 0 }}
+              </span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a
+              href="javascript:void(0)"
+              class="nav-link shadow-sm font-weight-bold px-3 py-2"
+              :class="activeAccountTab === 'ADMIN' ? 'active bg-danger text-white' : 'bg-white text-dark border'"
+              @click="switchAccountTab('ADMIN')"
+            >
+              <i class="fas fa-user-shield mr-1"></i> គណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (System Admins)
+              <span class="badge ml-1" :class="activeAccountTab === 'ADMIN' ? 'badge-light text-danger' : 'badge-danger'">
+                {{ adminCount }}
+              </span>
+            </a>
+          </li>
+        </ul>
+
+        <!-- Admin Tab Info Alert -->
+        <div v-if="activeAccountTab === 'ADMIN'" class="alert alert-light border-left border-danger shadow-sm mb-3 font-khmer d-flex align-items-center" style="border-left-width: 4px !important;">
+          <i class="fas fa-shield-alt fa-lg text-danger mr-3"></i>
+          <div>
+            <strong class="text-dark">គណនីអ្នកគ្រប់គ្រងប្រព័ន្ធ (System Admin)៖</strong>
+            <span class="text-muted small ml-1">
+              ប្រើសម្រាប់គ្រប់គ្រងប្រព័ន្ធតែប៉ុណ្ណោះ (មិនអាចចូលប្រើមុខងារប្រតិបត្តិការរបស់មន្ត្រី និងមិនត្រូវបានរាប់ចូលក្នុងចំនួនមន្ត្រីសរុបឡើយ)។
+            </span>
+          </div>
+        </div>
+
+        <!-- Officer Status Summary Cards (Officers Only) -->
+        <div v-if="activeAccountTab === 'USER'" class="row mb-3">
           <!-- ទាំងអស់ (All) -->
           <div class="col-xl-2 col-md-4 col-sm-6 mb-3">
             <div class="card stat-card shadow-sm border-0 rounded-lg h-100 cursor-pointer transition-all"
@@ -146,7 +190,7 @@
                     placeholder="ឈ្មោះ, អ៊ីមែល, អត្តលេខ, ទូរស័ព្ទ..." @input="handleSearch" />
                 </div>
               </div>
-              <div class="col-md-2">
+              <div v-if="activeAccountTab === 'USER'" class="col-md-2">
                 <select class="form-control font-khmer" v-model="filters.officer_status" @change="fetchUsers(1)">
                   <option value="">-- ស្ថានភាពមន្ត្រី (ទាំងអស់) --</option>
                   <option value="ACTIVE">កំពុងបម្រើការងារ</option>
@@ -157,7 +201,7 @@
                   <option value="OTHER">ផ្សេងៗ</option>
                 </select>
               </div>
-              <div class="col-md-2">
+              <div v-if="activeAccountTab === 'USER'" class="col-md-3">
                 <select class="form-control font-khmer" v-model="filters.employee_type" @change="fetchUsers(1)">
                   <option value="">-- ប្រភេទមន្ត្រីទាំងអស់ --</option>
                   <option value="CIVIL_SERVICE">មន្ត្រីមុខងារសាធារណៈ</option>
@@ -166,18 +210,11 @@
                   <option value="OTHER">ផ្សេងៗ</option>
                 </select>
               </div>
-              <div class="col-md-2">
+              <div class="col-md-3">
                 <select class="form-control font-khmer" v-model="filters.status" @change="fetchUsers(1)">
                   <option value="">-- ស្ថានភាពគណនី --</option>
                   <option value="ENABLED">សកម្ម (ENABLED)</option>
                   <option value="DISABLED">ផ្អាក (DISABLED)</option>
-                </select>
-              </div>
-              <div class="col-md-2">
-                <select class="form-control font-khmer" v-model="filters.level" @change="fetchUsers(1)">
-                  <option value="">-- កម្រិតសិទ្ធិ --</option>
-                  <option value="ADMIN">ADMIN</option>
-                  <option value="USER">USER</option>
                 </select>
               </div>
               <div class="col-md-1 text-right">
@@ -227,27 +264,40 @@
                       class="img-circle elevation-1 border avatar-img" @error="onImageError" />
                   </td>
                   <td>
-                    <div class="font-weight-bold text-dark" v-if="item.employee_type === 'CIVIL_SERVICE'">{{ item.employee_code || '---' }}</div>
-                    <small class="text-muted" v-if="item.employee_type === 'CIVIL_SERVICE'">MEF: {{ item.mef_card_number || '---' }}</small><br>
-                    <span :class="getEmployeeTypeBadge(item.employee_type)">
-                      {{ formatEmployeeType(item.employee_type) }}
-                    </span>
+                    <template v-if="item.level === 'ADMIN'">
+                      <span class="badge badge-danger px-2 py-1 font-khmer">
+                        <i class="fas fa-user-shield mr-1"></i>System Admin
+                      </span>
+                    </template>
+                    <template v-else>
+                      <div class="font-weight-bold text-dark" v-if="item.employee_type === 'CIVIL_SERVICE'">{{ item.employee_code || '---' }}</div>
+                      <small class="text-muted" v-if="item.employee_type === 'CIVIL_SERVICE'">MEF: {{ item.mef_card_number || '---' }}</small><br>
+                      <span :class="getEmployeeTypeBadge(item.employee_type)">
+                        {{ formatEmployeeType(item.employee_type) }}
+                      </span>
+                    </template>
                   </td>
                   <td>
                     <div class="font-weight-bold text-dark name-khmer">{{ item.name_kh || item.name || '---' }}</div>
                     <small class="text-muted">{{ item.name_en || '---' }}</small>
-                    <div class="mt-1" v-if="item.service_duration_formatted">
+                    <div class="mt-1" v-if="item.level !== 'ADMIN' && item.service_duration_formatted">
                       <span class="badge badge-light border text-primary" title="អតីតភាពការងារ / រយៈពេលបម្រើការងារ">
                         <i class="fas fa-business-time mr-1"></i>{{ item.service_duration_formatted }}
                       </span>
                     </div>
                   </td>
                   <td>
-                    <div class="font-weight-500">{{ item.department?.name_kh || item.department?.name || 'និយ័តករបរធនបាលកិច្ច' }}</div>
-                    <small class="text-muted d-block">
-                      {{ item.position?.title_kh || item.position?.name || '---' }}
-                      <span v-if="item.office"> ({{ item.office?.name_kh || item.office?.name }})</span>
-                    </small>
+                    <template v-if="item.level === 'ADMIN'">
+                      <div class="font-weight-bold text-danger font-khmer">អ្នកគ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ</div>
+                      <small class="text-muted d-block font-khmer">មិនរាប់ចូលក្នុងចំនួនមន្ត្រី</small>
+                    </template>
+                    <template v-else>
+                      <div class="font-weight-500">{{ item.department?.name_kh || item.department?.name || 'និយ័តករបរធនបាលកិច្ច' }}</div>
+                      <small class="text-muted d-block">
+                        {{ item.position?.title_kh || item.position?.name || '---' }}
+                        <span v-if="item.office"> ({{ item.office?.name_kh || item.office?.name }})</span>
+                      </small>
+                    </template>
                   </td>
                   <td>
                     <div><i class="fas fa-phone-volume" style="font-size: small;"></i> {{ item.phone || '---' }}</div>
@@ -394,9 +444,9 @@
                     </div>
                     <div class="col-md-6 form-group">
                       <label class="form-label font-weight-bold">កម្រិតសិទ្ធិ</label>
-                      <select class="form-control" v-model="form.level">
-                        <option value="USER">USER</option>
-                        <option value="ADMIN">ADMIN</option>
+                      <select class="form-control" v-model="form.level" :disabled="!userStore.isAdmin">
+                        <option value="USER">USER (គណនីមន្ត្រី)</option>
+                        <option v-if="userStore.isAdmin" value="ADMIN">ADMIN (អ្នកគ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ)</option>
                       </select>
                     </div>
                     <div class="col-md-6 form-group">
@@ -406,9 +456,26 @@
                         <option value="DISABLED">ផ្អាក (DISABLED)</option>
                       </select>
                     </div>
+                    <template v-if="form.level === 'ADMIN'">
+                      <div class="col-md-6 form-group">
+                        <label class="form-label font-weight-bold">ឈ្មោះគណនី Admin (ខ្មែរ) <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" v-model="form.name_kh" required placeholder="ឧ. អ្នកគ្រប់គ្រងប្រព័ន្ធ" />
+                      </div>
+                      <div class="col-md-6 form-group">
+                        <label class="form-label font-weight-bold">ឈ្មោះជាអក្សរឡាតាំង</label>
+                        <input type="text" class="form-control" v-model="form.name_en" placeholder="ឧ. System Administrator" />
+                      </div>
+                      <div class="col-12">
+                        <div class="alert alert-warning py-2 px-3 mb-0 small font-khmer">
+                          <i class="fas fa-user-shield mr-1"></i>
+                          <strong>សម្គាល់៖</strong> គណនី <strong>ADMIN</strong> មានសិទ្ធិតែលើការគ្រប់គ្រងប្រព័ន្ធប៉ុណ្ណោះ មិនអាចប្រើមុខងារប្រតិបត្តិការរបស់មន្ត្រី (ឯកសារចូល/ចេញ, ច្បាប់ឈប់សម្រាក, របាយការណ៍សប្តាហ៍) និងមិនត្រូវបានរាប់ចូលក្នុងចំនួនមន្ត្រីឡើយ។
+                        </div>
+                      </div>
+                    </template>
                   </div>
                 </div>
               </div>
+              <template v-if="form.level !== 'ADMIN'">
               <h6 class="text-success font-weight-bold mb-3 border-bottom pb-2 font-khmer">
                 <i class="fas fa-user-tag mr-1"></i> ប្រភេទ & ស្ថានភាពមន្ត្រី
               </h6>
@@ -1437,6 +1504,7 @@
                   </div>
                 </div>
               </div>
+              </template>
             </div>
 
             <div class="modal-footer bg-light py-2 flex-shrink-0 border-top sticky-modal-footer">
@@ -1497,10 +1565,10 @@
 
             <!-- Notice if target user is Admin -->
             <div v-if="permissionTargetUser.level === 'ADMIN'" class="alert alert-warning border-0 shadow-sm d-flex align-items-center mb-3">
-              <i class="fas fa-exclamation-triangle fa-2x mr-3 text-warning"></i>
+              <i class="fas fa-user-shield fa-2x mr-3 text-warning"></i>
               <div>
-                <strong class="d-block text-dark">គណនីប្រភេទ ADMIN (Superadmin):</strong>
-                <span class="small text-muted">គណនីនេះទទួលបានសិទ្ធិពេញលេញលើគ្រប់ម៉ឺនុយទាំងអស់ដោយស្វ័យប្រវត្តិ។</span>
+                <strong class="d-block text-dark">គណនីប្រភេទ ADMIN (អ្នកគ្រប់គ្រងប្រព័ន្ធសុទ្ធសាធ):</strong>
+                <span class="small text-muted">គណនីនេះមានសិទ្ធិចូលប្រើតែម៉ឺនុយគ្រប់គ្រងប្រព័ន្ធប៉ុណ្ណោះ និងត្រូវបានបិទមិនឱ្យប្រើមុខងារប្រតិបត្តិការរបស់មន្ត្រីឡើយ។</span>
               </div>
             </div>
 
@@ -1771,6 +1839,7 @@ import { useUserStore } from '@/stores/user';
 import {
   MENU_PERMISSION_GROUPS,
   ALL_PERMISSION_KEYS,
+  ADMIN_SYSTEM_PERMISSIONS,
   DEFAULT_OFFICER_PERMISSIONS,
 } from '@/constants/menuPermissions';
 
@@ -2200,7 +2269,7 @@ const openPermissionModal = (user) => {
   }
   permissionTargetUser.value = user;
   if (user.level === 'ADMIN') {
-    selectedPermissions.value = [...ALL_PERMISSION_KEYS];
+    selectedPermissions.value = [...ADMIN_SYSTEM_PERMISSIONS];
   } else if (Array.isArray(user.permissions)) {
     // គោរព Array ពិតប្រាកដពី Backend (រួមទាំង [] = 0 ម៉ឺនុយ)
     selectedPermissions.value = user.permissions.filter((k) => ALL_PERMISSION_KEYS.includes(k));
@@ -2274,12 +2343,15 @@ const savePermissions = async () => {
   }
 };
 
+const activeAccountTab = ref('USER');
+const adminCount = ref(0);
+
 const filters = reactive({
   keyword: '',
   employee_type: '',
   status: '',
   officer_status: '',
-  level: '',
+  level: 'USER',
 });
 
 const officerStats = reactive({
@@ -2553,11 +2625,24 @@ const fetchUsers = async (page = 1) => {
     if (res.data.officer_status_counts) {
       Object.assign(officerStats, res.data.officer_status_counts);
     }
+    if (res.data.admin_count !== undefined) {
+      adminCount.value = res.data.admin_count;
+    }
   } catch (error) {
     Swal.fire('Error', error.response?.data?.message || 'មិនអាចទាញយកបញ្ជីមន្ត្រីបានឡើយ', 'error');
   } finally {
     loading.value = false;
   }
+};
+
+const switchAccountTab = (tab) => {
+  activeAccountTab.value = tab;
+  filters.level = tab;
+  if (tab === 'ADMIN') {
+    filters.officer_status = '';
+    filters.employee_type = '';
+  }
+  fetchUsers(1);
 };
 
 const handleSearch = () => {
@@ -2572,11 +2657,13 @@ const resetFilters = () => {
   filters.employee_type = '';
   filters.status = '';
   filters.officer_status = '';
-  filters.level = '';
+  filters.level = activeAccountTab.value;
   fetchUsers(1);
 };
 
 const filterByOfficerStatus = (status) => {
+  activeAccountTab.value = 'USER';
+  filters.level = 'USER';
   filters.officer_status = status;
   fetchUsers(1);
 };
@@ -2593,7 +2680,24 @@ const openCreateModal = () => {
   selectedFile.value = null;
   imagePreviewUrl.value = null;
   departmentOffices.value = [];
-  Object.assign(form, defaultFormData);
+  Object.assign(form, defaultFormData, { level: 'USER' });
+  showModal.value = true;
+};
+
+const openCreateAdminModal = () => {
+  isEditMode.value = false;
+  currentUserId.value = null;
+  selectedFile.value = null;
+  imagePreviewUrl.value = null;
+  departmentOffices.value = [];
+  Object.assign(form, defaultFormData, {
+    level: 'ADMIN',
+    employee_type: 'OTHER',
+    officer_status: 'ACTIVE',
+    department_id: '',
+    office_id: '',
+    position_id: '',
+  });
   showModal.value = true;
 };
 

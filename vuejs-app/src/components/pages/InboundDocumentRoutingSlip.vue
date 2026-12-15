@@ -411,15 +411,18 @@ function formatDocType(type) {
 function formatUrgency(urgency) {
   const map = {
     NORMAL: 'ធម្មតា',
+    MEDIUM: 'មធ្យម',
     URGENT: 'បន្ទាន់',
+    MOST_URGENT: 'បន្ទាន់បំផុត',
     VERY_URGENT: 'បន្ទាន់បំផុត',
   };
   return map[urgency] || urgency || 'ធម្មតា';
 }
 
 function urgencyBadgeClass(urgency) {
-  if (urgency === 'VERY_URGENT') return 'badge-danger';
+  if (urgency === 'MOST_URGENT' || urgency === 'VERY_URGENT') return 'badge-danger';
   if (urgency === 'URGENT') return 'badge-warning text-dark';
+  if (urgency === 'MEDIUM') return 'badge-info';
   return 'badge-secondary';
 }
 

@@ -20,7 +20,7 @@ class WorkScheduleController extends Controller
         $query = WorkSchedule::with('user:id,name,name_kh,name_en,profile_image');
 
         // កំណត់សិទ្ធិមើល៖ Admin ឬអ្នកគ្រប់គ្រង អាចមើលទាំងអស់ ឬមើលតាមមន្ត្រីជាក់លាក់; User មើលតែកាលវិភាគខ្លួនឯង
-        $isManager = (strtoupper($user->level ?? '') === 'ADMIN' || $user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
+        $isManager = ($user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
         if ($isManager && $request->filled('user_id')) {
             $query->where('user_id', $request->user_id);
         } elseif ($isManager && $request->get('scope') === 'all') {
@@ -92,7 +92,7 @@ class WorkScheduleController extends Controller
     public function summary(Request $request)
     {
         $user = $request->user();
-        $isManager = (strtoupper($user->level ?? '') === 'ADMIN' || $user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
+        $isManager = ($user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
         $targetUserId = ($isManager && $request->filled('user_id')) 
             ? $request->user_id 
             : $user->id;
@@ -201,7 +201,7 @@ class WorkScheduleController extends Controller
         ]);
 
         $user = $request->user();
-        $isManager = (strtoupper($user->level ?? '') === 'ADMIN' || $user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
+        $isManager = ($user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
         $targetUserId = ($isManager && $request->filled('user_id')) 
             ? $request->user_id 
             : $user->id;
@@ -337,7 +337,7 @@ class WorkScheduleController extends Controller
      */
     private function checkScheduleAccess($user, WorkSchedule $schedule): void
     {
-        $isManager = (strtoupper($user->level ?? '') === 'ADMIN' || $user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
+        $isManager = ($user->hasPermission('users') || $user->hasPermission('work-schedules-manage') || $user->hasPermission('manage-work-schedules'));
         if ($isManager) {
             return;
         }
