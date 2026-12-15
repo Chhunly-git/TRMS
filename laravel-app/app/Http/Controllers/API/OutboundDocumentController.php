@@ -2062,13 +2062,13 @@ class OutboundDocumentController extends Controller
         $hasDirectorSigned = DocumentNumberService::hasDepartmentDirectorSigned($response);
 
         if ($hasDirectorSigned) {
-            // Once Director signed, only Department Director and above or Admin can delete
-            if (!$isDeptDirectorOrHigher) {
+            // Once Director signed, only a director of the document's own department or Admin can delete
+            if (!$isAdmin && !$isSameDeptDirector) {
                 return response()->json(['message' => 'មិនអាចលុបឯកសារបានទេ ដោយសារប្រធាននាយកដ្ឋានបានចុះហត្ថលេខារួចហើយ (អនុញ្ញាតតែចាប់ពីប្រធាននាយកដ្ឋានឡើងទៅ)!'], 403);
             }
         } else {
-            // Before Director signed: Drafter, Admin, or Dept Director can delete
-            if (!$isDrafter && !$isAdmin && !$isSameDeptDirector && !$isDeptDirectorOrHigher) {
+            // Before Director signed: Drafter, Admin, or a director of the document's own department can delete
+            if (!$isDrafter && !$isAdmin && !$isSameDeptDirector) {
                 return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិលុបលិខិតនេះឡើយ!'], 403);
             }
         }

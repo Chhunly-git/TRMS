@@ -32,10 +32,24 @@ class WorkflowRecipientService
 
         // Universal Outbound Upward Rank Rule:
         // ឯកសារចេញ (ជ្រើសរើសថ្នាក់ដឹកនាំដើម្បីឆ្លងបន្ត) ត្រូវបង្ហាញ និងអនុញ្ញាតផ្ញើតែថ្នាក់លើខ្លួនប៉ុណ្ណោះ (level < viewerPosLevel)
-        $query->whereNotNull('positions.level')
-            ->where('positions.level', '<', $viewerPosLevel);
-
         $config = DocumentWorkflowConfig::where('user_id', $user->id)->first();
+
+        // Exception (consultation): with a CUSTOM config that names other departments, an officer may
+        // also send to the same rank in those departments (e.g. director → director of another department).
+        $consultDeptIds = ($config && ($config->send_type ?? null) === 'CUSTOM')
+            ? array_values(array_diff(array_map('intval', (array) ($config->send_dept_ids ?? [])), [(int) $user->department_id]))
+            : [];
+
+        $query->whereNotNull('positions.level')
+            ->where(function ($q) use ($viewerPosLevel, $consultDeptIds) {
+                $q->where('positions.level', '<', $viewerPosLevel);
+                if (!empty($consultDeptIds)) {
+                    $q->orWhere(function ($same) use ($viewerPosLevel, $consultDeptIds) {
+                        $same->where('positions.level', $viewerPosLevel)
+                            ->whereIn('users.department_id', $consultDeptIds);
+                    });
+                }
+            });
 
         if ($config) {
             $sendType = $config->send_type ?? 'SUBORDINATES';

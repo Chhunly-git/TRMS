@@ -88,11 +88,11 @@ class RestrictOnDeleteTest extends TestCase
 
         Sanctum::actingAs($admin);
 
-        $res = $this->deleteJson("/api/inbound-documents/{$inboundDoc->id}");
+        $res = $this->deleteJson("/api/inbound-documents/{$inboundDoc->id}", ['delete_reason' => 'សាកល្បង']);
         $res->assertStatus(409);
         $res->assertJsonFragment([
             'success' => false,
-            'message' => 'មិនអាចលុបឯកសារចូលនេះបានទេ ដោយសារមានលិខិតឆ្លើយតបរួចហើយ!',
+            'message' => 'មិនអាចលុបឯកសារចូលនេះបានទេ ដោយសារមានលិខិតឆ្លើយតប ឬឯកសារចេញភ្ជាប់រួចហើយ!',
         ]);
 
         // Inbound document remains in database

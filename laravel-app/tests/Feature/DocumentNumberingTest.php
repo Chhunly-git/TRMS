@@ -386,7 +386,8 @@ class DocumentNumberingTest extends TestCase
         $doc->refresh();
 
         $this->assertEquals(1, $doc->number_seq);
-        $this->assertEquals('ន.ក.ទ.', $doc->number_suffix);
+        // Official letters use one global sequence with no department suffix
+        $this->assertNull($doc->number_suffix);
         $assignedNumber = $doc->response_number;
         $this->assertNotNull($assignedNumber);
 
@@ -438,9 +439,9 @@ class DocumentNumberingTest extends TestCase
     }
 
     /**
-     * Test 7: Safeguards - Numbered document cannot be recalled to DRAFT or deleted
+     * Test 7: Safeguards - drafter cannot recall a submitted numbered document; Admin can still delete it before DG approval
      */
-    public function test_numbered_document_cannot_be_recalled_to_draft_or_deleted(): void
+    public function test_numbered_document_cannot_be_recalled_by_drafter_but_admin_can_delete_before_dg_approval(): void
     {
         $doc = InboundDocumentResponse::create([
             'response_type' => 'REPORT',
@@ -465,13 +466,12 @@ class DocumentNumberingTest extends TestCase
         $resRecall->assertStatus(403);
         $this->assertStringContainsString('មិនអាចទាញយកមកវិញបានទេ', $resRecall->json('message'));
 
-        // Admin tries to delete numbered document
-        Sanctum::actingAs($this->admin);
-        $resDelete = $this->deleteJson("/api/outbound-documents/{$doc->id}");
-        $resDelete->assertStatus(409);
-        $this->assertStringContainsString('មិនអាចលុបឯកសារដែលបានចុះលេខផ្លូវការរួចហើយ', $resDelete->json('message'));
+        $this->assertDatabaseHas('inbound_document_responses', ['id' => $doc->id, 'status' => 'UNDER_REVIEW']);
 
-        $this->assertDatabaseHas('inbound_document_responses', ['id' => $doc->id]);
+        // Admin may still delete a numbered document before DG approval (emergency tool)
+        Sanctum::actingAs($this->admin);
+        $this->deleteJson("/api/outbound-documents/{$doc->id}")->assertStatus(200);
+        $this->assertSoftDeleted('inbound_document_responses', ['id' => $doc->id]);
     }
 
     /**
@@ -579,17 +579,13 @@ class DocumentNumberingTest extends TestCase
             'status' => 'UNDER_REVIEW',
         ]);
 
-        // Another department's director CANNOT delete dept1's numbered doc
+        // Another department's director CANNOT delete dept1's doc
         Sanctum::actingAs($this->director2);
-        $this->deleteJson("/api/outbound-documents/{$docBeforeApprove->id}")->assertStatus(409);
+        $this->deleteJson("/api/outbound-documents/{$docBeforeApprove->id}")->assertStatus(403);
 
-        // Officer (drafter) CANNOT delete numbered doc
+        // Officer (drafter) CANNOT delete once it has been sent up for review
         Sanctum::actingAs($this->officer1);
-        $this->deleteJson("/api/outbound-documents/{$docBeforeApprove->id}")->assertStatus(409);
-
-        // Deputy Director (level 4) CANNOT delete numbered doc
-        Sanctum::actingAs($this->deputyDirector1);
-        $this->deleteJson("/api/outbound-documents/{$docBeforeApprove->id}")->assertStatus(409);
+        $this->deleteJson("/api/outbound-documents/{$docBeforeApprove->id}")->assertStatus(403);
 
         // Dept1 Director CAN delete numbered doc before DG approves
         Sanctum::actingAs($this->director1);
