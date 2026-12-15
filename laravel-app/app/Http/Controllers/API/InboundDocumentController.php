@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use App\Services\TelegramService;
+use App\Services\ActingService;
 use App\Services\StorageService;
 
 class InboundDocumentController extends Controller
@@ -560,6 +561,10 @@ class InboundDocumentController extends Controller
      */
     protected function canUserAccessDocument($doc, $viewer): bool
     {
+        if (ActingService::isActingRequest() && in_array($doc->status, ['COMPLETED', 'CANCELLED'], true)) {
+            return false;
+        }
+
         $isAdmin = (strtoupper($viewer->level ?? '') === 'ADMIN');
         $isDg = ($viewer->position && (int) $viewer->position->level === 1);
         $isAssistant = $viewer->hasPermission('inbound-documents-assistant');
@@ -937,11 +942,13 @@ class InboundDocumentController extends Controller
             'assignments.workingGroup.members:id,working_group_id,user_id,role,status',
             'assignments.workingGroup.members.user:id,name,name_kh,profile_image',
             'assignments.assignedByUser:id,name,name_kh,profile_image',
+            'assignments.actingUser:id,name,name_kh',
             'assignments.childAssignments.user:id,name,name_kh',
             'assignments.childAssignments.office:id,name_kh',
             'assignments.childAssignments.department:id,name_kh',
             'movements.user:id,name,name_kh,position_id,department_id,office_id',
             'movements.user.position:id,title_kh',
+            'movements.actingUser:id,name,name_kh',
             'responses' => fn($rq) => $rq->accessibleByViewer($viewer),
             'responses.draftedByUser:id,name,name_kh,position_id',
             'responses.draftedByUser.position:id,title_kh',
@@ -3042,6 +3049,7 @@ class InboundDocumentController extends Controller
             'assignments.childAssignments.department:id,name_kh',
             'movements.user:id,name,name_kh,position_id,department_id,office_id',
             'movements.user.position:id,title_kh',
+            'movements.actingUser:id,name,name_kh',
             'responses' => fn($rq) => $rq->accessibleByViewer($viewer),
             'responses.draftedByUser:id,name,name_kh,position_id',
             'responses.draftedByUser.position:id,title_kh',

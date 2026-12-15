@@ -12,6 +12,7 @@ import App from './App.vue';
 import router from './router';
 import axios from 'axios';
 import { useUserStore } from '@/stores/user';
+import { getActingForId, isActingAwareUrl } from '@/stores/acting';
 
 const app = createApp(App);
 
@@ -27,6 +28,11 @@ axios.interceptors.request.use((config) => {
   const token = userStore.getSanctumToken();
   if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  // ធ្វើការជំនួស (Acting): Inbound API ដំណើរការក្នុងនាមមន្ត្រីដែលកំពុងជំនួស
+  const actingForId = getActingForId();
+  if (actingForId && isActingAwareUrl(config.url || '')) {
+    config.headers['X-Acting-For'] = String(actingForId);
   }
   return config;
 });

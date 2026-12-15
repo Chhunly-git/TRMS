@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ActingAsPrincipal;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\BearerTokenFromQuery;
 use App\Http\Middleware\CheckEnabled;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 'admin' => AdminMiddleware::class,
                 'enabled' => CheckEnabled::class,
                 'officer.only' => OfficerOnlyMiddleware::class,
+                'acting' => ActingAsPrincipal::class,
             ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

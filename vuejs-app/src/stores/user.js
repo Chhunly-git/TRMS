@@ -463,6 +463,7 @@ export const useUserStore = defineStore('user',
       reset() {
         this.resetState();
         this.removeSanctumToken();
+        sessionStorage.removeItem('ACTING_FOR_USER_ID'); // បញ្ចប់ការធ្វើការជំនួសពេល Logout
       },
       setProfileImage(image, thumbnail = null) {
         this.profile_image = image;

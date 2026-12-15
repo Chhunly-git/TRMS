@@ -105,7 +105,10 @@ export function apiProcessResponseAction(id, formData) {
 // Helper: Get sanctum auth token for query string
 function getAuthTokenQuery() {
   const token = localStorage.getItem('SANCTUM-TOKEN') || sessionStorage.getItem('SANCTUM-TOKEN');
-  return token ? `?token=${encodeURIComponent(token)}` : '';
+  if (!token) return '';
+  // ធ្វើការជំនួស (Acting): file links opened in a new tab cannot carry the header
+  const actingFor = sessionStorage.getItem('ACTING_FOR_USER_ID');
+  return `?token=${encodeURIComponent(token)}${actingFor ? `&acting_for=${encodeURIComponent(actingFor)}` : ''}`;
 }
 
 // 15. ទាញយកឯកសារដើម (Download Original)

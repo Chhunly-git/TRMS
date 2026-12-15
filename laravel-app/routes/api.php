@@ -19,6 +19,7 @@ use App\Http\Controllers\API\LeaveRequestController;
 use App\Http\Controllers\API\InboundDocumentController;
 use App\Http\Controllers\API\WorkingGroupController;
 use App\Http\Controllers\API\HikvisionAttendanceController;
+use App\Http\Controllers\API\ActingAssignmentController;
 use App\Http\Controllers\API\WorkflowConfigController;
 use App\Http\Controllers\API\FileAccessController;
 use App\Http\Controllers\API\OutboundDocumentController;
@@ -102,7 +103,8 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
     Route::middleware('officer.only')->group(function () {
         Route::get('/my-attendances', [AttendanceController::class, 'myAttendances']);
         Route::get('/my-profile', [AuthController::class, 'getProfile']);
-        Route::get('/workflow-configs/my-config', [WorkflowConfigController::class, 'myConfig']);
+        Route::get('/workflow-configs/my-config', [WorkflowConfigController::class, 'myConfig'])->middleware('acting');
+        Route::get('/acting/mine', [ActingAssignmentController::class, 'mine']);
 
         // កាលវិភាគការងារ និងកិច្ចប្រជុំ (Work Schedules & Meetings)
         Route::prefix('work-schedules')->group(function () {
@@ -146,7 +148,7 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         });
 
         // គ្រប់គ្រងលំហូរឯកសារចូលមក ន.ប.ធ. (Inbound Documents)
-        Route::prefix('inbound-documents')->group(function () {
+        Route::prefix('inbound-documents')->middleware('acting')->group(function () {
             Route::get('/generate-number', [InboundDocumentController::class, 'generateNextNumber']);
             Route::get('/recipients-options', [InboundDocumentController::class, 'recipientsOptions']);
             Route::get('/stats', [InboundDocumentController::class, 'stats']);
@@ -311,6 +313,10 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
 
         // 7. Workflow Setup (View Type Group & Sending Type Group)
         Route::prefix('workflow-configs')->group(function () {
+            // ការធ្វើការជំនួស (Acting / Handover)
+            Route::get('/acting', [ActingAssignmentController::class, 'index']);
+            Route::post('/acting', [ActingAssignmentController::class, 'store']);
+            Route::post('/acting/{id}/revoke', [ActingAssignmentController::class, 'revoke']);
             Route::get('/', [WorkflowConfigController::class, 'index']);
             Route::get('/options', [WorkflowConfigController::class, 'options']);
             Route::get('/{userId}', [WorkflowConfigController::class, 'show']);

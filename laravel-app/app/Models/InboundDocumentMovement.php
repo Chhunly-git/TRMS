@@ -34,6 +34,26 @@ class InboundDocumentMovement extends Model
         return $this->belongsTo(InboundDocument::class, 'inbound_document_id');
     }
 
+    /**
+     * ពេលធ្វើការជំនួស (Acting): កត់ត្រាអ្នកដែលបានចុចពិតប្រាកដ
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (self $model) {
+            if (empty($model->acting_user_id)) {
+                $real = \App\Services\ActingService::realUser();
+                if ($real) {
+                    $model->acting_user_id = $real->id;
+                }
+            }
+        });
+    }
+
+    public function actingUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'acting_user_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

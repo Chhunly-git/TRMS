@@ -270,6 +270,20 @@ class TelegramService
     }
 
     /**
+     * ការធ្វើការជំនួស (Acting): អ្នកដែលកំពុងធ្វើការជំនួសអ្នកទទួល ក៏ទទួលបានសារ Telegram ផងដែរ
+     */
+    public function withActingUsers(iterable $users): Collection
+    {
+        $users = collect($users)->filter()->values();
+        $actingIds = ActingService::actingUserIdsFor($users->pluck('id')->all());
+        if (empty($actingIds)) {
+            return $users;
+        }
+        $acting = User::whereIn('id', $actingIds)->whereNotNull('telegram_chat_id')->get();
+        return $users->merge($acting)->unique('id')->values();
+    }
+
+    /**
      * Send a message to multiple Users with automatic chat_id deduplication.
      */
     public function sendToUsers(iterable $users, string $htmlMessage, bool $includeDefault = false): int
@@ -470,7 +484,7 @@ class TelegramService
                 ->when($doc->registered_by, fn($q) => $q->where('id', '!=', $doc->registered_by))
                 ->get();
 
-            $this->sendToUsers($recipients, $msg, true);
+            $this->sendToUsers($this->withActingUsers($recipients), $msg, true);
         } catch (\Throwable $e) {
             Log::warning('TelegramService::notifyNewInbound failed: ' . $e->getMessage());
         }
@@ -523,7 +537,7 @@ class TelegramService
                 . "🎯 <b>ចែកចាយទៅកាន់៖</b> <b>{$this->e($targetDesc)}</b>";
 
             $recipients = $this->resolveAssignmentRecipients($doc, $assignmentIds);
-            $this->sendToUsers($recipients, $msg, true);
+            $this->sendToUsers($this->withActingUsers($recipients), $msg, true);
         } catch (\Throwable $e) {
             Log::warning('TelegramService::notifyDispatched failed: ' . $e->getMessage());
         }
@@ -558,7 +572,7 @@ class TelegramService
                 $recipients->push($targetUser);
             }
 
-            $this->sendToUsers($recipients->unique('id'), $msg, false);
+            $this->sendToUsers($this->withActingUsers($recipients->unique('id')), $msg, false);
         } catch (\Throwable $e) {
             Log::warning('TelegramService::notifyForwarded failed: ' . $e->getMessage());
         }
@@ -590,7 +604,7 @@ class TelegramService
                 . "👤 <b>ទទួលបន្ទុក៖</b> {$this->e($recipient->name_kh ?? $recipient->name)}\n"
                 . "📌 <i>សូមមេត្តាពន្លឿនការអនុវត្តឱ្យបានទាន់ពេលវេលា។</i>";
 
-            $this->sendToUsers([$recipient], $msg, false);
+            $this->sendToUsers($this->withActingUsers([$recipient]), $msg, false);
         } catch (\Throwable $e) {
             Log::warning('TelegramService::notifyDeadlineAlert failed: ' . $e->getMessage());
         }

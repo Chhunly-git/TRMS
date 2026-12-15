@@ -44,6 +44,30 @@
     <section class="content">
       <div class="container-fluid">
 
+        <!-- ធ្វើការជំនួស (Acting / Handover) -->
+        <div
+          v-if="actingStore.principals.length > 0"
+          class="alert d-flex flex-wrap align-items-center py-2 px-3 mb-3 shadow-sm font-khmer"
+          :class="actingStore.actingFor ? 'alert-warning' : 'alert-light border'"
+        >
+          <i class="fas fa-user-friends mr-2"></i>
+          <span class="font-weight-bold mr-2">ធ្វើការក្នុងនាម៖</span>
+          <select
+            class="form-control form-control-sm w-auto mr-2"
+            :value="actingStore.actingForId || ''"
+            @change="onActingChange($event.target.value)"
+          >
+            <option value="">ខ្លួនឯង ({{ realUserStore.name_kh || realUserStore.name }})</option>
+            <option v-for="p in actingStore.principals" :key="p.id" :value="p.id">
+              ជំនួស {{ p.name_kh || p.name }}{{ p.position?.title_kh ? ' - ' + p.position.title_kh : '' }}
+            </option>
+          </select>
+          <small v-if="actingStore.actingFor" class="text-dark">
+            លោកអ្នកកំពុងធ្វើការជំនួស <b>{{ actingStore.actingFor.name_kh || actingStore.actingFor.name }}</b>
+            (មើលឃើញតែឯកសារដែលកំពុងដំណើរការ)
+          </small>
+        </div>
+
         <!-- 2.1 Stats Overview Cards -->
         <div class="row mb-3">
           <!-- Card 1: ឯកសារសរុប (All Documents) -->
@@ -2203,6 +2227,7 @@
                           <div class="small text-muted mb-1">
                             <i class="far fa-user text-secondary mr-1"></i>
                             <strong>{{ m.user?.name_kh || m.user?.name || 'ប្រព័ន្ធ' }}</strong>
+                            <small v-if="m.acting_user" class="text-warning ml-1">(ជំនួសដោយ {{ m.acting_user.name_kh || m.acting_user.name }})</small>
                             <span class="text-secondary ml-1" v-if="m.user?.position?.title_kh">({{ m.user.position.title_kh }})</span>
                           </div>
 
@@ -3264,6 +3289,8 @@ import { useRoute, useRouter } from 'vue-router';
 import Swal from 'sweetalert2';
 import axios from 'axios';
 import { useUserStore } from '@/stores/user';
+import { useActingStore } from '@/stores/acting';
+import { DEFAULT_OFFICER_PERMISSIONS } from '@/constants/menuPermissions';
 import SignatureModal from '@/components/common/SignatureModal.vue';
 import TelegramSettingsCard from '@/components/common/TelegramSettingsCard.vue';
 import PdfAnnotator from '@/components/common/PdfAnnotator.vue';
@@ -3324,7 +3351,41 @@ import {
   getDownloadAssignmentAnnotatedUrl
 } from '@/functions/api/inboundDocument';
 
-const userStore = useUserStore();
+const realUserStore = useUserStore();
+const actingStore = useActingStore();
+
+// ធ្វើការជំនួស (Acting): ពេលជ្រើសរើសធ្វើការជំនួស ទំព័រនេះប្រើព័ត៌មាន (ឋានៈ អង្គភាព សិទ្ធិ) របស់មន្ត្រីដែលត្រូវបានជំនួស
+// ដូចគ្នានឹង Backend។ ហត្ថលេខា និង Telegram នៅតែជារបស់ខ្លួនឯង។
+const ACTING_OVERRIDE_KEYS = ['id', 'name', 'name_kh', 'name_en', 'level', 'department_id', 'office_id', 'position_id', 'department', 'office', 'position'];
+const userStore = new Proxy(realUserStore, {
+  get(target, key) {
+    const principal = actingStore.actingFor;
+    if (principal) {
+      if (ACTING_OVERRIDE_KEYS.includes(key)) return principal[key];
+      if (key === 'user') return undefined;
+      if (key === 'isAdmin') return false;
+      if (key === 'can') {
+        return (permissionKey) => {
+          const perms = principal.permissions;
+          if (perms === null || perms === undefined) return DEFAULT_OFFICER_PERMISSIONS.includes(permissionKey);
+          if (!Array.isArray(perms)) return false;
+          if (perms.includes('all')) return DEFAULT_OFFICER_PERMISSIONS.includes(permissionKey);
+          return perms.includes(permissionKey);
+        };
+      }
+    }
+    return target[key];
+  },
+});
+
+const onActingChange = (id) => {
+  actingStore.setActingFor(id || null);
+  showForwardModal.value = false;
+  loadDocuments();
+  loadStats();
+  loadRecipientsOptions();
+};
+
 const route = useRoute();
 const router = useRouter();
 
@@ -6744,8 +6805,9 @@ const matchStatusClass = (status) => {
   }
 };
 
-onMounted(() => {
+onMounted(async () => {
   syncTabFromRoute();
+  await actingStore.load();
   loadDocuments();
   loadStats();
   loadRecipientsOptions();

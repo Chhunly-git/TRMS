@@ -31,6 +31,21 @@
     <!-- Main Content -->
     <section class="content">
       <div class="container-fluid">
+        <!-- Tabs: Workflow Setup / Acting (ធ្វើការជំនួស) -->
+        <ul class="nav nav-pills mb-3">
+          <li class="nav-item">
+            <a href="#" class="nav-link" :class="{ active: activeTab === 'workflow' }" @click.prevent="activeTab = 'workflow'">
+              <i class="fas fa-project-diagram mr-1"></i> Workflow Setup
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="#" class="nav-link" :class="{ active: activeTab === 'acting' }" @click.prevent="activeTab = 'acting'">
+              <i class="fas fa-user-friends mr-1"></i> ធ្វើការជំនួស (Acting)
+            </a>
+          </li>
+        </ul>
+
+        <div v-show="activeTab === 'workflow'">
         <!-- Summary Stats Cards -->
         <div class="row">
           <div class="col-lg-3 col-6">
@@ -429,6 +444,9 @@
             </ul>
           </div>
         </div>
+        </div>
+
+        <ActingAssignmentsPanel v-if="activeTab === 'acting'" :users="options.users" />
       </div>
     </section>
 
@@ -942,6 +960,9 @@ import {
   apiBatchSaveWorkflowConfigs,
   apiResetWorkflowConfig,
 } from '@/functions/api/workflowConfig';
+import ActingAssignmentsPanel from '@/components/documents/ActingAssignmentsPanel.vue';
+
+const activeTab = ref('workflow');
 
 // State
 const loading = ref(false);

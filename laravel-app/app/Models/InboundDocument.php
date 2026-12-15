@@ -193,6 +193,11 @@ class InboundDocument extends Model
      */
     public function scopeAccessibleByViewer(Builder $query, User $viewer): Builder
     {
+        // ពេលធ្វើការជំនួស (Acting): មើលឃើញតែឯកសារដែលកំពុងដំណើរការ មិនឃើញឯកសារបានបញ្ចប់ពីមុនទេ
+        if (\App\Services\ActingService::isActingRequest()) {
+            $query->whereNotIn('status', ['COMPLETED', 'CANCELLED']);
+        }
+
         $viewer->loadMissing('position');
         $viewerPosLevel = $viewer->position ? (int) $viewer->position->level : 99;
         $isDg = ($viewerPosLevel === 1);

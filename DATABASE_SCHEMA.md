@@ -446,6 +446,25 @@ _បេះដូងនៃប្រព័ន្ធ TRMS សម្រាប់គ�
 
 > **Indexes បន្ថែម**: `document_workflow_configs_user_id_unique` (user_id)
 
+#### 14.1 តារាង `acting_assignments` (ការធ្វើការជំនួស / Acting & Handover)
+- **Foreign Key Relations**: `acting_user_id`, `principal_user_id` ➔ `users.id` (restrict); `created_by`, `revoked_by` ➔ `users.id` (null on delete)
+
+| Field | Type | Nullable | Key | Default | Extra | ការពិពណ៌នា / សម្គាល់ |
+| :--- | :--- | :---: | :---: | :--- | :--- | :--- |
+| `id` | `bigint unsigned` | No | 🔑 **PK** | _None_ | auto_increment | លេខសម្គាល់ចម្បង |
+| `acting_user_id` | `bigint unsigned` | No | 🔗 **FK/IDX** | _None_ | - | មន្ត្រីធ្វើការជំនួស |
+| `principal_user_id` | `bigint unsigned` | No | 🔗 **FK/IDX** | _None_ | - | មន្ត្រីដែលត្រូវបានជំនួស |
+| `starts_at` | `datetime` | No | - | _None_ | - | ចាប់ផ្តើម |
+| `ends_at` | `datetime` | Yes | - | _NULL_ | - | បញ្ចប់ (NULL = រហូតដល់ត្រូវបានបញ្ចប់ដោយដៃ) |
+| `note` | `text` | Yes | - | _NULL_ | - | កំណត់ចំណាំ |
+| `created_by` | `bigint unsigned` | Yes | 🔗 **FK** | _NULL_ | - | អ្នកកំណត់ (Admin / មានសិទ្ធិ workflow-setup) |
+| `revoked_at` | `datetime` | Yes | - | _NULL_ | - | ពេលបញ្ចប់មុនកំណត់ |
+| `revoked_by` | `bigint unsigned` | Yes | 🔗 **FK** | _NULL_ | - | អ្នកបញ្ចប់ |
+| `created_at` / `updated_at` | `timestamp` | Yes | - | _NULL_ | - | - |
+
+> ខ្សែសង្វាក់ (Chain) ត្រូវបានគាំទ្រ (C ជំនួស B ហើយ B ជំនួស A ⇒ C អាចធ្វើការក្នុងនាម A)។ ពេលធ្វើការជំនួស មើលឃើញតែឯកសារមិនទាន់បញ្ចប់។
+> តារាង `inbound_document_movements` និង `inbound_document_assignments` មានជួរ `acting_user_id` (nullable, FK ➔ `users.id`) កត់ត្រាអ្នកចុចពិតប្រាកដ។
+
 #### 15. តារាង `inbound_sender_organizations`
 - **ចំនួនទិន្នន័យបច្ចុប្បន្ន (Records)**: `19` ជួរ
 
