@@ -1353,6 +1353,29 @@ class InboundDocumentController extends Controller
             return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះអ្នកទទួលប្រហែលជាបានចាត់ការបន្តរួចហើយ ឬលោកអ្នកមិនមែនជាអ្នកចាត់ចែង!'], 400);
         }
 
+        // All-or-nothing per forward: if ANY target from the same forward action has already
+        // acknowledged / forwarded / completed, the whole forward can no longer be recalled.
+        // (Prevents a partial recall that would leave the sender unable to forward again.)
+        $pendingIds = $myPendingAssignments->pluck('id')->map(fn($v) => (int) $v)->all();
+        $batchAssignmentIds = InboundDocumentMovement::where('inbound_document_id', $doc->id)
+            ->where('user_id', $viewer->id)
+            ->where('action', 'FORWARDED')
+            ->get()
+            ->map(fn($m) => array_map('intval', (array) (($m->meta['assignment_ids'] ?? null) ?: [])))
+            ->filter(fn($ids) => !empty(array_intersect($ids, $pendingIds)))
+            ->flatten()
+            ->unique()
+            ->all();
+        if (!empty($batchAssignmentIds)) {
+            $hasProgressedSibling = InboundDocumentAssignment::whereIn('id', $batchAssignmentIds)
+                ->where('assigned_by', $viewer->id)
+                ->whereNotIn('status', ['PENDING', 'RECALLED'])
+                ->exists();
+            if ($hasProgressedSibling) {
+                return response()->json(['message' => 'មិនអាចទាញយកមកវិញបានឡើយ ព្រោះគោលដៅខ្លះបានទទួលជ្រាប ឬចាត់ការបន្តរួចហើយ!'], 400);
+            }
+        }
+
         // Prevent recall if any child assignment has already been forwarded downwards
         $myIds = $myPendingAssignments->pluck('id')->all();
         $hasChildren = InboundDocumentAssignment::whereIn('parent_assignment_id', $myIds)
@@ -1929,12 +1952,18 @@ class InboundDocumentController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'target_type' => 'nullable|in:DEPARTMENT,OFFICE,OFFICER,WORKING_GROUP,WG_MEMBER',
+            'target_type' => 'nullable|in:DEPARTMENT,OFFICE,OFFICER,WORKING_GROUP,WG_MEMBER,MULTIPLE',
             'target_department_id' => 'nullable|exists:departments,id',
             'target_office_id' => 'nullable|exists:offices,id',
             'target_user_id' => 'nullable|exists:users,id',
             'user_ids' => 'nullable|array',
             'user_ids.*' => 'exists:users,id',
+            'department_ids' => 'nullable|array',
+            'department_ids.*' => 'exists:departments,id',
+            'office_ids' => 'nullable|array',
+            'office_ids.*' => 'exists:offices,id',
+            'working_group_ids' => 'nullable|array',
+            'working_group_ids.*' => 'exists:working_groups,id',
             'target_working_group_id' => 'nullable|exists:working_groups,id',
             'working_group_id' => 'nullable|exists:working_groups,id',
             'forwarding_notes' => 'nullable|string',
@@ -1948,18 +1977,49 @@ class InboundDocumentController extends Controller
             ], 422);
         }
 
-        $userIds = $request->input('user_ids', []);
+        // Normalize target lists (multi-select arrays + legacy single fields are both supported)
+        $toIntList = fn($value) => array_values(array_unique(array_filter(array_map('intval', (array) ($value ?? [])))));
+
+        $userIds = $toIntList($request->input('user_ids', []));
         if (empty($userIds) && $request->filled('target_user_id')) {
             $userIds[] = (int) $request->input('target_user_id');
         }
+        $deptIds = $toIntList($request->input('department_ids', []));
+        if (empty($deptIds) && $request->filled('target_department_id')) {
+            $deptIds[] = (int) $request->input('target_department_id');
+        }
+        $officeIds = $toIntList($request->input('office_ids', []));
+        if (empty($officeIds) && $request->filled('target_office_id')) {
+            $officeIds[] = (int) $request->input('target_office_id');
+        }
+        $wgIds = $toIntList($request->input('working_group_ids', []));
+        $legacyWgId = $request->input('target_working_group_id') ?: $request->input('working_group_id');
+        if (empty($wgIds) && $legacyWgId) {
+            $wgIds[] = (int) $legacyWgId;
+        }
 
         $targetType = $request->input('target_type', 'OFFICER');
-        $newOfficeId = $request->input('target_office_id');
-        $newDeptId = $request->input('target_department_id');
-        $newWgId = $request->input('target_working_group_id') ?: $request->input('working_group_id');
 
         // Enforce Workflow Sending Constraints (Sending Type Group) or Default Hierarchy
         $wfConfig = \App\Models\DocumentWorkflowConfig::where('user_id', $viewer->id)->first();
+
+        // Only "super" senders (Admin, Level <= 2, Assistant) or users with send_type = ALL may mix
+        // several target types (Department + Office + Officer + Working Group) in one forward.
+        // Everyone else keeps the original rule: exactly one target type per forward.
+        $canMixTargets = $isSuper || ($wfConfig && $wfConfig->send_type === 'ALL');
+
+        $targetCategoryCount = (int) !empty($deptIds) + (int) !empty($officeIds) + (int) !empty($userIds) + (int) !empty($wgIds);
+        if ($targetCategoryCount === 0) {
+            return response()->json(['message' => 'សូមជ្រើសរើសគោលដៅចាត់ចែងបន្តយ៉ាងហោចណាស់មួយ!'], 422);
+        }
+        if (!$canMixTargets && ($targetCategoryCount > 1 || count($deptIds) > 1 || count($officeIds) > 1 || count($wgIds) > 1)) {
+            return response()->json(['message' => 'លោកអ្នកអាចជ្រើសរើសគោលដៅចាត់ចែងបន្តបានតែមួយប្រភេទប៉ុណ្ណោះ!'], 422);
+        }
+
+        // Single-target variables used by the permission rules below (non-mixers have at most one of each)
+        $newDeptId = $deptIds[0] ?? null;
+        $newOfficeId = $officeIds[0] ?? null;
+        $newWgId = $wgIds[0] ?? null;
 
         if ($wfConfig) {
             if ($wfConfig->send_type === 'ALL' || $isSuper) {
@@ -2116,7 +2176,7 @@ class InboundDocumentController extends Controller
             }
         }
 
-        $result = DB::transaction(function () use ($request, $viewer, $doc, $userIds, $targetType, $newOfficeId, $newDeptId, $newWgId, $isWgLeader, $assignedWgIds) {
+        $result = DB::transaction(function () use ($request, $viewer, $doc, $userIds, $deptIds, $officeIds, $wgIds, $targetType, $isWgLeader, $assignedWgIds) {
             $forwardingNotes = $request->input('forwarding_notes');
 
             // Find the most specific active parent assignment for viewer's own branch (USER -> OFFICE -> DEPARTMENT -> WORKING_GROUP)
@@ -2149,6 +2209,18 @@ class InboundDocumentController extends Controller
             $forwardedLabels = [];
             $createdAssignmentIds = [];
 
+            $statusAfterDispatch = in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status;
+            $baseAssignment = [
+                'inbound_document_id' => $doc->id,
+                'assigned_by' => $viewer->id,
+                'parent_assignment_id' => $parentAssignment?->id,
+                'instruction' => $forwardingNotes,
+                'annotated_file_path' => $branchAnnotatedPath,
+                'annotated_file_name' => $branchAnnotatedName,
+                'status' => 'PENDING',
+            ];
+
+            // 1. Officers
             if (!empty($userIds)) {
                 $wgIdForAssignment = ($targetType === 'WG_MEMBER' || $isWgLeader)
                     ? ($parentAssignment?->working_group_id ?? (!empty($assignedWgIds) ? $assignedWgIds[0] : null))
@@ -2156,116 +2228,100 @@ class InboundDocumentController extends Controller
 
                 foreach ($userIds as $uId) {
                     $usr = User::find($uId);
-                    $created = InboundDocumentAssignment::create([
-                        'inbound_document_id' => $doc->id,
-                        'assigned_by' => $viewer->id,
-                        'parent_assignment_id' => $parentAssignment?->id,
+                    $created = InboundDocumentAssignment::create($baseAssignment + [
                         'target_type' => 'USER',
                         'department_id' => $usr?->department_id ?? $parentAssignment?->department_id,
                         'office_id' => $usr?->office_id ?? $parentAssignment?->office_id,
                         'user_id' => $uId,
                         'working_group_id' => $wgIdForAssignment,
-                        'instruction' => $forwardingNotes,
-                        'annotated_file_path' => $branchAnnotatedPath,
-                        'annotated_file_name' => $branchAnnotatedName,
-                        'status' => 'PENDING',
                     ]);
                     $createdAssignmentIds[] = $created->id;
                     if ($usr) $forwardedLabels[] = "មន្ត្រី៖ " . ($usr->name_kh ?? $usr->name);
                 }
+            }
 
-                // Update doc primary target ONLY for single-branch documents
-                if (!$isMultiBranch) {
+            // 2. Offices
+            foreach ($officeIds as $officeId) {
+                $off = \App\Models\Office::find($officeId);
+                $created = InboundDocumentAssignment::create($baseAssignment + [
+                    'target_type' => 'OFFICE',
+                    'department_id' => $off?->department_id ?? $parentAssignment?->department_id,
+                    'office_id' => $officeId,
+                ]);
+                $createdAssignmentIds[] = $created->id;
+                if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
+            }
+
+            // 3. Departments
+            foreach ($deptIds as $deptId) {
+                $dept = \App\Models\Department::find($deptId);
+                $created = InboundDocumentAssignment::create($baseAssignment + [
+                    'target_type' => 'DEPARTMENT',
+                    'department_id' => $deptId,
+                ]);
+                $createdAssignmentIds[] = $created->id;
+                if ($dept) $forwardedLabels[] = "នាយកដ្ឋាន៖ {$dept->name_kh}";
+            }
+
+            // 4. Working groups
+            foreach ($wgIds as $wgId) {
+                $wg = \App\Models\WorkingGroup::find($wgId);
+                $created = InboundDocumentAssignment::create($baseAssignment + [
+                    'target_type' => 'WORKING_GROUP',
+                    'working_group_id' => $wgId,
+                ]);
+                $createdAssignmentIds[] = $created->id;
+                if ($wg) $forwardedLabels[] = "ក្រុមការងារ៖ {$wg->name_kh}";
+            }
+
+            // Update doc primary target ONLY for single-branch documents
+            if (!$isMultiBranch && !empty($createdAssignmentIds)) {
+                $dispatchFields = [
+                    'status' => $statusAfterDispatch,
+                    'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
+                    'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                ];
+                $categoryCount = (int) !empty($userIds) + (int) !empty($officeIds) + (int) !empty($deptIds) + (int) !empty($wgIds);
+
+                if ($categoryCount === 1 && !empty($userIds)) {
+                    // One or more officers (original behaviour: first officer is the primary target)
                     $primaryUsr = User::find($userIds[0]);
                     if ($primaryUsr) {
-                        $doc->update([
+                        $doc->update($dispatchFields + [
                             'target_type' => 'OFFICER',
                             'target_user_id' => $primaryUsr->id,
                             'target_office_id' => $primaryUsr->office_id ?? $doc->target_office_id,
                             'target_department_id' => $primaryUsr->department_id ?? $doc->target_department_id,
-                            'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                            'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                            'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
                         ]);
                     }
-                }
-            } elseif ($newOfficeId) {
-                $off = \App\Models\Office::find($newOfficeId);
-                $created = InboundDocumentAssignment::create([
-                    'inbound_document_id' => $doc->id,
-                    'assigned_by' => $viewer->id,
-                    'parent_assignment_id' => $parentAssignment?->id,
-                    'target_type' => 'OFFICE',
-                    'department_id' => $off?->department_id ?? $parentAssignment?->department_id,
-                    'office_id' => $newOfficeId,
-                    'instruction' => $forwardingNotes,
-                    'annotated_file_path' => $branchAnnotatedPath,
-                    'annotated_file_name' => $branchAnnotatedName,
-                    'status' => 'PENDING',
-                ]);
-                $createdAssignmentIds[] = $created->id;
-                if ($off) $forwardedLabels[] = "ការិយាល័យ៖ {$off->name_kh}";
-
-                if (!$isMultiBranch) {
-                    $doc->update([
+                } elseif ($categoryCount === 1 && count($officeIds) === 1) {
+                    $off = \App\Models\Office::find($officeIds[0]);
+                    $doc->update($dispatchFields + [
                         'target_type' => 'OFFICE',
-                        'target_office_id' => $newOfficeId,
+                        'target_office_id' => $officeIds[0],
                         'target_department_id' => $off?->department_id ?? $doc->target_department_id,
                         'target_user_id' => null,
-                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
                     ]);
-                }
-            } elseif ($newDeptId) {
-                $dept = \App\Models\Department::find($newDeptId);
-                $created = InboundDocumentAssignment::create([
-                    'inbound_document_id' => $doc->id,
-                    'assigned_by' => $viewer->id,
-                    'parent_assignment_id' => $parentAssignment?->id,
-                    'target_type' => 'DEPARTMENT',
-                    'department_id' => $newDeptId,
-                    'instruction' => $forwardingNotes,
-                    'annotated_file_path' => $branchAnnotatedPath,
-                    'annotated_file_name' => $branchAnnotatedName,
-                    'status' => 'PENDING',
-                ]);
-                $createdAssignmentIds[] = $created->id;
-                if ($dept) $forwardedLabels[] = "នាយកដ្ឋាន៖ {$dept->name_kh}";
-
-                if (!$isMultiBranch) {
-                    $doc->update([
+                } elseif ($categoryCount === 1 && count($deptIds) === 1) {
+                    $doc->update($dispatchFields + [
                         'target_type' => 'DEPARTMENT',
-                        'target_department_id' => $newDeptId,
+                        'target_department_id' => $deptIds[0],
                         'target_office_id' => null,
                         'target_user_id' => null,
-                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
                     ]);
-                }
-            } elseif ($newWgId) {
-                $wg = \App\Models\WorkingGroup::find($newWgId);
-                $created = InboundDocumentAssignment::create([
-                    'inbound_document_id' => $doc->id,
-                    'assigned_by' => $viewer->id,
-                    'parent_assignment_id' => $parentAssignment?->id,
-                    'target_type' => 'WORKING_GROUP',
-                    'working_group_id' => $newWgId,
-                    'instruction' => $forwardingNotes,
-                    'annotated_file_path' => $branchAnnotatedPath,
-                    'annotated_file_name' => $branchAnnotatedName,
-                    'status' => 'PENDING',
-                ]);
-                $createdAssignmentIds[] = $created->id;
-                if ($wg) $forwardedLabels[] = "ក្រុមការងារ៖ {$wg->name_kh}";
-
-                if (!$isMultiBranch) {
-                    $doc->update([
+                } elseif ($categoryCount === 1 && count($wgIds) === 1) {
+                    $doc->update($dispatchFields + [
                         'target_type' => 'WORKING_GROUP',
-                        'status' => in_array($doc->status, ['SUBMITTED_TO_DG', 'SUBMITTED_TO_ASSISTANT', 'DG_ANNOTATED']) ? 'DISPATCHED' : $doc->status,
-                        'dispatched_at' => $doc->dispatched_at ?: Carbon::now(),
-                        'dispatched_by' => $doc->dispatched_by ?: $viewer->id,
+                    ]);
+                } else {
+                    // Mixed / multiple targets in one forward => parallel branches (same convention as DG multi-dispatch)
+                    $primaryUsr = !empty($userIds) ? User::find($userIds[0]) : null;
+                    $primaryOff = !empty($officeIds) ? \App\Models\Office::find($officeIds[0]) : null;
+                    $doc->update($dispatchFields + [
+                        'target_type' => 'MULTIPLE',
+                        'target_department_id' => $deptIds[0] ?? $primaryOff?->department_id ?? $primaryUsr?->department_id,
+                        'target_office_id' => $officeIds[0] ?? $primaryUsr?->office_id,
+                        'target_user_id' => $primaryUsr?->id,
                     ]);
                 }
             }

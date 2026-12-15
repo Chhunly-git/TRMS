@@ -2514,7 +2514,28 @@
                       <label class="font-weight-bold text-dark font-13">
                         ជ្រើសរើសប្រភេទគោលដៅចាត់ចែងបន្ត <span class="text-danger">*</span>
                       </label>
-                      <div class="d-flex flex-wrap gap-2">
+                      <!-- Multi-type selection (Level <= 2 / Assistant / Admin / Sending Group = ALL) -->
+                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-2">
+                        <div
+                          v-for="opt in forwardTargetTypeOptions"
+                          :key="'mix_' + opt.value"
+                          class="custom-control custom-checkbox mr-3 mb-1"
+                        >
+                          <input
+                            type="checkbox"
+                            :id="'fwdTargetMix_' + opt.value"
+                            class="custom-control-input"
+                            :value="opt.value"
+                            v-model="forwardForm.target_types"
+                            @change="syncForwardTargetsToNotes"
+                          />
+                          <label class="custom-control-label cursor-pointer font-13" :for="'fwdTargetMix_' + opt.value">
+                            <i :class="opt.icon" class="mr-1"></i>{{ opt.label }}
+                          </label>
+                        </div>
+                        <small class="text-muted d-block w-100 font-11">អាចជ្រើសរើសច្រើនប្រភេទក្នុងពេលតែមួយ (នាយកដ្ឋាន ការិយាល័យ មន្ត្រី ក្រុមការងារ)</small>
+                      </div>
+                      <div v-else class="d-flex flex-wrap gap-2">
                         <div
                           v-for="opt in forwardTargetTypeOptions"
                           :key="opt.value"
@@ -2537,9 +2558,25 @@
                     </div>
 
                     <!-- Department Dropdown -->
-                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'DEPARTMENT'">
-                      <label class="font-weight-bold text-dark font-13">នាយកដ្ឋានគោលដៅ <span class="text-danger">*</span></label>
-                      <select class="form-control form-control-sm" v-model="forwardForm.target_department_id" @change="syncForwardTargetsToNotes" required>
+                    <div class="form-group mb-3" v-if="isForwardTypeActive('DEPARTMENT')">
+                      <label class="font-weight-bold text-dark font-13">
+                        នាយកដ្ឋានគោលដៅ <span class="text-danger">*</span>
+                        <span v-if="canMixForwardTargets" class="badge badge-primary ml-1">{{ forwardForm.department_ids.length }}</span>
+                      </label>
+                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
+                        <button
+                          v-for="item in recipientOptions.departments"
+                          :key="'fwdDept_' + item.id"
+                          type="button"
+                          class="btn btn-xs mr-1 mb-1 font-khmer border"
+                          :class="isForwardListItemSelected('department_ids', item.id) ? 'btn-success text-white' : 'btn-light text-dark'"
+                          @click="toggleForwardListItem('department_ids', item.id)"
+                        >
+                          <i class="fas mr-1" :class="isForwardListItemSelected('department_ids', item.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"></i>
+                          {{ item.name_kh }}
+                        </button>
+                      </div>
+                      <select v-else class="form-control form-control-sm" v-model="forwardForm.target_department_id" @change="syncForwardTargetsToNotes" required>
                         <option value="" disabled>-- សូមជ្រើសរើសនាយកដ្ឋាន --</option>
                         <option v-for="d in recipientOptions.departments" :key="d.id" :value="d.id">
                           {{ d.name_kh }}
@@ -2548,9 +2585,26 @@
                     </div>
 
                     <!-- Office Dropdown -->
-                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'OFFICE'">
-                      <label class="font-weight-bold text-dark font-13">ការិយាល័យគោលដៅ <span class="text-danger">*</span></label>
-                      <select class="form-control form-control-sm" v-model="forwardForm.target_office_id" @change="syncForwardTargetsToNotes" required>
+                    <div class="form-group mb-3" v-if="isForwardTypeActive('OFFICE')">
+                      <label class="font-weight-bold text-dark font-13">
+                        ការិយាល័យគោលដៅ <span class="text-danger">*</span>
+                        <span v-if="canMixForwardTargets" class="badge badge-primary ml-1">{{ forwardForm.office_ids.length }}</span>
+                      </label>
+                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
+                        <button
+                          v-for="item in availableForwardOffices"
+                          :key="'fwdOff_' + item.id"
+                          type="button"
+                          class="btn btn-xs mr-1 mb-1 font-khmer border"
+                          :class="isForwardListItemSelected('office_ids', item.id) ? 'btn-success text-white' : 'btn-light text-dark'"
+                          @click="toggleForwardListItem('office_ids', item.id)"
+                        >
+                          <i class="fas mr-1" :class="isForwardListItemSelected('office_ids', item.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"></i>
+                          {{ item.name_kh }}
+                          <small v-if="item.department?.name_kh" class="ml-1">({{ item.department.name_kh }})</small>
+                        </button>
+                      </div>
+                      <select v-else class="form-control form-control-sm" v-model="forwardForm.target_office_id" @change="syncForwardTargetsToNotes" required>
                         <option value="" disabled>-- សូមជ្រើសរើសការិយាល័យ --</option>
                         <option v-for="o in availableForwardOffices" :key="o.id" :value="o.id">
                           {{ o.name_kh }} <span v-if="o.department?.name_kh">({{ o.department.name_kh }})</span>
@@ -2562,7 +2616,7 @@
                     </div>
 
                     <!-- Officer Selection (Single or Multiple) -->
-                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'OFFICER' || forwardForm.target_type === 'WG_MEMBER'">
+                    <div class="form-group mb-3" v-if="isForwardTypeActive('OFFICER') || forwardForm.target_type === 'WG_MEMBER'">
                       <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="font-weight-bold text-dark m-0 font-13">
                           {{ forwardForm.target_type === 'WG_MEMBER' ? 'សមាជិកក្រុមការងារទទួលបន្ទុក' : 'មន្ត្រីក្រោមឱវាទទទួលបន្ទុកចាត់ចែង' }} <span class="text-danger">*</span>
@@ -2603,9 +2657,25 @@
                     </div>
 
                     <!-- Working Group Selection -->
-                    <div class="form-group mb-3" v-if="forwardForm.target_type === 'WORKING_GROUP'">
-                      <label class="font-weight-bold text-dark font-13">ក្រុមការងារគោលដៅ <span class="text-danger">*</span></label>
-                      <select class="form-control form-control-sm" v-model="forwardForm.target_working_group_id" @change="syncForwardTargetsToNotes" required>
+                    <div class="form-group mb-3" v-if="isForwardTypeActive('WORKING_GROUP')">
+                      <label class="font-weight-bold text-dark font-13">
+                        ក្រុមការងារគោលដៅ <span class="text-danger">*</span>
+                        <span v-if="canMixForwardTargets" class="badge badge-primary ml-1">{{ forwardForm.working_group_ids.length }}</span>
+                      </label>
+                      <div v-if="canMixForwardTargets" class="d-flex flex-wrap gap-1 border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
+                        <button
+                          v-for="item in recipientOptions.working_groups"
+                          :key="'fwdWg_' + item.id"
+                          type="button"
+                          class="btn btn-xs mr-1 mb-1 font-khmer border"
+                          :class="isForwardListItemSelected('working_group_ids', item.id) ? 'btn-success text-white' : 'btn-light text-dark'"
+                          @click="toggleForwardListItem('working_group_ids', item.id)"
+                        >
+                          <i class="fas mr-1" :class="isForwardListItemSelected('working_group_ids', item.id) ? 'fa-check-circle' : 'fa-plus-circle text-muted'"></i>
+                          {{ item.name_kh }}
+                        </button>
+                      </div>
+                      <select v-else class="form-control form-control-sm" v-model="forwardForm.target_working_group_id" @change="syncForwardTargetsToNotes" required>
                         <option value="" disabled>-- សូមជ្រើសរើសក្រុមការងារ --</option>
                         <option v-for="wg in recipientOptions.working_groups" :key="wg.id" :value="wg.id">
                           {{ wg.name_kh }} <span v-if="wg.leader_name_kh">(ប្រធាន៖ {{ wg.leader_name_kh }})</span>
@@ -3843,8 +3913,36 @@ const forwardForm = reactive({
   target_user_id: '',
   target_working_group_id: '',
   user_ids: [],
+  // Multi-target forward (only for users allowed to mix target types)
+  target_types: [],
+  department_ids: [],
+  office_ids: [],
+  working_group_ids: [],
   forwarding_notes: '',
 });
+
+// Super senders (Admin, Level <= 2, Assistant) or Workflow send_type = ALL may forward to
+// Departments + Offices + Officers + Working Groups at the same time (mirrors backend forward()).
+const canMixForwardTargets = computed(() => {
+  const isSuper = isAdmin.value || (userStore.position && Number(userStore.position.level) <= 2) || canAssist.value;
+  return !!isSuper || myWfConfig.value?.send_type === 'ALL';
+});
+
+const isForwardTypeActive = (type) => (
+  canMixForwardTargets.value
+    ? forwardForm.target_types.includes(type)
+    : forwardForm.target_type === type
+);
+
+const toggleForwardListItem = (listKey, id) => {
+  const list = forwardForm[listKey];
+  const idx = list.findIndex(v => Number(v) === Number(id));
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(id);
+  syncForwardTargetsToNotes();
+};
+
+const isForwardListItemSelected = (listKey, id) => forwardForm[listKey].some(v => Number(v) === Number(id));
 
 const showTrackingModal = ref(false);
 const trackingDocId = ref(null);
@@ -4134,11 +4232,13 @@ const hasUserForwarded = (doc) => {
   );
   if (hasActiveForward) return true;
 
-  // Also check movements if present
-  const hasForwardMovement = doc.movements?.some(m => 
-    Number(m.user_id) === userId && m.action === 'FORWARDED'
-  );
-  return !!hasForwardMovement;
+  // Fallback to movements (when assignments are not loaded): only the user's LATEST
+  // FORWARDED/RECALLED action counts, so a forward that was recalled no longer blocks re-forwarding.
+  const myActions = (doc.movements || [])
+    .filter(m => Number(m.user_id) === userId && (m.action === 'FORWARDED' || m.action === 'RECALLED'))
+    .sort((a, b) => (new Date(a.created_at) - new Date(b.created_at)) || (Number(a.id) - Number(b.id)));
+  const last = myActions[myActions.length - 1];
+  return !!last && last.action === 'FORWARDED';
 };
 
 const canAcknowledge = (doc) => {
@@ -4380,7 +4480,12 @@ const canForward = (doc) => {
   if (userLevel <= 8 && userOfficeId) {
     const myOfficeAssignments = activeAssignments.filter(a => a.target_type === 'OFFICE' && Number(a.office_id || a.office?.id) === userOfficeId);
     const myOfficePending = myOfficeAssignments.some(a => a.status === 'PENDING');
-    const hasMyOfficeOfficers = activeAssignments.some(a => a.target_type === 'USER' && Number(a.office_id || a.office?.id) === userOfficeId);
+    // Branch-scoped: only sub-assignments created UNDER this office's own assignment count.
+    // (A sibling USER assignment sent directly by a higher leader must not block the office head.)
+    const myOfficeAssignmentIds = myOfficeAssignments.map(a => Number(a.id));
+    const hasMyOfficeOfficers = activeAssignments.some(
+      a => a.parent_assignment_id && myOfficeAssignmentIds.includes(Number(a.parent_assignment_id))
+    );
     if (myOfficePending && !hasMyOfficeOfficers) {
       return true;
     }
@@ -4393,8 +4498,11 @@ const canForward = (doc) => {
   if (userLevel <= 5 && userDeptId) {
     const myDeptAssignments = activeAssignments.filter(a => a.target_type === 'DEPARTMENT' && Number(a.department_id || a.department?.id) === userDeptId);
     const myDeptPending = myDeptAssignments.some(a => a.status === 'PENDING');
+    // Branch-scoped: only sub-assignments created UNDER this department's own assignment count.
+    // (Sibling OFFICE/USER assignments sent directly by a higher leader must not block the department head.)
+    const myDeptAssignmentIds = myDeptAssignments.map(a => Number(a.id));
     const hasMyDeptSubAssignments = activeAssignments.some(
-      a => (a.target_type === 'OFFICE' || a.target_type === 'USER') && Number(a.department_id || a.department?.id) === userDeptId
+      a => a.parent_assignment_id && myDeptAssignmentIds.includes(Number(a.parent_assignment_id))
     );
     if (myDeptPending && !hasMyDeptSubAssignments) {
       return true;
@@ -5589,7 +5697,16 @@ const applyDgQuickPhrase = (phrase) => {
 const syncForwardTargetsToNotes = () => {
   const opts = recipientOptions.value || {};
   const names = [];
-  if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
+  if (canMixForwardTargets.value) {
+    const pick = (list, ids) => ids.forEach(id => {
+      const item = (list || []).find(x => Number(x.id) === Number(id));
+      if (item) names.push(item.name_kh || item.name);
+    });
+    if (isForwardTypeActive('DEPARTMENT')) pick(opts.departments, forwardForm.department_ids);
+    if (isForwardTypeActive('OFFICE')) pick(opts.offices, forwardForm.office_ids);
+    if (isForwardTypeActive('OFFICER')) pick(opts.users, forwardForm.user_ids);
+    if (isForwardTypeActive('WORKING_GROUP')) pick(opts.working_groups, forwardForm.working_group_ids);
+  } else if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
     const d = (opts.departments || []).find(item => Number(item.id) === Number(forwardForm.target_department_id));
     if (d) names.push(d.name_kh || d.name);
   } else if (forwardForm.target_type === 'OFFICE' && forwardForm.target_office_id) {
@@ -5709,14 +5826,50 @@ const openForwardModal = (doc) => {
   forwardForm.target_user_id = doc.target_user_id || '';
   forwardForm.target_working_group_id = '';
   forwardForm.user_ids = [];
+  forwardForm.department_ids = [];
+  forwardForm.office_ids = [];
+  forwardForm.working_group_ids = [];
+  forwardForm.target_types = canMixForwardTargets.value ? ['OFFICER'] : [];
+  if (canMixForwardTargets.value) forwardForm.target_type = 'MULTIPLE';
   forwardForm.forwarding_notes = '';
   officerForwardSearch.value = '';
   showForwardModal.value = true;
 };
 
+const buildMultiForwardPayload = () => {
+  const pickIf = (type, list) => (isForwardTypeActive(type) ? [...list] : []);
+  return {
+    department_ids: pickIf('DEPARTMENT', forwardForm.department_ids),
+    office_ids: pickIf('OFFICE', forwardForm.office_ids),
+    user_ids: pickIf('OFFICER', forwardForm.user_ids),
+    working_group_ids: pickIf('WORKING_GROUP', forwardForm.working_group_ids),
+  };
+};
+
+const validateMultiForward = () => {
+  const p = buildMultiForwardPayload();
+  const checks = [
+    ['DEPARTMENT', p.department_ids, 'សូមជ្រើសរើសនាយកដ្ឋានគោលដៅ!'],
+    ['OFFICE', p.office_ids, 'សូមជ្រើសរើសការិយាល័យគោលដៅ!'],
+    ['OFFICER', p.user_ids, 'សូមជ្រើសរើសមន្ត្រីទទួលបន្ទុក!'],
+    ['WORKING_GROUP', p.working_group_ids, 'សូមជ្រើសរើសក្រុមការងារគោលដៅ!'],
+  ];
+  if (forwardForm.target_types.length === 0) return 'សូមជ្រើសរើសប្រភេទគោលដៅយ៉ាងហោចណាស់មួយ!';
+  for (const [type, ids, msg] of checks) {
+    if (isForwardTypeActive(type) && ids.length === 0) return msg;
+  }
+  return null;
+};
+
 const handleForwardSubmit = async () => {
   if (!selectedDoc.value) return;
-  if (forwardForm.target_type === 'DEPARTMENT' && !forwardForm.target_department_id) {
+  if (canMixForwardTargets.value) {
+    const errMsg = validateMultiForward();
+    if (errMsg) {
+      Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: errMsg });
+      return;
+    }
+  } else if (forwardForm.target_type === 'DEPARTMENT' && !forwardForm.target_department_id) {
     Swal.fire({ icon: 'warning', title: 'សូមជ្រើសរើស', text: 'សូមជ្រើសរើសនាយកដ្ឋានគោលដៅ!' });
     return;
   }
@@ -5742,7 +5895,26 @@ const handleForwardSubmit = async () => {
     }
 
     let requestBody;
-    if (annotatedFile) {
+    if (canMixForwardTargets.value) {
+      const p = buildMultiForwardPayload();
+      if (annotatedFile) {
+        const fd = new FormData();
+        fd.append('target_type', 'MULTIPLE');
+        p.department_ids.forEach(id => fd.append('department_ids[]', id));
+        p.office_ids.forEach(id => fd.append('office_ids[]', id));
+        p.user_ids.forEach(id => fd.append('user_ids[]', id));
+        p.working_group_ids.forEach(id => fd.append('working_group_ids[]', id));
+        fd.append('forwarding_notes', forwardForm.forwarding_notes || '');
+        fd.append('annotated_file', annotatedFile);
+        requestBody = fd;
+      } else {
+        requestBody = {
+          target_type: 'MULTIPLE',
+          ...p,
+          forwarding_notes: forwardForm.forwarding_notes || '',
+        };
+      }
+    } else if (annotatedFile) {
       const fd = new FormData();
       fd.append('target_type', forwardForm.target_type);
       if (forwardForm.target_type === 'DEPARTMENT' && forwardForm.target_department_id) {
