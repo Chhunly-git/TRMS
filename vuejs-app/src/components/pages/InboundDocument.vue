@@ -4015,6 +4015,18 @@ const getActiveAssignedWgMemberIds = () => {
   return Array.from(memberUserIds);
 };
 
+// Workflow Setup = CUSTOM: a chosen department also covers its offices, and a chosen
+// department/office also covers the officers inside it (mirrors backend forward()).
+const customForwardScope = computed(() => {
+  const cfg = myWfConfig.value || {};
+  const deptIds = (cfg.send_dept_ids || []).map(Number);
+  const officeIds = new Set((cfg.send_office_ids || []).map(Number));
+  (recipientOptions.value.offices || []).forEach(o => {
+    if (deptIds.includes(Number(o.department_id))) officeIds.add(Number(o.id));
+  });
+  return { deptIds, officeIds: [...officeIds], userIds: (cfg.send_user_ids || []).map(Number) };
+});
+
 const availableForwardDepartments = computed(() => {
   const departments = recipientOptions.value.departments || [];
   const userPosLevel = userStore.position ? Number(userStore.position.level) : 999;
@@ -4046,7 +4058,7 @@ const availableForwardOffices = computed(() => {
   if (myWfConfig.value?.send_type) {
     if (myWfConfig.value.send_type === 'ALL') return offices;
     if (myWfConfig.value.send_type === 'CUSTOM') {
-      const allowed = (myWfConfig.value.send_office_ids || []).map(Number);
+      const allowed = customForwardScope.value.officeIds;
       return offices.filter(o => allowed.includes(Number(o.id)));
     }
     if ((myWfConfig.value.send_type === 'DEPARTMENT' || (myWfConfig.value.send_type === 'SUBORDINATES' && isDeptLeader)) && userStore.department_id) {
@@ -4089,8 +4101,11 @@ const availableForwardOfficers = computed(() => {
       return users.filter(u => Number(u.id) !== myId && (isStrictlyLowerRank(u) || isWgMember(u)));
     }
     if (st === 'CUSTOM') {
-      const allowed = (myWfConfig.value.send_user_ids || []).map(Number);
-      return users.filter(u => Number(u.id) !== myId && ((allowed.includes(Number(u.id)) && isStrictlyLowerRank(u)) || isWgMember(u)));
+      const scope = customForwardScope.value;
+      const inScope = (u) => scope.userIds.includes(Number(u.id))
+        || scope.deptIds.includes(Number(u.department_id))
+        || scope.officeIds.includes(Number(u.office_id));
+      return users.filter(u => Number(u.id) !== myId && ((inScope(u) && isStrictlyLowerRank(u)) || isWgMember(u)));
     }
     if (st === 'DEPARTMENT') {
       return users.filter(u => Number(u.id) !== myId && ((Number(u.department_id) === Number(userStore.department_id) && isStrictlyLowerRank(u)) || isWgMember(u)));

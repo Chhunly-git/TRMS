@@ -216,6 +216,46 @@ class InboundForwardMultiTargetTest extends TestCase
         $this->assertSame(0, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
     }
 
+    public function test_custom_department_scope_covers_offices_and_officers_below_it(): void
+    {
+        [$doc, $top] = $this->dispatchedDocTo('USER', ['user_id' => $this->deputyDg->id]);
+        // Deputy DG in charge of Dept A only (offices/officers below are NOT listed explicitly)
+        DocumentWorkflowConfig::create([
+            'user_id' => $this->deputyDg->id, 'view_type' => 'ALL', 'send_type' => 'CUSTOM',
+            'send_dept_ids' => [$this->deptA->id], 'send_office_ids' => [], 'send_user_ids' => [],
+        ]);
+
+        $this->forward($this->deputyDg, $doc, [
+            'target_type' => 'MULTIPLE',
+            'department_ids' => [$this->deptA->id],
+            'office_ids' => [$this->officeA1->id],
+            'user_ids' => [$this->officerA->id],
+        ])->assertStatus(200);
+
+        $this->assertSame(3, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
+    }
+
+    public function test_custom_department_scope_does_not_reach_other_departments(): void
+    {
+        [$doc, $top] = $this->dispatchedDocTo('USER', ['user_id' => $this->deputyDg->id]);
+        DocumentWorkflowConfig::create([
+            'user_id' => $this->deputyDg->id, 'view_type' => 'ALL', 'send_type' => 'CUSTOM',
+            'send_dept_ids' => [$this->deptA->id], 'send_office_ids' => [], 'send_user_ids' => [],
+        ]);
+
+        $this->forward($this->deputyDg, $doc, [
+            'target_type' => 'OFFICER',
+            'user_ids' => [$this->officerB->id], // Dept B
+        ])->assertStatus(403);
+
+        $this->forward($this->deputyDg, $doc, [
+            'target_type' => 'DEPARTMENT',
+            'department_ids' => [$this->deptB->id],
+        ])->assertStatus(403);
+
+        $this->assertSame(0, InboundDocumentAssignment::where('parent_assignment_id', $top->id)->count());
+    }
+
     public function test_restricted_user_single_type_forward_still_works(): void
     {
         [$doc, $top] = $this->dispatchedDocTo('DEPARTMENT', ['department_id' => $this->deptA->id]);

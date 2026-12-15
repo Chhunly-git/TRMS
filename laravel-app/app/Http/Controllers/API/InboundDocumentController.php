@@ -2015,6 +2015,19 @@ class InboundDocumentController extends Controller
                 $allowedUserIds = array_map('intval', $wfConfig->send_user_ids ?: []);
                 $allowedWgIds = array_map('intval', $wfConfig->send_working_group_ids ?: []);
 
+                // Cascade: a chosen department also covers the offices below it, and a chosen
+                // department/office also covers the officers inside it (rank rule still applies below).
+                $cascadeOfficeIds = empty($allowedDeptIds) ? [] : \App\Models\Office::whereIn('department_id', $allowedDeptIds)
+                    ->pluck('id')->map(fn($v) => (int) $v)->all();
+                $allowedOfficeIds = array_values(array_unique(array_merge($allowedOfficeIds, $cascadeOfficeIds)));
+                if (!empty($allowedDeptIds) || !empty($allowedOfficeIds)) {
+                    $cascadeUserIds = User::where(function ($q) use ($allowedDeptIds, $allowedOfficeIds) {
+                        $q->whereIn('department_id', $allowedDeptIds ?: [0])
+                            ->orWhereIn('office_id', $allowedOfficeIds ?: [0]);
+                    })->pluck('id')->map(fn($v) => (int) $v)->all();
+                    $allowedUserIds = array_values(array_unique(array_merge($allowedUserIds, $cascadeUserIds)));
+                }
+
                 foreach ($deptIds as $did) {
                     if (!in_array($did, $allowedDeptIds, true)) {
                         return response()->json(['message' => 'លោកអ្នកមិនមានសិទ្ធិចាត់បន្តទៅកាន់នាយកដ្ឋាននេះឡើយ (តាមការកំណត់ Sending Group)!'], 403);
