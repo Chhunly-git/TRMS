@@ -267,4 +267,90 @@ class HikvisionAttendanceTest extends TestCase
 
         $this->assertSame(5, AttendanceDeviceLog::count());
     }
+
+    public function test_webhook_ignores_heartbeat_and_empty_user_events_without_creating_unknown_logs(): void
+    {
+        $device = BiometricDevice::create([
+            'name' => 'Access Controller',
+            'ip_address' => '172.27.4.241',
+            'port' => 80,
+            'protocol' => 'HTTP',
+            'username' => 'admin',
+            'password' => 'SecretPass123!',
+            'is_active' => true,
+        ]);
+
+        // 1. Heartbeat event
+        $this->postJson('/api/attendance/hikvision/event', [
+            'ipAddress' => '172.27.4.241',
+            'eventType' => 'heartBeat',
+            'dateTime' => '2026-12-17T09:36:00+07:00',
+        ])->assertStatus(200)->assertJsonPath('data.ignored', true);
+
+        // 2. AccessController system event without employeeNoString or cardNo
+        $this->postJson('/api/attendance/hikvision/event', [
+            'ipAddress' => '172.27.4.241',
+            'eventType' => 'AccessControllerEvent',
+            'dateTime' => '2026-12-17T09:36:05+07:00',
+            'AccessControllerEvent' => [
+                'deviceName' => 'Access Controller',
+                'majorEventType' => 5,
+                'subEventType' => 21,
+            ],
+        ])->assertStatus(200)->assertJsonPath('data.ignored', true);
+
+        $this->assertSame(0, AttendanceDeviceLog::count());
+        $this->assertSame('ONLINE', $device->fresh()->last_status);
+    }
+
+    public function test_webhook_parses_hikvision_multipart_event_log_with_extra_headers(): void
+    {
+        BiometricDevice::create([
+            'name' => 'Access Controller',
+            'ip_address' => '172.27.4.241',
+            'port' => 80,
+            'protocol' => 'HTTP',
+            'username' => 'admin',
+            'password' => 'SecretPass123!',
+            'is_active' => true,
+        ]);
+
+        $boundary = 'MIME_boundary';
+        $payload = json_encode([
+            'ipAddress' => '172.27.4.241',
+            'dateTime' => '2026-12-17T08:15:00+07:00',
+            'eventType' => 'AccessControllerEvent',
+            'AccessControllerEvent' => [
+                'employeeNoString' => 'EMP001',
+                'currentVerifyMode' => 'face',
+                'attendanceStatus' => 'checkIn',
+            ],
+        ]);
+        $rawBody = "--{$boundary}\r\n"
+            . "Content-Disposition: form-data; name=\"event_log\"\r\n"
+            . "Content-Type: application/json\r\n"
+            . "Content-Length: " . strlen($payload) . "\r\n\r\n"
+            . $payload . "\r\n"
+            . "--{$boundary}--\r\n";
+
+        $res = $this->call(
+            'POST',
+            '/api/attendance/hikvision/event',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => "multipart/form-data; boundary={$boundary}"],
+            $rawBody
+        );
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.success', true)
+            ->assertJsonPath('data.status', 'PROCESSED')
+            ->assertJsonPath('data.employee_no', 'EMP001');
+
+        $this->assertSame(1, AttendanceDeviceLog::count());
+        $att = Attendance::where('user_id', $this->hrOfficer->id)->whereDate('date', '2026-12-17')->first();
+        $this->assertNotNull($att);
+        $this->assertStringStartsWith('08:15', (string) $att->check_in_time);
+    }
 }

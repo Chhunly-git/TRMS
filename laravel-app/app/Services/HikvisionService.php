@@ -39,6 +39,7 @@ class HikvisionService
         $employeeNo = trim((string) ($accessEvent['employeeNoString'] ?? $accessEvent['employeeNo'] ?? ''));
         $cardNo = trim((string) ($accessEvent['cardNo'] ?? ''));
         $verifyMode = strtolower((string) ($accessEvent['currentVerifyMode'] ?? $accessEvent['verifyMode'] ?? 'unknown'));
+        $rawEventType = strtolower((string) ($rawEvent['eventType'] ?? ''));
         $eventType = (string) ($accessEvent['attendanceStatus'] ?? $rawEvent['eventType'] ?? 'scan');
         $deviceName = (string) ($accessEvent['deviceName'] ?? $rawEvent['eventDescription'] ?? 'Hikvision Terminal');
 
@@ -49,23 +50,65 @@ class HikvisionService
             $device = BiometricDevice::where('is_active', true)->first();
         }
 
+        // Ignore Hikvision heartbeat / door / system events that carry no employee or card identifier
+        if ($rawEventType === 'heartbeat' || ($employeeNo === '' && $cardNo === '')) {
+            if ($device) {
+                $update = [
+                    'last_sync_at' => Carbon::now('Asia/Phnom_Penh'),
+                    'last_status' => 'ONLINE',
+                ];
+                if (
+                    empty($device->status_message)
+                    || str_contains((string) $device->status_message, '[]')
+                    || $device->last_status !== 'ONLINE'
+                ) {
+                    $update['status_message'] = 'ម៉ាស៊ីនកំពុងតភ្ជាប់ធម្មតា (ONLINE)';
+                }
+                $device->update($update);
+            }
+
+            return [
+                'success' => true,
+                'ignored' => true,
+                'message' => 'Ignored heartbeat or non-user system event',
+            ];
+        }
+
         // Try to match officer / user
         $user = $this->findMatchingUser($employeeNo, $cardNo);
 
         $scanDateTime = $this->parseDateTime($dateTimeStr);
+        $scanDateTimeStr = $scanDateTime->toDateTimeString();
         $scanDate = $scanDateTime->toDateString();
         $scanTime = $scanDateTime->format('H:i');
+        $logEmployeeNo = $employeeNo ?: $cardNo;
+
+        // Deduplicate retried webhook deliveries for the exact same scan
+        $alreadyLogged = AttendanceDeviceLog::where('device_id', $device?->id)
+            ->where('employee_no', $logEmployeeNo)
+            ->where('scan_time', $scanDateTimeStr)
+            ->exists();
+
+        if ($alreadyLogged) {
+            return [
+                'success' => true,
+                'ignored' => true,
+                'message' => 'Duplicate webhook event ignored',
+                'employee_no' => $logEmployeeNo,
+                'scan_time' => "{$scanDate} {$scanTime}",
+            ];
+        }
 
         // Save raw log
         $logStatus = $user ? 'PROCESSED' : 'UNMATCHED';
-        $logNote = $user ? "ផ្គូផ្គងជាមួយ: {$user->name_kh} ({$user->id})" : "មិនអាចស្វែងរកមន្ត្រីដែលមានកូដ: {$employeeNo}";
+        $logNote = $user ? "ផ្គូផ្គងជាមួយ: {$user->name_kh} ({$user->id})" : "មិនអាចស្វែងរកមន្ត្រីដែលមានកូដ: {$logEmployeeNo}";
 
         $deviceLog = AttendanceDeviceLog::create([
             'device_id' => $device?->id,
             'user_id' => $user?->id,
-            'employee_no' => $employeeNo ?: 'UNKNOWN',
+            'employee_no' => $logEmployeeNo,
             'card_no' => $cardNo ?: null,
-            'scan_time' => $scanDateTime->toDateTimeString(),
+            'scan_time' => $scanDateTimeStr,
             'verify_mode' => $verifyMode,
             'event_type' => $eventType,
             'ip_address' => $deviceIp,
@@ -78,7 +121,7 @@ class HikvisionService
             $device->update([
                 'last_sync_at' => Carbon::now('Asia/Phnom_Penh'),
                 'last_status' => 'ONLINE',
-                'status_message' => "បានទទួល Event ពីមន្ត្រី [{$employeeNo}] នៅម៉ោង " . Carbon::now('Asia/Phnom_Penh')->format('H:i:s'),
+                'status_message' => "បានទទួល Event ពីមន្ត្រី [{$logEmployeeNo}] នៅម៉ោង " . Carbon::now('Asia/Phnom_Penh')->format('H:i:s'),
             ]);
         }
 
@@ -483,9 +526,17 @@ class HikvisionService
             return $request->json()->all();
         }
 
-        // 2. Check for multipart/form-data field 'event_log' or 'json'
+        // 2. Check for multipart/form-data field or uploaded file 'event_log' / 'json' / 'event'
         $eventJson = $request->input('event_log') ?: $request->input('json') ?: $request->input('event');
-        if ($eventJson) {
+        if (!$eventJson) {
+            foreach (['event_log', 'json', 'event'] as $fileKey) {
+                if ($request->hasFile($fileKey)) {
+                    $eventJson = @file_get_contents($request->file($fileKey)->getRealPath());
+                    break;
+                }
+            }
+        }
+        if (is_string($eventJson) && $eventJson !== '') {
             $decoded = json_decode($eventJson, true);
             if (is_array($decoded)) {
                 return $decoded;
@@ -503,10 +554,9 @@ class HikvisionService
                 }
             }
 
-            // Multipart raw parsing if boundary exists
-            if (str_contains($rawContent, 'Content-Disposition: form-data; name="event_log"') || str_contains($rawContent, 'name="event_log"')) {
-                preg_match('/name="event_log"[^\r\n]*\r?\n\r?\n(.*?)\r?\n--/s', $rawContent, $matches);
-                if (!empty($matches[1])) {
+            // Multipart raw parsing (handles extra Content-Type / Content-Length part headers used by Hikvision MinMoe)
+            if (str_contains($rawContent, 'name="event_log"')) {
+                if (preg_match('/name="event_log".*?\r?\n\r?\n(\{.*?\})\s*\r?\n--/s', $rawContent, $matches)) {
                     $decoded = json_decode(trim($matches[1]), true);
                     if (is_array($decoded)) {
                         return $decoded;
