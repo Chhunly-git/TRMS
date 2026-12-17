@@ -140,20 +140,33 @@ class HikvisionService
         // If scan is earlier than current check-in time, update check-in
         if ($time < $currentCheckIn) {
             $newStatus = ($time > '09:00') ? 'LATE' : 'PRESENT';
-            $attendance->update([
+            $updateData = [
                 'check_in_time' => $time,
                 'status' => in_array($attendance->status, ['PRESENT', 'LATE']) ? $newStatus : $attendance->status,
-            ]);
+            ];
+
+            // If events arrive out-of-order (e.g. evening scan recorded before morning scan),
+            // preserve the previous later scan as check-out when >= 10 minutes apart.
+            $newCheckInCarbon = Carbon::parse("{$date} {$time}");
+            $prevCheckInCarbon = Carbon::parse("{$date} {$currentCheckIn}");
+            if (
+                $newCheckInCarbon->diffInMinutes($prevCheckInCarbon) >= 10
+                && (!$currentCheckOut || $currentCheckIn > $currentCheckOut)
+            ) {
+                $updateData['check_out_time'] = $currentCheckIn;
+            }
+
+            $attendance->update($updateData);
             return $attendance;
         }
 
-        // If scan is later than current check-in time
+        // If scan is later than current check-in time (Carbon 3: $earlier->diffInMinutes($later) is positive)
         $checkInCarbon = Carbon::parse("{$date} {$currentCheckIn}");
         $scanCarbon = Carbon::parse("{$date} {$time}");
-        $diffMinutes = $scanCarbon->diffInMinutes($checkInCarbon);
+        $diffMinutes = $checkInCarbon->diffInMinutes($scanCarbon);
 
-        // Only count as check-out if at least 10 minutes after check-in
-        if ($diffMinutes >= 10) {
+        // Only count as check-out if at least 10 minutes after check-in, keeping the latest scan of the day
+        if ($diffMinutes >= 10 && (!$currentCheckOut || $time > $currentCheckOut)) {
             $attendance->update([
                 'check_out_time' => $time,
             ]);
@@ -219,18 +232,32 @@ class HikvisionService
     }
 
     /**
+     * Build configured HTTP client for Hikvision ISAPI (Digest Auth + self-signed HTTPS support)
+     */
+    protected function buildHttpClient(BiometricDevice $device, int $timeout = 10)
+    {
+        $username = $device->username ?: 'admin';
+        $password = $device->password ?: '';
+
+        $client = Http::withDigestAuth($username, $password)->timeout($timeout);
+
+        if (strtoupper((string) $device->protocol) === 'HTTPS') {
+            $client = $client->withoutVerifying();
+        }
+
+        return $client;
+    }
+
+    /**
      * Test connection to a Hikvision device via ISAPI
      */
     public function testDeviceConnection(BiometricDevice $device): array
     {
         $baseUrl = $device->base_url;
-        $username = $device->username ?: 'admin';
-        $password = $device->password ?: '';
 
         try {
             // Query Device Information
-            $response = Http::withDigestAuth($username, $password)
-                ->timeout(6)
+            $response = $this->buildHttpClient($device, 6)
                 ->get("{$baseUrl}/ISAPI/System/deviceInfo");
 
             if ($response->successful()) {
@@ -303,82 +330,119 @@ class HikvisionService
     }
 
     /**
-     * Sync attendance logs from Hikvision device for a given date via ISAPI
+     * Sync attendance logs from Hikvision device for a given date via ISAPI (with pagination & deduplication)
      */
     public function syncDeviceEvents(BiometricDevice $device, string $date): array
     {
         $baseUrl = $device->base_url;
-        $username = $device->username ?: 'admin';
-        $password = $device->password ?: '';
-
         $startTime = "{$date}T00:00:00+07:00";
         $endTime = "{$date}T23:59:59+07:00";
 
-        $searchPayload = [
-            'AcsEventCond' => [
-                'searchID' => '1',
-                'searchResultPosition' => 0,
-                'maxResults' => 200,
-                'major' => 5, // Access control event
-                'sub' => 75,  // Authentication passed
-                'startTime' => $startTime,
-                'endTime' => $endTime,
-            ],
-        ];
+        $searchId = 'sync_' . $device->id . '_' . str_replace('-', '', $date);
+        $position = 0;
+        $pageSize = 50;
+        $maxPages = 40; // Safety cap: up to 2,000 events/day
+
+        $processedCount = 0;
+        $matchedCount = 0;
+        $skippedDuplicates = 0;
 
         try {
-            $response = Http::withDigestAuth($username, $password)
-                ->timeout(12)
-                ->withHeaders(['Content-Type' => 'application/json'])
-                ->post("{$baseUrl}/ISAPI/AccessControl/AcsEvent?format=json", $searchPayload);
-
-            if (!$response->successful()) {
-                return [
-                    'success' => false,
-                    'message' => "ម៉ាស៊ីនឆ្លើយតបបរាជ័យ (HTTP: {$response->status()})",
+            for ($page = 0; $page < $maxPages; $page++) {
+                $searchPayload = [
+                    'AcsEventCond' => [
+                        'searchID' => $searchId,
+                        'searchResultPosition' => $position,
+                        'maxResults' => $pageSize,
+                        'major' => 5, // Access control event
+                        'sub' => 0,   // All access control sub-events (face, fingerprint, card, etc.)
+                        'startTime' => $startTime,
+                        'endTime' => $endTime,
+                    ],
                 ];
-            }
 
-            $data = $response->json();
-            $infoList = $data['AcsEvent']['InfoList'] ?? [];
+                $response = $this->buildHttpClient($device, 12)
+                    ->withHeaders(['Content-Type' => 'application/json'])
+                    ->post("{$baseUrl}/ISAPI/AccessControl/AcsEvent?format=json", $searchPayload);
 
-            $processedCount = 0;
-            $matchedCount = 0;
+                if (!$response->successful()) {
+                    $device->update([
+                        'last_status' => 'OFFLINE',
+                        'status_message' => "Sync បរាជ័យ (HTTP: {$response->status()})",
+                    ]);
 
-            foreach ($infoList as $item) {
-                $employeeNo = trim((string) ($item['employeeNoString'] ?? $item['employeeNo'] ?? ''));
-                if (empty($employeeNo)) continue;
-
-                $cardNo = trim((string) ($item['cardNo'] ?? ''));
-                $timeStr = (string) ($item['time'] ?? "{$date}T08:00:00+07:00");
-                $verifyMode = (string) ($item['currentVerifyMode'] ?? 'device');
-
-                $scanDateTime = $this->parseDateTime($timeStr);
-                $scanDate = $scanDateTime->toDateString();
-                $scanTime = $scanDateTime->format('H:i');
-
-                $user = $this->findMatchingUser($employeeNo, $cardNo);
-
-                AttendanceDeviceLog::create([
-                    'device_id' => $device->id,
-                    'user_id' => $user?->id,
-                    'employee_no' => $employeeNo,
-                    'card_no' => $cardNo ?: null,
-                    'scan_time' => $scanDateTime->toDateTimeString(),
-                    'verify_mode' => $verifyMode,
-                    'event_type' => 'ISAPI_SYNC',
-                    'ip_address' => $device->ip_address,
-                    'status' => $user ? 'PROCESSED' : 'UNMATCHED',
-                    'note' => $user ? "Sync ដោយជោគជ័យ: {$user->name_kh}" : "Sync រួច តែមិនមានមន្ត្រីកូដ {$employeeNo}",
-                    'raw_payload' => $item,
-                ]);
-
-                if ($user) {
-                    $this->recordAttendance($user, $scanDate, $scanTime, $verifyMode, $device->name);
-                    $matchedCount++;
+                    return [
+                        'success' => false,
+                        'message' => "ម៉ាស៊ីនឆ្លើយតបបរាជ័យ (HTTP: {$response->status()})",
+                    ];
                 }
 
-                $processedCount++;
+                $data = $response->json();
+                $acsEvent = $data['AcsEvent'] ?? [];
+                $infoList = $acsEvent['InfoList'] ?? [];
+
+                if (empty($infoList)) {
+                    break;
+                }
+
+                foreach ($infoList as $item) {
+                    $employeeNo = trim((string) ($item['employeeNoString'] ?? $item['employeeNo'] ?? ''));
+                    $cardNo = trim((string) ($item['cardNo'] ?? ''));
+                    if (empty($employeeNo) && empty($cardNo)) {
+                        continue;
+                    }
+
+                    $timeStr = (string) ($item['time'] ?? "{$date}T08:00:00+07:00");
+                    $verifyMode = (string) ($item['currentVerifyMode'] ?? 'device');
+
+                    $scanDateTime = $this->parseDateTime($timeStr);
+                    $scanDateTimeStr = $scanDateTime->toDateTimeString();
+                    $scanDate = $scanDateTime->toDateString();
+                    $scanTime = $scanDateTime->format('H:i');
+                    $logEmployeeNo = $employeeNo ?: $cardNo;
+
+                    // Deduplicate repeated manual/scheduled syncs for the exact same device scan
+                    $alreadyLogged = AttendanceDeviceLog::where('device_id', $device->id)
+                        ->where('employee_no', $logEmployeeNo)
+                        ->where('scan_time', $scanDateTimeStr)
+                        ->exists();
+
+                    if ($alreadyLogged) {
+                        $skippedDuplicates++;
+                        continue;
+                    }
+
+                    $user = $this->findMatchingUser($employeeNo, $cardNo);
+
+                    AttendanceDeviceLog::create([
+                        'device_id' => $device->id,
+                        'user_id' => $user?->id,
+                        'employee_no' => $logEmployeeNo,
+                        'card_no' => $cardNo ?: null,
+                        'scan_time' => $scanDateTimeStr,
+                        'verify_mode' => $verifyMode,
+                        'event_type' => 'ISAPI_SYNC',
+                        'ip_address' => $device->ip_address,
+                        'status' => $user ? 'PROCESSED' : 'UNMATCHED',
+                        'note' => $user ? "Sync ដោយជោគជ័យ: {$user->name_kh}" : "Sync រួច តែមិនមានមន្ត្រីកូដ {$logEmployeeNo}",
+                        'raw_payload' => $item,
+                    ]);
+
+                    if ($user) {
+                        $this->recordAttendance($user, $scanDate, $scanTime, $verifyMode, $device->name);
+                        $matchedCount++;
+                    }
+
+                    $processedCount++;
+                }
+
+                $statusStrg = strtoupper((string) ($acsEvent['responseStatusStrg'] ?? 'OK'));
+                $batchSize = max((int) ($acsEvent['numOfMatches'] ?? 0), count($infoList));
+                $position += $batchSize;
+
+                if ($statusStrg !== 'MORE') {
+                    break;
+                }
             }
 
             $device->update([
@@ -387,13 +451,21 @@ class HikvisionService
                 'status_message' => "បាន Sync ជោគជ័យចំនួន {$matchedCount} នាក់ សម្រាប់ថ្ងៃ {$date}",
             ]);
 
+            $dupNote = $skippedDuplicates > 0 ? " (រំលងស្ទួន {$skippedDuplicates})" : '';
+
             return [
                 'success' => true,
-                'message' => "បានទាញយកទិន្នន័យពីម៉ាស៊ីនដោយជោគជ័យចំនួន {$processedCount} កំណត់ត្រា (ផ្គូផ្គងត្រូវ {$matchedCount} នាក់)",
+                'message' => "បានទាញយកទិន្នន័យពីម៉ាស៊ីនដោយជោគជ័យចំនួន {$processedCount} កំណត់ត្រាថ្មី (ផ្គូផ្គងត្រូវ {$matchedCount} នាក់){$dupNote}",
                 'processed_count' => $processedCount,
                 'matched_count' => $matchedCount,
+                'skipped_duplicates' => $skippedDuplicates,
             ];
         } catch (\Exception $e) {
+            $device->update([
+                'last_status' => 'OFFLINE',
+                'status_message' => 'កំហុសពេល Sync: ' . $e->getMessage(),
+            ]);
+
             return [
                 'success' => false,
                 'message' => 'កំហុសពេលទាញយកទិន្នន័យ: ' . $e->getMessage(),

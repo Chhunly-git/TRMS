@@ -25,6 +25,10 @@ class BiometricDevice extends Model
         'status_message',
     ];
 
+    protected $hidden = [
+        'password',
+    ];
+
     protected $casts = [
         'is_active' => 'boolean',
         'last_sync_at' => 'datetime',

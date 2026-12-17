@@ -84,8 +84,8 @@ class HikvisionAttendanceController extends Controller
             'is_active' => 'boolean',
         ]);
 
-        $validated['device_type'] = $validated['device_type'] ?: 'HIKVISION';
-        $validated['protocol'] = strtoupper($validated['protocol'] ?: 'HTTP');
+        $validated['device_type'] = ($validated['device_type'] ?? null) ?: 'HIKVISION';
+        $validated['protocol'] = strtoupper(($validated['protocol'] ?? null) ?: 'HTTP');
 
         $device = BiometricDevice::create($validated);
 
@@ -120,7 +120,7 @@ class HikvisionAttendanceController extends Controller
             unset($validated['password']);
         }
 
-        $validated['protocol'] = strtoupper($validated['protocol'] ?: 'HTTP');
+        $validated['protocol'] = strtoupper(($validated['protocol'] ?? null) ?: 'HTTP');
         $device->update($validated);
 
         return response()->json([

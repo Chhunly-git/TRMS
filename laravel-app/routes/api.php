@@ -292,7 +292,7 @@ Route::middleware(['auth:sanctum', 'enabled'])->group(function () {
         Route::post('/attendances/import', [AttendanceController::class, 'import']);
 
         // 5b. HIKVISION Biometric Devices & Logs Management
-        Route::prefix('manage/biometric-devices')->group(function () {
+        Route::prefix('biometric-devices')->group(function () {
             Route::get('/', [HikvisionAttendanceController::class, 'getDevices']);
             Route::post('/', [HikvisionAttendanceController::class, 'storeDevice']);
             Route::put('/{id}', [HikvisionAttendanceController::class, 'updateDevice']);

@@ -467,15 +467,26 @@
                           placeholder="ឧ. DS-K1T341 / MinMoe Face Terminal"
                         />
                       </div>
-                      <div class="col-md-4 mb-2">
+                      <div class="col-md-3 mb-2">
                         <label class="font-weight-bold small text-muted">អាសយដ្ឋាន IP (IP Address): *</label>
                         <input
                           type="text"
                           class="form-control form-control-sm"
                           v-model="deviceForm.ip_address"
-                          placeholder="ឧ. 192.168.1.200"
+                          placeholder="ឧ. 172.27.4.241"
                           required
                         />
+                      </div>
+                      <div class="col-md-2 mb-2">
+                        <label class="font-weight-bold small text-muted">Protocol:</label>
+                        <select
+                          class="form-control form-control-sm"
+                          v-model="deviceForm.protocol"
+                          @change="onProtocolChange"
+                        >
+                          <option value="HTTP">HTTP</option>
+                          <option value="HTTPS">HTTPS</option>
+                        </select>
                       </div>
                       <div class="col-md-2 mb-2">
                         <label class="font-weight-bold small text-muted">Port: *</label>
@@ -487,7 +498,7 @@
                           required
                         />
                       </div>
-                      <div class="col-md-3 mb-2">
+                      <div class="col-md-2 mb-2">
                         <label class="font-weight-bold small text-muted">Username: *</label>
                         <input
                           type="text"
@@ -1500,6 +1511,14 @@ const syncDeviceEvents = async (dev) => {
   }
 };
 
+const onProtocolChange = () => {
+  if (deviceForm.protocol === 'HTTPS' && (!deviceForm.port || Number(deviceForm.port) === 80)) {
+    deviceForm.port = 443;
+  } else if (deviceForm.protocol === 'HTTP' && (!deviceForm.port || Number(deviceForm.port) === 443)) {
+    deviceForm.port = 80;
+  }
+};
+
 const triggerQuickDeviceSync = async () => {
   if (devices.value.length === 0) {
     await fetchDevices();
@@ -1512,21 +1531,54 @@ const triggerQuickDeviceSync = async () => {
 
   syncingDevice.value = true;
   try {
+    let activeCount = 0;
     let successCount = 0;
+    let totalNew = 0;
+    let totalMatched = 0;
+    const errors = [];
+
     for (const dev of devices.value) {
       if (!dev.is_active) continue;
-      const res = await apiSyncBiometricDevice(dev.id, selectedDate.value);
-      if (res.data?.success) {
-        successCount++;
+      activeCount++;
+      try {
+        const res = await apiSyncBiometricDevice(dev.id, selectedDate.value);
+        if (res.data?.success) {
+          successCount++;
+          totalNew += Number(res.data.processed_count || 0);
+          totalMatched += Number(res.data.matched_count || 0);
+        } else {
+          errors.push(`${dev.name}: ${res.data?.message || 'បរាជ័យ'}`);
+        }
+      } catch (err) {
+        errors.push(`${dev.name}: ${err.response?.data?.message || err.message || 'បរាជ័យ'}`);
       }
     }
-    Swal.fire({
-      icon: 'success',
-      title: 'បាន Sync រួចរាល់!',
-      text: `បានទាញយកទិន្នន័យវត្តមានពីម៉ាស៊ីន HIKVISION សម្រាប់ថ្ងៃ ${selectedDate.value}`,
-      timer: 2000,
-      showConfirmButton: false,
-    });
+
+    if (activeCount === 0) {
+      Swal.fire('មិនមានម៉ាស៊ីនសកម្ម', 'សូមបើកដំណើរការម៉ាស៊ីន HIKVISION យ៉ាងតិច ១ គ្រឿងជាមុនសិន', 'info');
+    } else if (successCount === 0) {
+      Swal.fire({
+        icon: 'error',
+        title: 'បរាជ័យក្នុងការ Sync វត្តមាន!',
+        html: errors.join('<br>'),
+      });
+    } else if (errors.length > 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: `Sync ជោគជ័យ ${successCount}/${activeCount} ម៉ាស៊ីន`,
+        html: `បានទាញយក ${totalNew} កំណត់ត្រាថ្មី (ផ្គូផ្គងត្រូវ ${totalMatched} នាក់)<br><small class="text-danger">${errors.join('<br>')}</small>`,
+      });
+    } else {
+      Swal.fire({
+        icon: 'success',
+        title: 'បាន Sync រួចរាល់!',
+        text: `បានទាញយក ${totalNew} កំណត់ត្រាថ្មី (ផ្គូផ្គងត្រូវ ${totalMatched} នាក់) សម្រាប់ថ្ងៃ ${selectedDate.value}`,
+        timer: 2500,
+        showConfirmButton: false,
+      });
+    }
+
+    await fetchDevices();
     await fetchAttendances();
   } catch (e) {
     Swal.fire('កំហុស', 'បរាជ័យក្នុងការ Sync វត្តមានពីម៉ាស៊ីន', 'error');

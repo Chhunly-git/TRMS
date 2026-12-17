@@ -44,7 +44,7 @@ class AdminMiddleware
      */
     private function hasPermissionForPath($user, string $path, Request $request): bool
     {
-        if (str_contains($path, 'manage/attendances')) {
+        if (str_contains($path, 'manage/attendances') || str_contains($path, 'manage/biometric-devices')) {
             return $user->hasPermission('attendances');
         }
 
