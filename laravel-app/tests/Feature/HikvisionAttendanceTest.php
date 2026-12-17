@@ -242,6 +242,15 @@ class HikvisionAttendanceTest extends TestCase
             ->assertJsonPath('matched_count', 5)
             ->assertJsonPath('skipped_duplicates', 0);
 
+        // Verify Hikvision ISAPI strict schema: minor (not sub) and maxResults <= 30
+        Http::assertSent(function ($request) {
+            $cond = $request['AcsEventCond'] ?? [];
+            return ($cond['major'] ?? null) === 5
+                && ($cond['minor'] ?? null) === 0
+                && !array_key_exists('sub', $cond)
+                && ($cond['maxResults'] ?? 999) <= 30;
+        });
+
         $this->assertSame(5, AttendanceDeviceLog::count());
 
         // EMP001: Check-in 08:05, latest Check-out 17:30 (Carbon 3 positive diff fix!)

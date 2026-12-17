@@ -381,10 +381,10 @@ class HikvisionService
         $startTime = "{$date}T00:00:00+07:00";
         $endTime = "{$date}T23:59:59+07:00";
 
-        $searchId = 'sync_' . $device->id . '_' . str_replace('-', '', $date);
+        $searchId = '1';
         $position = 0;
-        $pageSize = 50;
-        $maxPages = 40; // Safety cap: up to 2,000 events/day
+        $pageSize = 30; // Hikvision DS-K1T34x / MinMoe terminals cap maxResults at 30 per page
+        $maxPages = 60; // Safety cap: up to 1,800 events/day
 
         $processedCount = 0;
         $matchedCount = 0;
@@ -398,7 +398,7 @@ class HikvisionService
                         'searchResultPosition' => $position,
                         'maxResults' => $pageSize,
                         'major' => 5, // Access control event
-                        'sub' => 0,   // All access control sub-events (face, fingerprint, card, etc.)
+                        'minor' => 0, // All access control minor events (face, fingerprint, card, etc.)
                         'startTime' => $startTime,
                         'endTime' => $endTime,
                     ],
@@ -409,14 +409,30 @@ class HikvisionService
                     ->post("{$baseUrl}/ISAPI/AccessControl/AcsEvent?format=json", $searchPayload);
 
                 if (!$response->successful()) {
+                    $detail = '';
+                    $errJson = $response->json();
+                    if (is_array($errJson)) {
+                        $subCode = $errJson['subStatusCode'] ?? $errJson['statusString'] ?? '';
+                        $errMsg = $errJson['errorMsg'] ?? '';
+                        $detail = trim(implode(' - ', array_filter([$subCode, $errMsg])));
+                    }
+                    $detailSuffix = $detail !== '' ? " ({$detail})" : '';
+
+                    Log::warning('Hikvision ISAPI AcsEvent sync failed', [
+                        'device_id' => $device->id,
+                        'ip' => $device->ip_address,
+                        'status' => $response->status(),
+                        'body' => substr($response->body(), 0, 500),
+                    ]);
+
                     $device->update([
                         'last_status' => 'OFFLINE',
-                        'status_message' => "Sync បរាជ័យ (HTTP: {$response->status()})",
+                        'status_message' => "Sync បរាជ័យ (HTTP: {$response->status()}){$detailSuffix}",
                     ]);
 
                     return [
                         'success' => false,
-                        'message' => "ម៉ាស៊ីនឆ្លើយតបបរាជ័យ (HTTP: {$response->status()})",
+                        'message' => "ម៉ាស៊ីនឆ្លើយតបបរាជ័យ (HTTP: {$response->status()}){$detailSuffix}",
                     ];
                 }
 
